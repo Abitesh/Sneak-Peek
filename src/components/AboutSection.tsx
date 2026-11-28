@@ -217,12 +217,6 @@ export const AboutSection: React.FC<AboutSectionProps> = () => {
                     </div>
                 </div>
             </div>
-            <div className="pt-4 border-t border-border-subtle">
-                <h4 className="text-xs font-bold text-text-tertiary uppercase tracking-wider mb-2">Legal notice</h4>
-                <p className="text-xs text-text-secondary">
-                    This project is based on Natively, originally developed by Natively AI Private Limited.
-                </p>
-            </div>
         </div >
     );
 };

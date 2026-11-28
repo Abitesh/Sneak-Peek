@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Clock3, House, LayoutGrid, Search, Settings, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Clock3, House, LayoutGrid, Search, Settings, UserRound } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import WindowControls from '../WindowControls';
 import logo from '../icon.png';
@@ -41,10 +41,14 @@ function Dock({ page, onNavigate, reduced }: { page: DesktopPage; onNavigate: (p
     </nav>;
 }
 
-export function DesktopShell({ page, onNavigate, onSearch, children }: {
+export function DesktopShell({ page, onNavigate, onSearch, canBack, canForward, onBack, onForward, children }: {
     page: DesktopPage;
     onNavigate: (page: DesktopPage) => void;
     onSearch: () => void;
+    canBack: boolean;
+    canForward: boolean;
+    onBack: () => void;
+    onForward: () => void;
     children: ReactNode;
 }) {
     const systemReduced = useReducedMotion();
@@ -62,8 +66,15 @@ export function DesktopShell({ page, onNavigate, onSearch, children }: {
                 <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
             </button>
             <div className="sp-window-controls"><WindowControls /></div>
+            <nav className="sp-navigation-history" aria-label="Navigation history">
+                <button type="button" aria-label="Go back" title="Go back" disabled={!canBack} onClick={onBack}><ArrowLeft size={15} /></button>
+                <button type="button" aria-label="Go forward" title="Go forward" disabled={!canForward} onClick={onForward}><ArrowRight size={15} /></button>
+            </nav>
         </header>
-        <img className="sp-brand" src={logo} alt="Sneak-Peek" draggable={false} />
+        <button type="button" className="sp-brand" aria-label="Sneak-Peek Home" onClick={() => onNavigate('home')}>
+            <img src={logo} alt="" draggable={false} />
+            <span className="sp-dock-tooltip" aria-hidden="true">Sneak-Peek</span>
+        </button>
         <Dock page={page} onNavigate={onNavigate} reduced={reduced} />
         <main className="sp-workspace" id="desktop-workspace">{children}</main>
     </div>;

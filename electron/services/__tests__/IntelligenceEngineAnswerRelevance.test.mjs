@@ -53,6 +53,7 @@ after(() => new Promise(resolve => setTimeout(() => { process.exit(0); resolve()
 const require = createRequire(import.meta.url);
 
 const FLAG = 'NATIVELY_ANSWER_RELEVANCE_GUARD_LIVE';
+const TINROOF_ANSWER = 'Tinroof coordinates distributed rate limiting across application instances. A shared counter tracks requests so traffic bursts cannot exceed the combined quota.';
 
 function makeHelper({ repairChunks = [] } = {}) {
   return {
@@ -108,7 +109,7 @@ describe('answer-relevance guard — flag OFF (default): observe-only, never mut
   });
 
   test('a real, substantive, on-topic answer is never touched (flag off)', async () => {
-    const realAnswer = 'Tinroof is an open-source library I built for distributed rate limiting, written in Go, used in production at my last company to handle burst traffic.';
+    const realAnswer = TINROOF_ANSWER;
     const { engine } = await makeEngineWithAnswer([realAnswer]);
     const finals = [];
     engine.on('suggested_answer', answer => finals.push(answer));
@@ -127,7 +128,7 @@ describe('answer-relevance guard — flag ON (opt-in): full regeneration behavio
 
   test('a free-form no-content hallucination with no shared vocabulary is regenerated into a real answer', async () => {
     const hallucination = 'This turn appears empty.';
-    const repaired = 'Tinroof is an open-source library I built for distributed rate limiting, written in Go, used in production to handle burst traffic.';
+    const repaired = TINROOF_ANSWER;
     const { engine } = await makeEngineWithAnswer([hallucination], { repairChunks: [repaired] });
     const finals = [];
     engine.on('suggested_answer', answer => finals.push(answer));
@@ -139,7 +140,7 @@ describe('answer-relevance guard — flag ON (opt-in): full regeneration behavio
   });
 
   test('a real, substantive, on-topic answer is NEVER touched by the relevance guard (critical false-positive check)', async () => {
-    const realAnswer = 'Tinroof is an open-source library I built for distributed rate limiting, written in Go, used in production at my last company to handle burst traffic.';
+    const realAnswer = TINROOF_ANSWER;
     const { engine } = await makeEngineWithAnswer([realAnswer]);
     const finals = [];
     engine.on('suggested_answer', answer => finals.push(answer));

@@ -41,6 +41,18 @@ V2-03. The 34 references are named by their titles in the 2026-11-28 Canva expor
 
 Standalone AI chat uses GlobalChatOverlay and existing global RAG. Active live-session overlay is excluded.
 
+## WORK-0098 follow-up
+
+| Area | macOS desktop evidence |
+| --- | --- |
+| Home and dock | SNEAK PEEK title, logo click and hover, START SESSION geometry, hover exit after click, back and forward. |
+| Global Search | Documents-only content query carries into My Files. Transcript-only term finds a saved session with an excerpt. |
+| Saved meeting and dialogs | Summary, Transcript, Usage, centered meeting search, model picker, file preview and remove confirmation captured. |
+| My Files | Synthetic upload, extracted text and Ready state. Installed Ollama embedder returned an in-scope semantic hit and rejected the same query with the file out of scope. |
+| Modes and Settings | Exact preview bullet counts, draft navigation, Reset, save confirmation, retention and Auto Answer persisted on relaunch. Obsolete custom-mode link and About notice removed. |
+
+[WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md). Open checks from WORK-0097 remain unless specifically exercised in this follow-up.
+
 ## WORK-0097 implementation and verification
 
 The desktop smoke exercised the production launcher, compiled Electron main, real preload and disposable SQLite storage. The Canva connector confirmed the design identity and 34 pages. All exported states were reviewed. The supplied text attachment contains the Master Specification. A separate Version 7 text attachment was unavailable, so its meeting changes were interpreted from the supplied request and exported meeting dialog and picker states.

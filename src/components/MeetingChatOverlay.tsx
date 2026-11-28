@@ -8,7 +8,7 @@ import { mapLanguageForPrism, isBlockCode } from '../utils/prismLanguage';
 import { registerPrismLanguages } from '../utils/registerPrismLanguages';
 import sneakPeekIcon from './icon.png';
 import { useResolvedTheme } from '../hooks/useResolvedTheme';
-import { splitGistLineStreaming } from '../lib/displayMarkup';
+import { normalizeAnswerBullets, splitGistLineStreaming } from '../lib/displayMarkup';
 
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -188,7 +188,7 @@ const AssistantMessage: React.FC<{ content: string; isStreaming?: boolean }> = (
                             },
                         }}
                     >
-                        {gistBody}
+                        {isStreaming ? gistBody : normalizeAnswerBullets(gistBody)}
                     </ReactMarkdown>
                     {gistLine && <div className="overlay-gist-chip">{gistLine}</div>}
                 </div>

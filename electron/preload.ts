@@ -68,7 +68,7 @@ personalFilesList: () => Promise<{ success: boolean; files?: any[]; error?: stri
 personalFilesPreview: (fileId: string) => Promise<{ success: boolean; text?: string; error?: string }>;
 personalFilesReindex: (fileId: string) => Promise<{ success: boolean; error?: string }>;
 personalFilesDelete: (fileId: string) => Promise<{ success: boolean; error?: string }>;
-personalFilesSearch: (query: string) => Promise<{ success: boolean; results?: any[]; error?: string }>;
+personalFilesSearch: (query: string, observe?: boolean) => Promise<{ success: boolean; results?: any[]; error?: string }>;
 personalFilesSetFileType: (fileId: string, fileType: string) => Promise<{ success: boolean; file?: any; error?: string }>;
 onSessionPreferencesChanged: (callback:()=>void) => ()=>void;
 sessionPreferencesGet: () => Promise<import('./session/SessionPreferences').SessionPreferences>;
@@ -502,6 +502,7 @@ analyzeListen: (id: string) => Promise<{ user: string; interviewer: string } | n
 onListenTranscript: (callback: (event: { id: string; speaker: 'user' | 'interviewer'; text: string; final: boolean }) => void) => () => void;
 onListenSessionEnded: (callback: (id: string) => void) => () => void;
 onListenCaptureError: (callback: (event: { id?: string; kind: 'permission' | 'microphone' | 'system' | 'stt' }) => void) => () => void;
+searchSavedTranscripts: (query: string) => Promise<Array<{ meetingId: string; excerpt: string }>>;
 getRecentMeetings: (offset?: number) => Promise<
 Array<{ id: string; title: string; date: string; duration: string; summary: string }>
 >;
@@ -954,6 +955,10 @@ getAutoAnswerEnabled: () => Promise<boolean>;
 setAutoAnswerEnabled: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;
 getCodeVerification: () => Promise<boolean>;
 setCodeVerification: (enabled: boolean) => Promise<{ success: boolean }>;
+setSessionBehaviorPreferences: (patch: {
+    autoAnswerEnabled?: boolean;
+    meetingRetention?: 'forever' | '7d' | '30d' | 'never';
+}) => Promise<{ success: boolean; error?: string }>;
 getMeetingRetention: () => Promise<'forever' | '7d' | '30d' | 'never'>;
 setMeetingRetention: (
 retention: 'forever' | '7d' | '30d' | 'never',
@@ -1228,7 +1233,7 @@ personalFilesList: () => ipcRenderer.invoke('personal-files:list'),
 personalFilesPreview: (fileId: string) => ipcRenderer.invoke('personal-files:preview', fileId),
 personalFilesReindex: (fileId: string) => ipcRenderer.invoke('personal-files:reindex', fileId),
 personalFilesDelete: (fileId: string) => ipcRenderer.invoke('personal-files:delete', fileId),
-personalFilesSearch: (query: string) => ipcRenderer.invoke('personal-files:search', query),
+personalFilesSearch: (query, observe) => ipcRenderer.invoke('personal-files:search', query, observe),
 personalFilesSetFileType: (fileId: string, fileType: string) => ipcRenderer.invoke('personal-files:set-file-type', fileId, fileType),
 onSessionPreferencesChanged: callback => {const fn=()=>callback();ipcRenderer.on('session-preferences-changed',fn);return()=>ipcRenderer.removeListener('session-preferences-changed',fn);},
 sessionPreferencesGet: () => ipcRenderer.invoke('session-preferences:get'),
@@ -1900,6 +1905,7 @@ analyzeListen: (id: string) => ipcRenderer.invoke('analyze-listen', id),
 onListenTranscript: (callback: (payload: { id: string; speaker: 'user' | 'interviewer'; text: string; final: boolean }) => void) => subscribeListen('listen-transcript', callback),
 onListenSessionEnded: (callback: (id: string) => void) => subscribeListen('listen-session-ended', callback),
 onListenCaptureError: (callback: (payload: { id?: string; kind: 'permission' | 'microphone' | 'system' | 'stt' }) => void) => subscribeListen('listen-capture-error', callback),
+searchSavedTranscripts: (query) => ipcRenderer.invoke('search-saved-transcripts', query),
 getRecentMeetings: (offset?: number) => ipcRenderer.invoke('get-recent-meetings', offset),
 getMeetingDetails: (id: string) => ipcRenderer.invoke('get-meeting-details', id),
 searchGlobalMeetings: (query: string, filters?: any) => ipcRenderer.invoke('search:global-meetings', { query, filters }),
@@ -2627,6 +2633,7 @@ getAutoAnswerEnabled: () => ipcRenderer.invoke('get-auto-answer-enabled'),
 setAutoAnswerEnabled: (enabled: boolean) => ipcRenderer.invoke('set-auto-answer-enabled', enabled),
 getCodeVerification: () => ipcRenderer.invoke('get-code-verification'),
 setCodeVerification: (enabled: boolean) => ipcRenderer.invoke('set-code-verification', enabled),
+setSessionBehaviorPreferences: (patch) => ipcRenderer.invoke('set-session-behavior-preferences', patch),
 getMeetingRetention: () => ipcRenderer.invoke('get-meeting-retention'),
 setMeetingRetention: (retention: 'forever' | '7d' | '30d' | 'never') =>
 ipcRenderer.invoke('set-meeting-retention', retention),

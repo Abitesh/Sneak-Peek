@@ -1243,17 +1243,27 @@ export class CredentialsManager {
         }
     }
 
-    public setAiResponseLanguage(language: string): void {
-        if (this.refuseWriteWhileDegraded('set ai response language')) return;
+    public setAiResponseLanguage(language: string): boolean {
+        if (this.refuseWriteWhileDegraded('set ai response language')) return false;
+        const previous = this.credentials.aiResponseLanguage;
         this.credentials.aiResponseLanguage = language;
-        this.saveCredentials();
+        if (!this.saveCredentials()) {
+            this.credentials.aiResponseLanguage = previous;
+            return false;
+        }
         console.log(`[CredentialsManager] AI Response Language set to: ${language}`);
+        return true;
     }
-    public setDefaultModel(model: string): void {
-        if (this.refuseWriteWhileDegraded('set default model')) return;
+    public setDefaultModel(model: string): boolean {
+        if (this.refuseWriteWhileDegraded('set default model')) return false;
+        const previous = this.credentials.defaultModel;
         this.credentials.defaultModel = model;
-        this.saveCredentials();
+        if (!this.saveCredentials()) {
+            this.credentials.defaultModel = previous;
+            return false;
+        }
         console.log(`[CredentialsManager] Default Model set to: ${model}`);
+        return true;
     }
 
     /**

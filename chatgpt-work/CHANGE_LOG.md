@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0098 / TASK-0019 — Desktop follow-up (2026-11-29)
+
+Refined Home artwork and title, made dock tooltips pointer-only, added desktop back/forward history, aligned saved-session and dialog spacing, and connected palette queries to saved transcripts and My Files contents. Modes retains drafts across navigation, applies explicit retention and shared presentation targets, and confirms a successful save. My Files upload, real local embedding and scoped retrieval passed in disposable macOS Electron. Corrected the four reproduced GitHub macOS test-fixture failures locally. [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md).
+
 ## WORK-0097 / TASK-0019 — UI 2.0 (2026-11-28)
 
 **In progress.** UI 2.0 adds launcher shell, five-icon dock, command palette, session history, Profile and Settings workspaces, Modes drafts, and styled chat and rating surfaces. My Files uses its existing SQLite and retrieval data. [Reference checklist](UI-2.0-CHECKLIST.md) maps all 34 Canva states and lists remaining visual and functional acceptance. macOS disposable desktop smoke passed. Live generation, capture, broader workflow/visual coverage and Windows remain open.

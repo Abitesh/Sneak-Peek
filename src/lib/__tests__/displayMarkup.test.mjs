@@ -14,6 +14,7 @@ import {
   splitGistLineStreaming,
   stripDisplayMarkup,
   collapseBlockGaps,
+  normalizeAnswerBullets,
 } from '../displayMarkup.ts';
 
 describe('splitGistLine', () => {
@@ -287,4 +288,10 @@ describe('collapseBlockGaps — opening-tag boundaries (2026-08-02 round 2)', ()
     assert.ok(out.includes('#include &lt;vector&gt;\nint main() {\n  return 0;\n}\n'), out);
     assert.ok(out.endsWith('</pre><p>after</p>'), out);
   });
+});
+
+test('completed chat lists normalize literal bullets but preserve code and inline glyphs', () => {
+  const text = ['Opening • text', '', '• first', '• second', '```text', '• literal', '```', '    • indented code', '~~~', '• another literal'].join('\n');
+  const expected = ['Opening • text', '', '- first', '- second', '```text', '• literal', '```', '    • indented code', '~~~', '• another literal'].join('\n');
+  assert.equal(normalizeAnswerBullets(text), expected);
 });

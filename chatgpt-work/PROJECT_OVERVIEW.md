@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0098 — Desktop history, search and session preferences (2026-11-29)
+
+The launcher owns a bounded navigation history across workspaces and saved sessions. The command palette sends document queries to My Files keyword search and meeting queries to the saved-metadata plus transcript search. Both use existing SQLite data. Modes retains drafts in the launcher and shares presentation targets with the canonical prompt. Auto Answer and retention write together. Provider, mode and presentation changes remain in their existing stores. [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md).
+
 ## WORK-0097 — UI 2.0 desktop workspace (2026-11-28)
 
 App renders the desktop shell only in the launcher route. Shared launcher navigation hosts Session History, Profile Intelligence, Modes and Settings. Saved meetings use the existing meeting database. File preview and retry read and index through the existing document service. [Reference checklist](UI-2.0-CHECKLIST.md).

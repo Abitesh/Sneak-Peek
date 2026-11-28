@@ -754,11 +754,13 @@ const NAV_ITEMS = [
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 export function ProfileIntelligenceSettings({
-    onClose, workspace = false, initialSection = 'identity',
+    onClose, workspace = false, initialSection = 'identity', filesQuery, onWorkspaceSectionChange,
 }: {
     onClose: () => void;
     workspace?: boolean;
     initialSection?: string;
+    filesQuery?: string;
+    onWorkspaceSectionChange?: (section: string) => void;
 }) {
     // Profile Intelligence is available without a paid entitlement in this build.
     const piToggleInit = useToggleInit();
@@ -782,6 +784,7 @@ export function ProfileIntelligenceSettings({
         const to = NAV_ITEMS.findIndex(n => n.id === id);
         setNavDir(from >= 0 && to >= 0 && to < from ? 'up' : 'down');
         setActiveSection(id);
+        onWorkspaceSectionChange?.(id);
     };
 
     // ── Sliding indicator refs ─────────────────────────────────────────────────
@@ -2396,7 +2399,7 @@ export function ProfileIntelligenceSettings({
         identity: renderIdentity,
         insights: renderInsights,
         projects: () => <ProjectsPanel />,
-        files: () => <MyFilesPanel />,
+        files: () => <MyFilesPanel initialQuery={filesQuery} />,
         practice: () => <PracticePanel />,
         roleinsight: renderRoleInsight,
         tavily: renderTavily,

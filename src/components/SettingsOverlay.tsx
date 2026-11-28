@@ -426,6 +426,7 @@ interface SettingsOverlayProps {
     onClose: () => void;
     initialTab?: string;
     workspace?: boolean;
+    onWorkspaceSectionChange?: (tab: string) => void;
     initialIsPremium?: boolean | null;
     initialHasSneakPeekKey?: boolean;
 }
@@ -457,13 +458,18 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     onClose,
     initialTab = 'general',
     workspace = false,
+    onWorkspaceSectionChange,
     initialIsPremium = null,
     initialHasSneakPeekKey = false,
 }) => {
     const isLight = useResolvedTheme() === 'light';
     const { t, lang, setLang } = useLanguage();
     const initialSection = workspace && ['plans', 'natively-api', 'natively-pro'].includes(initialTab) ? 'ai-providers' : initialTab;
-    const [activeTab, setActiveTab] = useState(initialSection);
+    const [activeTab, setActiveTabState] = useState(initialSection);
+    const setActiveTab = (tab: string) => {
+        setActiveTabState(tab);
+        onWorkspaceSectionChange?.(tab);
+    };
     const [audioTesting, setAudioTesting] = useState(false);
     const [desktopReduced, setDesktopReduced] = useState(() => localStorage.getItem('sp-desktop-reduced-motion') === 'true');
     useEffect(() => {
@@ -547,7 +553,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                this on a same-tab open would never clear and would swallow the
                user's first real tab click. */
             if (initialTab !== activeTab) suppressPanelAnimRef.current = true;
-            setActiveTab(initialSection);
+            setActiveTabState(initialSection);
 
 
         }

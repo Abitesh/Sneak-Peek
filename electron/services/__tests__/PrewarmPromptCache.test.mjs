@@ -77,7 +77,7 @@ test('local-only Ollama warms only the selected installed model, uses no text an
   await helper.prewarmPromptCache();
   assert.deepEqual(calls, [
     { path: '/api/show', body: { model: 'selected:3b' }, redirect: 'error' },
-    { path: '/api/chat', body: { model: 'selected:3b', messages: [], stream: false, keep_alive: '5m' }, redirect: 'error' },
+    { path: '/api/chat', body: { model: 'selected:3b', messages: [], stream: false, keep_alive: '5m', options: { num_ctx: 4096 } }, redirect: 'error' },
   ]);
   helper.setModel('ollama-other:3b');
   await helper.prewarmPromptCache();

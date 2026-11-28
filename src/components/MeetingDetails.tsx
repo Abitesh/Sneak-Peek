@@ -1210,10 +1210,10 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: 0.1, duration: 0.3 }}
-                        className="max-w-4xl mx-auto px-8 pt-8 pb-8"
+                        className="sp-meeting-heading max-w-4xl mx-auto px-8 pt-8 pb-8"
                     >
                     {/* Meta Info & Actions Row */}
-                    <div className="flex items-start justify-between mb-6">
+                    <div className="sp-meeting-title-row flex items-start justify-between mb-6">
                         <div className="w-full pr-4">
                             {/* Date formatting could be improved to use meeting.date if it's an ISO string */}
                             <div className="text-xs text-text-tertiary font-medium mb-1">
@@ -1283,7 +1283,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.1, duration: 0.3 }}
-                    className="max-w-4xl mx-auto px-8 pb-32" // pb-32 for floating footer clearance
+                    className="sp-meeting-content max-w-4xl mx-auto px-8 pb-32"
                 >
                     {/* Tab Content */}
                     <div className="space-y-8">

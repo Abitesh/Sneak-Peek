@@ -19,3 +19,35 @@ test('coding preview uses the selected language and preserves a complete functio
  assert.equal(sessionAnswerPreview('Technical knowledge',prefs).code,undefined);
  assert.match(sessionAnswerPreview('Coding (algorithm problems)',{...prefs,codeLanguages:{...prefs.codeLanguages,dsa:'C'}}).answer,/pair.by.pair/);
 });
+
+test('preview length and bullet counts follow the three session format tiers', () => {
+ const splitWords = text => text.trim().split(/\s+/).length;
+ for (const type of PREVIEW_QUESTION_TYPES) {
+  for (const [i, length] of ['short', 'medium', 'long'].entries()) {
+   for (const tone of ['simple', 'formal']) {
+    for (const fillerWords of [false, true]) {
+     const selected = { ...prefs, length, tone, fillerWords };
+     const combined = sessionAnswerPreview(type, selected).answer;
+     const opening = splitWords(combined.split('\n\n')[0]);
+     const [min, max] = [[19, 22], [25, 36], [40, Infinity]][i];
+     const label = `${type}: ${length}/${tone}/filler=${fillerWords}`;
+     assert.ok(opening >= min && opening <= max, `${label}: opening has ${opening} words`);
+     assert.equal(combined.match(/^- /gm)?.length, i + 1, label);
+     const bullets = sessionAnswerPreview(type, { ...selected, format: 'bullets' }).answer;
+     assert.equal(bullets.match(/^- /gm)?.length, (i + 1) * 2, label);
+     const script = sessionAnswerPreview(type, { ...selected, format: 'script' }).answer;
+     const wordCount = splitWords(script);
+     const [scriptMin, scriptMax] = [[35, 45], [60, Infinity], [77, 94]][i];
+     assert.ok(wordCount >= scriptMin && wordCount <= scriptMax, `${label}: script has ${wordCount} words`);
+    }
+   }
+  }
+ }
+});
+
+test('the default behavioral script demonstrates 40 short and 85 long words', () => {
+ for (const [length, expected] of [['short', 40], ['long', 85]]) {
+  const { answer } = sessionAnswerPreview('Behavioral', { ...prefs, format: 'script', length });
+  assert.equal(answer.trim().split(/\s+/).length, expected);
+ }
+});

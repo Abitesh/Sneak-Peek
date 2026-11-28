@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0098 — Desktop follow-up and macOS CI repair (2026-11-29)
+
+Screenshot and navigation fixes, transcript and document search, explicit session retention, persistent drafts and shared format targets are implemented. Local disposable macOS checks exercised the revised launcher, saved meeting, settings persistence and local Ollama indexing and retrieval. Hosted macOS needs a fresh run after the owner publishes the fixes. V2-03 remains **In progress**. [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md). Local evidence is under `/Users/abitesh/Downloads/sneak-peek-work-0098`.
+
 ## WORK-0097 — UI 2.0 checkpoint (2026-11-28)
 
 **In progress.** UI 2.0 adds launcher shell, five-icon dock, command palette, session history, Profile and Settings workspaces, Modes drafts, and styled chat and rating surfaces. My Files uses its existing SQLite and retrieval data. [Reference checklist](UI-2.0-CHECKLIST.md) maps all 34 Canva states and lists remaining visual and functional acceptance. macOS disposable desktop smoke passed. Live generation, capture, broader workflow/visual coverage and Windows remain open.

@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-160 — macOS Electron CI fixture regressions (WORK-0098)
+
+The GitHub Build Smoke macOS Electron test step and the local reproduction failed three answer-relevance scenarios and one Ollama prewarm snapshot. The synthetic answer now avoids unsupported personal claims, and the prewarm check includes the required 4096-token context. All behavior checks remain active. Final local macOS npm test passed 9,072 with 67 skips and zero failures. Hosted verification remains open. [Hosted macOS job](https://github.com/Abitesh/Sneak-Peek/actions/runs/46183392084/job/141097798876).
+
+## ERR-161 — Desktop navigation, search and preferences follow-up (WORK-0098)
+
+Owner screenshots show a dock tooltip lingering after click and mouse exit, preview scripts styled like annotations, and an obsolete blank custom-mode destination. The command palette dropped the document query and only filtered session metadata. Session preference writes could partially persist, and reenabling saved transcripts implicitly used indefinite retention. Mac desktop verification passed for navigation, palette queries, preferences and local embedding with the installed Ollama model. One distant paraphrase found no admitted evidence. The exact-scope positive returned semantic score 0.80547 and the out-of-scope negative returned no evidence. See the [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md).
+
 ## ERR-159 — UI 2.0 legacy check and acceptance gaps (WORK-0097)
 
 PlansMotionCompositing references removed billing files. SettingsPeriwinklePortalScopeGuard has a stale file inventory. Both failures reproduced from an untouched archive of HEAD. The desktop smoke recovered from two harness errors. The usable run reached real Electron and showed a genuine missing-provider response and indexing memory guard. See the [engineering report](../scripts/audit/work-0097-ui-2.0.md).

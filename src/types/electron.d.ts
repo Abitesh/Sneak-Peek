@@ -123,7 +123,7 @@ error?: string
 personalFilesPreview: (fileId: string) => Promise<{ success: boolean; text?: string; error?: string }>;
 personalFilesReindex: (fileId: string) => Promise<{ success: boolean; error?: string }>;
 personalFilesDelete?: (fileId: string) => Promise<{ success: boolean; error?: string }>
-personalFilesSearch?: (query: string) => Promise<{
+personalFilesSearch?: (query: string, observe?: boolean) => Promise<{
 success: boolean
 results?: Array<{ fileId: string; fileName: string; chunkId: string; text: string; score: number; startChar: number; endChar: number }>
 error?: string
@@ -464,6 +464,7 @@ analyzeListen: (id: string) => Promise<{ user: string; interviewer: string } | n
 onListenTranscript: (callback: (event: { id: string; speaker: 'user' | 'interviewer'; text: string; final: boolean }) => void) => () => void;
 onListenSessionEnded: (callback: (id: string) => void) => () => void;
 onListenCaptureError: (callback: (event: { id?: string; kind: 'permission' | 'microphone' | 'system' | 'stt' }) => void) => () => void;
+searchSavedTranscripts: (query: string) => Promise<Array<{ meetingId: string; excerpt: string }>>;
 getRecentMeetings: (offset?: number) => Promise<Array<{ id: string; title: string; date: string; duration: string; summary: string }>>
 getMeetingDetails: (id: string) => Promise<any>
 searchGlobalMeetings: (query: string, filters?: any) => Promise<{ enabled: boolean; results: any[] }>
@@ -720,6 +721,10 @@ getAutoAnswerEnabled: () => Promise<boolean>;
 setAutoAnswerEnabled: (enabled: boolean) => Promise<{ success: boolean; error?: string }>;
 getCodeVerification: () => Promise<boolean>;
 setCodeVerification: (enabled: boolean) => Promise<{ success: boolean }>;
+setSessionBehaviorPreferences: (patch: {
+    autoAnswerEnabled?: boolean;
+    meetingRetention?: 'forever' | '7d' | '30d' | 'never';
+}) => Promise<{ success: boolean; error?: string }>;
 getMeetingRetention: () => Promise<'forever' | '7d' | '30d' | 'never'>;
 setMeetingRetention: (retention: 'forever' | '7d' | '30d' | 'never') => Promise<{ success: boolean; error?: string }>;
 onMeetingRetentionChanged: (callback: (retention: 'forever' | '7d' | '30d' | 'never') => void) => () => void;

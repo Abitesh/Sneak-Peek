@@ -83,13 +83,16 @@ const formatBytes = (bytes: number | string | undefined | null) => {
     return `${(safeBytes / 1024 / 1024).toFixed(1)} MB`;
 };
 
-export function MyFilesPanel() {
+export function MyFilesPanel({ initialQuery = '' }: { initialQuery?: string } = {}) {
     const theme = useResolvedTheme();
     const [files, setFiles] = useState<PersonalFile[]>([]);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const [preview, setPreview] = useState<{ id: string; name: string; text?: string; error?: string } | null>(null);
+    const [removing, setRemoving] = useState<PersonalFile | null>(null);
+    const [deleteBusy, setDeleteBusy] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
     const [reindexing, setReindexing] = useState<string | null>(null);
     async function openPreview(file: PersonalFile) {
         setPreview({ id: file.id, name: file.fileName });
@@ -108,10 +111,29 @@ export function MyFilesPanel() {
         } catch (error) { setError(error instanceof Error ? error.message : 'Could not reindex the file.'); }
         finally { setReindexing(null); }
     }
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(initialQuery);
     const [category, setCategory] = useState<PersonalFileType | ''>('');
+    const [search, setSearch] = useState<{ query: string; files: Set<string>; error?: string }>();
+    const [searchRetry, setSearchRetry] = useState(0);
+    const needle = query.trim();
+    useEffect(() => { setQuery(initialQuery); setCategory(''); }, [initialQuery]);
+    useEffect(() => {
+        if (!needle || loading) return;
+        let current = true;
+        const timer = window.setTimeout(async () => {
+            try {
+                const result = await window.electronAPI.personalFilesSearch?.(needle, false);
+                if (!result?.success) throw new Error(result?.error || 'Could not search file contents.');
+                if (current) setSearch({ query: needle, files: new Set(result.results?.map(hit => hit.fileId)) });
+            } catch (error) {
+                if (current) setSearch({ query: needle, files: new Set(), error: error instanceof Error ? error.message : 'Could not search file contents.' });
+            }
+        }, 160);
+        return () => { current = false; window.clearTimeout(timer); };
+    }, [needle, loading, searchRetry]);
+    const match = search?.query === needle ? search : undefined;
     const visible = files.filter(file => (!category || file.fileType === category)
-        && file.fileName.toLowerCase().includes(query.trim().toLowerCase()));
+        && (file.fileName.toLowerCase().includes(needle.toLowerCase()) || match?.files.has(file.id)));
 
     const refresh = useCallback(async () => {
         setLoading(true);
@@ -192,18 +214,20 @@ export function MyFilesPanel() {
     };
 
     const removeFile = async (file: PersonalFile) => {
-        if (!confirm(`Remove "${file.fileName}" from My Files?`)) return;
-        setError('');
+        if (deleteBusy) return;
+        setDeleteBusy(true);
+        setDeleteError('');
         try {
             const result = await window.electronAPI?.personalFilesDelete?.(file.id);
             if (!result?.success) {
-                setError(result?.error ?? 'Could not delete file.');
+                setDeleteError(result?.error ?? 'Could not delete file.');
                 return;
             }
             setFiles(prev => prev.filter(f => f.id !== file.id));
-        } catch (e: any) {
-            setError(e?.message ?? 'Could not delete file.');
-        }
+            setRemoving(null);
+        } catch (error) {
+            setDeleteError(error instanceof Error ? error.message : 'Could not delete file.');
+        } finally { setDeleteBusy(false); }
     };
 
     return (
@@ -265,7 +289,7 @@ export function MyFilesPanel() {
             )}
 
             <label className="sp-input-with-icon sp-library-search"><Search size={16} />
-                <input aria-label="Search documents" placeholder="Search documents…" value={query} onChange={event => setQuery(event.target.value)} />
+                <input aria-label="Search documents" maxLength={200} placeholder="Search names and contents…" value={query} onChange={event => setQuery(event.target.value)} />
             </label>
             <div className="sp-segments" role="group" aria-label="Document category">
                 {([['', 'All files'], ['project', 'Projects'], ['resume', 'Resume'], ['job_description', 'Job descriptions'], ['general', 'General']] as const)
@@ -319,7 +343,7 @@ export function MyFilesPanel() {
                             onClick={() => void retry(file)} disabled={!!reindexing} className="text-xs">{reindexing === file.id ? 'Indexing…' : 'Retry'}</button>}
                         <button
                             type="button"
-                            onClick={() => void removeFile(file)}
+                            onClick={() => { setDeleteError(''); setRemoving(file); }}
                             title="Remove file"
                             style={{ background: 'transparent', border: 0, cursor: 'pointer', opacity: 0.55 }}
                         >
@@ -331,15 +355,30 @@ export function MyFilesPanel() {
 
                 {!loading && visible.length === 0 && (
                     <div style={{ padding: '28px 16px', textAlign: 'center', opacity: 0.45, fontSize: 12 }}>
-                        {files.length ? 'No files match your search.' : 'No files yet. Add your resume, project documents or other reference material.'}
+                        {needle && !match ? 'Searching file contents…' : files.length ? 'No files match your search.' : 'No files yet. Add your resume, project documents or other reference material.'}
                     </div>
                 )}
             </div>
+            {match?.error && <p role="alert">{match.error} <button type="button" onClick={() => {
+                setSearch(undefined); setSearchRetry(value => value + 1);
+            }}>Retry</button></p>}
+            <Dialog.Root open={!!removing} onOpenChange={open => { if (!open && !deleteBusy) setRemoving(null); }}>
+                <Dialog.Overlay className="sp-dialog-overlay" />
+                <Dialog.Content className="sp-dialog sp-confirm">
+                    <Dialog.Title>Remove file?</Dialog.Title>
+                    <Dialog.Description>{removing?.fileName} will be removed from My Files.</Dialog.Description>
+                    {deleteError && <p role="alert">{deleteError}</p>}
+                    <div><Dialog.Close className="sp-secondary" disabled={deleteBusy}>Cancel</Dialog.Close>
+                        <button className="sp-secondary sp-danger" disabled={deleteBusy}
+                            onClick={() => { if (removing) void removeFile(removing); }}>{deleteBusy ? 'Removing…' : 'Remove file'}</button>
+                    </div>
+                </Dialog.Content>
+            </Dialog.Root>
             <Dialog.Root open={!!preview} onOpenChange={open => { if (!open) setPreview(null); }}>
                 <Dialog.Overlay className="sp-dialog-overlay" />
                 <Dialog.Content className="sp-dialog sp-file-preview">
                     <div className="sp-section-heading"><Dialog.Title>{preview?.name}</Dialog.Title><Dialog.Close className="sp-secondary">Close</Dialog.Close></div>
-                    <Dialog.Description>Preview of the first indexed passages.</Dialog.Description>
+                    <Dialog.Description>Extracted text from the beginning of this file.</Dialog.Description>
                     {preview?.error ? <p role="alert">{preview.error}</p> : preview?.text === undefined ? <p role="status">Loading preview…</p>
                         : <pre>{preview.text || 'No extracted text is available yet.'}</pre>}
                 </Dialog.Content>

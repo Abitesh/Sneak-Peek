@@ -30,6 +30,8 @@ const MODEL_UTILS = join(REPO_ROOT, 'src/utils/modelUtils.ts');
 
 const marksSrc = readFileSync(MARKS, 'utf8');
 const pickerSrc = readFileSync(PICKER, 'utf8');
+const dropdownSrc = readFileSync(join(REPO_ROOT, 'src/components/ui/ModelChoiceDropdown.tsx'), 'utf8');
+const configuredSrc = readFileSync(join(REPO_ROOT, 'src/utils/configuredModels.ts'), 'utf8');
 const modelUtilsSrc = readFileSync(MODEL_UTILS, 'utf8');
 
 /**
@@ -95,7 +97,8 @@ test('every cloud provider the picker can list resolves to a real brand mark', (
 });
 
 test('the app mark remains registered and cloud rows require configured credentials', () => {
-    assert.match(pickerSrc, /if \(!cfg.hasKeyCheck\(creds\)\) continue/);
+    assert.match(pickerSrc, /loadConfiguredModels\(\)/);
+    assert.match(configuredSrc, /if\(disabled.has\(provider\)\|\|!config.hasKeyCheck\(creds\)\)continue/);
     assert.ok(markKeys.has('natively'), 'natively must resolve to a mark');
 });
 
@@ -111,13 +114,14 @@ test('every registered mark points at an asset that exists on disk', () => {
 });
 
 test('the picker renders ProviderMark, not a bare glyph ternary', () => {
+    assert.match(pickerSrc, /<ModelChoiceDropdown/);
     assert.match(
-        pickerSrc,
+        dropdownSrc,
         /<ProviderMark\s+provider=\{m\.provider\}/,
         'the cloud rows must resolve their icon through ProviderMark',
     );
     assert.doesNotMatch(
-        pickerSrc,
+        dropdownSrc,
         /const icon = m\.provider === 'gemini' \?/,
         'the generic-glyph ternary is back',
     );

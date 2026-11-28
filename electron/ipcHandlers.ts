@@ -496,7 +496,9 @@ return { success: false, error: 'Invalid language value' };
 const sanitizedLanguage = language.trim();
 const { CredentialsManager } = require('./services/CredentialsManager');
 // Persist to disk
-CredentialsManager.getInstance().setAiResponseLanguage(sanitizedLanguage);
+if (!CredentialsManager.getInstance().setAiResponseLanguage(sanitizedLanguage)) {
+return { success: false, error: 'Could not save the response language.' };
+}
 // Update live in-memory LLMHelper (same instance used by IntelligenceEngine)
 const llmHelper = appState.processingHelper?.getLLMHelper?.();
 if (llmHelper) {
@@ -6694,6 +6696,32 @@ win.webContents.send('code-verification-changed', enabled);
 } catch { /* broadcasting is best-effort */ }
 return { success: true };
 });
+safeHandle('set-session-behavior-preferences', (_event, updates: unknown) => {
+if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
+return { success: false, error: 'Invalid session preferences.' };
+}
+const { autoAnswerEnabled, meetingRetention } = updates as {
+autoAnswerEnabled?: boolean; meetingRetention?: 'forever' | '7d' | '30d' | 'never';
+};
+if ((autoAnswerEnabled !== undefined && typeof autoAnswerEnabled !== 'boolean')
+|| (meetingRetention !== undefined && !['forever', '7d', '30d', 'never'].includes(meetingRetention))) {
+return { success: false, error: 'Invalid session preferences.' };
+}
+const patch = {
+...(autoAnswerEnabled === undefined ? {} : { autoAnswerEnabled }),
+...(meetingRetention === undefined ? {} : { meetingRetention }),
+};
+if (!appState.setSessionBehaviorPreferences(patch)) {
+return { success: false, error: 'Could not save Auto Answer and retention settings.' };
+}
+if (meetingRetention !== undefined) notifyMeetingRetention(meetingRetention);
+return { success: true };
+});
+function notifyMeetingRetention(retention: 'forever' | '7d' | '30d' | 'never') {
+for (const win of BrowserWindow.getAllWindows()) {
+if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('meeting-retention-changed', retention);
+}
+}
 safeHandle('get-meeting-retention', async () => {
 return SettingsManager.getInstance().get('meetingRetention') ?? 'forever';
 });
@@ -6707,11 +6735,7 @@ if (!SettingsManager.getInstance().set('meetingRetention', retention)) {
 // never received, which silently reverted on the next launch.
 return { success: false, error: 'settings_store_degraded' };
 }
-BrowserWindow.getAllWindows().forEach((win) => {
-if (!win.isDestroyed()) {
-win.webContents.send('meeting-retention-changed', retention);
-}
-});
+notifyMeetingRetention(retention);
 return { success: true };
 });
 safeHandle('get-provider-data-scopes', async () => {
@@ -10076,6 +10100,7 @@ return { success: false, error: error.message };
 });
 // Persist default model (from Settings), update runtime, and notify model UI surfaces
 safeHandle('set-default-model', async (_, modelId: string) => {
+if (typeof modelId !== 'string' || !modelId.trim()) return { success: false, error: 'Choose an AI model.' };
 try {
 const { CredentialsManager } = require('./services/CredentialsManager');
 const cm = CredentialsManager.getInstance();
@@ -10084,8 +10109,8 @@ const llmHelper = appState.processingHelper.getLLMHelper();
 const curlProviders = cm.getCurlProviders();
 const legacyProviders = cm.getCustomProviders() || [];
 const allProviders = [...curlProviders, ...legacyProviders];
+if (!cm.setDefaultModel(modelId)) return { success: false, error: 'Could not save the AI model.' };
 llmHelper.setModel(modelId, allProviders);
-cm.setDefaultModel(modelId);
 // Apply the same background local load as the session model selector.
 if (llmHelper.isUsingOllama()) {
 llmHelper.prewarmPromptCache().catch((_e: any): void => {});
@@ -10229,6 +10254,10 @@ injected++;
 }
 console.log(`[TestInjection] Injected ${injected} transcript segment(s) with origin 'test'.`);
 return { success: true, injected };
+});
+safeHandle('search-saved-transcripts', async (_event, query: unknown) => {
+if (typeof query !== 'string' || query.length > 200) throw new Error('Enter up to 200 characters.');
+return DatabaseManager.getInstance().searchSavedTranscripts(query.trim());
 });
 safeHandle('get-recent-meetings', async (_event, offset?: unknown) => {
 const start = typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;

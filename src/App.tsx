@@ -36,7 +36,7 @@ import { isMac } from "./utils/platformUtils"
 import { trackAppOpen } from "./lib/toasterGating"
 import { analytics } from "./lib/analytics/analytics.service"
 import { ErrorBoundary } from "./components/ErrorBoundary"
-import ModesSettings from "./components/settings/ModesSettings"
+import { useDesktopHistory } from "./components/desktop/useDesktopHistory"
 import { ProfileIntelligenceSettings } from "./components/ProfileIntelligenceSettings"
 
 
@@ -68,7 +68,6 @@ const queryClient = new QueryClient()
 const CropperWindow = React.lazy(() => import('./components/Cropper'))
 
 type LauncherIsolation = 'onboarding' | 'global-surfaces' | 'permissions-toaster' | 'no-modals' | null
-type ManagerPanel = 'modes' | 'profile' | null
 
 // The Electron main process only appends `isolate` during an explicit dev-mode
 // native-OOM run. Keeping this query-driven and default-off makes it impossible
@@ -170,40 +169,25 @@ const App: React.FC = () => {
     const t = setTimeout(() => setShowHindsightBanner(true), 3000);
     return () => clearTimeout(t);
   }, [showStartup]);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsInitialTab, setSettingsInitialTab] = useState<string>('general');
-  const [activeManagerPanel, setActiveManagerPanel] = useState<ManagerPanel>(null);
-  const [profileSection, setProfileSection] = useState('identity');
+  const desktop = useDesktopHistory();
+  const { route: desktopRoute, push: openDesktopRoute } = desktop;
+  const isSettingsOpen = desktopRoute.page === 'settings';
+  const activeManagerPanel = desktopRoute.page === 'profile' || desktopRoute.page === 'modes' ? desktopRoute.page : null;
 
-  const closeDesktopWorkspace = useCallback(() => {
-    setActiveManagerPanel(null);
-    setIsSettingsOpen(false);
-  }, []);
-  const openProfileExclusive = useCallback((section = 'identity') => {
-    setIsSettingsOpen(false);
-    setProfileSection(section);
-    setActiveManagerPanel('profile');
-  }, []);
+  const closeDesktopWorkspace = useCallback(() => openDesktopRoute({ page: 'home' }), [openDesktopRoute]);
+  const openProfileExclusive = useCallback((section = 'identity', query?: string) => {
+    openDesktopRoute({ page: 'profile', section, query });
+  }, [openDesktopRoute]);
   const openSettingsExclusive = useCallback((tab = 'general') => {
-    if (tab === 'my-files') {
-      openProfileExclusive('files');
-      return;
-    }
-    setActiveManagerPanel(null);
-    setSettingsInitialTab(tab);
-    setIsSettingsOpen(true);
-  }, [openProfileExclusive]);
-
-  const openModesExclusive = useCallback(() => {
-    setIsSettingsOpen(false);
-    setActiveManagerPanel('modes');
-  }, []);
+    if (tab === 'my-files') openProfileExclusive('files');
+    else openDesktopRoute({ page: 'settings', section: tab });
+  }, [openDesktopRoute, openProfileExclusive]);
+  const openModesExclusive = useCallback(() => openDesktopRoute({ page: 'modes' }), [openDesktopRoute]);
 
   // Billing/licensing is not part of this build.  Features that were previously
   // marked Pro are available without an entitlement check.
   const isPremiumActive = true;
   const hasLoadedLicense = true;
-  const activeTrial = false;
 
   // Overlay opacity — only meaningful when isOverlayWindow, but stored centrally
   // so it can be initialized once from localStorage and updated via IPC.
@@ -851,22 +835,19 @@ useEffect(() => {
                     onOpenModes={openModesExclusive}
                     onCloseWorkspace={closeDesktopWorkspace}
                     onPageChange={setIsLauncherMainView}
-                    externalPage={isSettingsOpen ? 'settings' : activeManagerPanel}
+                    desktop={desktop}
+                    persistentModes={<SessionControlsPage onOpenAudioSettings={() => openSettingsExclusive('audio')} active={activeManagerPanel === 'modes'} onBack={() => desktop.push({ page: 'home' })} />}
                     externalWorkspace={isSettingsOpen ? (
                       <div className="sp-section-workspace">
                         <WorkspaceHeading title="Settings" description="Manage your application, providers, privacy and integrations." />
-                        <SettingsOverlay workspace isOpen onClose={closeDesktopWorkspace} initialTab={settingsInitialTab}
+                        <SettingsOverlay workspace isOpen onClose={closeDesktopWorkspace} initialTab={desktopRoute.section ?? 'general'} onWorkspaceSectionChange={openSettingsExclusive}
                           initialIsPremium={hasLoadedLicense ? isPremiumActive : null} initialHasSneakPeekKey={hasSneakPeekApi} />
                       </div>
                     ) : activeManagerPanel === 'profile' ? (
                       <div className="sp-section-workspace">
                         <WorkspaceHeading title="Profile Intelligence" description="Your career context, knowledge and interview preparation." />
-                        <ProfileIntelligenceSettings workspace initialSection={profileSection} onClose={closeDesktopWorkspace} />
+                        <ProfileIntelligenceSettings workspace initialSection={desktopRoute.section ?? 'identity'} filesQuery={desktopRoute.query} onWorkspaceSectionChange={openProfileExclusive} onClose={closeDesktopWorkspace} />
                       </div>
-                    ) : activeManagerPanel === 'modes' ? (
-                      <SessionControlsPage workspace onBack={closeDesktopWorkspace} onOpenAudioSettings={() => openSettingsExclusive('audio')}
-                        modeManager={<ModesSettings onClose={closeDesktopWorkspace} isPremium={isPremiumActive}
-                          isLoaded={hasLoadedLicense} isTrialActive={!!activeTrial} />} />
                     ) : null}
                   />
                   {ollamaPullStatus !== 'idle' && <div className="sp-download-status" role="status">

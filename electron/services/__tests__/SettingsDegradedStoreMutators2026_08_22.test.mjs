@@ -114,3 +114,22 @@ describe('a HEALTHY store still persists through the same setters', () => {
     assert.equal(JSON.parse(fs.readFileSync(settingsPath, 'utf8')).someUserKey, 'keep-me');
   });
 });
+
+test('session behavior settings are persisted together and a failed write preserves both values', () => {
+  const sm = freshManager();
+  assert.equal(sm.setMany({ autoAnswerEnabled: false, meetingRetention: '30d' }), true);
+  const before = diskNow();
+  assert.equal(before.autoAnswerEnabled, false);
+  assert.equal(before.meetingRetention, '30d');
+
+  // A directory at the staging path prevents the real file write on all platforms.
+  fs.mkdirSync(settingsPath + '.tmp');
+  try {
+    assert.equal(sm.setMany({ autoAnswerEnabled: true, meetingRetention: 'forever' }), false);
+    assert.equal(sm.get('autoAnswerEnabled'), false);
+    assert.equal(sm.get('meetingRetention'), '30d');
+    assert.deepEqual(diskNow(), before);
+  } finally {
+    fs.rmdirSync(settingsPath + '.tmp');
+  }
+});

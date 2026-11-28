@@ -22,7 +22,7 @@ export function CommandPalette({ open, onOpenChange, sessions, restoreFocus, onS
     restoreFocus: () => void;
     open: boolean; onOpenChange: (open: boolean) => void; sessions: SearchSession[];
     onSession: (id: string) => void; onStart: () => void; onAsk: (query: string) => void;
-    onSessions: (query: string) => void; onFiles: () => void; onSettings: () => void;
+    onSessions: (query: string) => void; onFiles: (query: string) => void; onSettings: () => void;
 }) {
     const [input, setInput] = useState('');
     const [active, setActive] = useState(0);
@@ -33,8 +33,8 @@ export function CommandPalette({ open, onOpenChange, sessions, restoreFocus, onS
         const quick: Command[] = [
             { id: 'start', label: 'Start new session', Icon: Plus, run: onStart, group: 'Quick actions' },
             { id: 'ask', label: 'Ask AI', Icon: Sparkles, run: () => onAsk(input.trim()), group: 'Quick actions' },
-            { id: 'notes', label: 'Search meeting notes', Icon: FileSearch, run: () => onSessions(input.trim()), group: 'Quick actions' },
-            { id: 'files', label: 'Find documents', Icon: Folder, run: onFiles, group: 'Quick actions' },
+            { id: 'notes', label: 'Search meeting notes', Icon: FileSearch, run: () => onSessions(input.trim().slice(0, 200)), group: 'Quick actions' },
+            { id: 'files', label: 'Find documents', Icon: Folder, run: () => onFiles(input.trim().slice(0, 200)), group: 'Quick actions' },
             { id: 'settings', label: 'Open settings', Icon: Settings, run: onSettings, group: 'Quick actions' },
         ];
         const recent = (query ? sessions : sessions.slice(0, 4)).map(session => ({
@@ -44,7 +44,8 @@ export function CommandPalette({ open, onOpenChange, sessions, restoreFocus, onS
         const ranked = [...quick, ...recent].filter(command => !query || Number.isFinite(fuzzyScore(command.label, query)))
             .sort((a, b) => query ? fuzzyScore(a.label, query) - fuzzyScore(b.label, query) : 0).slice(0, 14);
         if (query) ranked.push({ ...quick[1], id: 'ask-query', label: 'Ask AI about this query', group: 'Search actions' },
-            { ...quick[2], id: 'search-query', label: 'Find this query in meeting notes', group: 'Search actions' });
+            { ...quick[2], id: 'search-query', label: 'Find this query in meeting notes', group: 'Search actions' },
+            { ...quick[3], id: 'files-query', label: 'Find this query in documents', group: 'Search actions' });
         return ranked;
     }, [query, input, sessions, onSession, onStart, onAsk, onSessions, onFiles, onSettings]);
 

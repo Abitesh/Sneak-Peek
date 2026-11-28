@@ -257,17 +257,13 @@ export class SettingsManager {
      * was unchanged, so the setting silently reverted on restart.
      */
     public set<K extends keyof AppSettings>(key: K, value: AppSettings[K]): boolean {
-        // R-15: when the store is degraded, saveSettings() refuses. Mutating
-        // in-memory first left the process believing the write succeeded while
-        // disk still held the old value — and roughly fifteen IPC handlers report
-        // success to the renderer off this call. Refuse before mutating so memory
-        // and disk cannot disagree.
-        if (this.settingsUnreadable) {
-            console.warn(`[SettingsManager] Refusing to set "${String(key)}": the settings store is degraded this session (see the quarantine warning at startup).`);
-            return false;
-        }
-        this.settings[key] = value;
-        this.saveSettings();
+        return this.setMany({ [key]: value } as Pick<AppSettings, K>);
+    }
+
+    public setMany(updates: Partial<AppSettings>): boolean {
+        const next = { ...this.settings, ...updates };
+        if (!this.saveSettings(next)) return false;
+        this.settings = next;
         return true;
     }
 
@@ -555,10 +551,10 @@ export class SettingsManager {
         }
     }
 
-    private saveSettings(): void {
+    private saveSettings(settings = this.settings): boolean {
         if (this.settingsUnreadable) {
             console.warn('[SettingsManager] Refusing to save: settings.json was unreadable and could not be quarantined, so writing would overwrite it with an incomplete set. Repair or remove the file, then restart.');
-            return;
+            return false;
         }
         try {
             const tmpPath = this.settingsPath + '.tmp';
@@ -570,14 +566,16 @@ export class SettingsManager {
             // would break the win32 path for a guarantee we do not need here.
             const fd = fs.openSync(tmpPath, 'w');
             try {
-                fs.writeFileSync(fd, JSON.stringify(this.settings, null, 2));
+                fs.writeFileSync(fd, JSON.stringify(settings, null, 2));
                 fs.fsyncSync(fd);
             } finally {
                 fs.closeSync(fd);
             }
             fs.renameSync(tmpPath, this.settingsPath);
+            return true;
         } catch (e) {
             console.error('[SettingsManager] Failed to save settings:', e);
+            return false;
         }
     }
 }

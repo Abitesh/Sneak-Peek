@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { CODE_LANGUAGES, type SessionPreferences } from '../../electron/session/SessionPreferences';
 import { PREVIEW_QUESTION_TYPES, sessionAnswerPreview } from '../lib/sessionAnswerPreview';
 import { favoriteModelChoices, loadConfiguredModels, type ConfiguredModel } from '../utils/configuredModels';
+import { Toast, ToastTitle } from './ui/toast';
 import { WorkspaceHeading } from './desktop/DesktopShell';
 
 type Retention = 'forever' | '7d' | '30d' | 'never';
@@ -29,8 +30,8 @@ function requireSaved(result: { success: boolean; error?: string }, title: strin
     if (!result.success) throw new Error(result.error || title + ' could not be saved.');
 }
 
-export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeManager }: {
-    workspace?: boolean; onBack: () => void; onOpenAudioSettings: () => void; modeManager?: ReactNode;
+export default function SessionControlsPage({ onBack, onOpenAudioSettings, active }: {
+    active: boolean; onBack: () => void; onOpenAudioSettings: () => void;
 }) {
     const [saved, setSaved] = useState<Draft>();
     const [draft, setDraft] = useState<Draft>();
@@ -39,14 +40,13 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeM
     const [models, setModels] = useState<ConfiguredModel[]>([]);
     const [question, setQuestion] = useState('Behavioral');
     const [expanded, setExpanded] = useState<'instructions' | 'languages' | null>(null);
-    const [manage, setManage] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
-    const [notice, setNotice] = useState('');
+    const [savedToast, setSavedToast] = useState(false);
     const [reload, setReload] = useState(0);
 
     useEffect(() => {
-        if (manage) return;
+        if (!active || saved) return;
         let current = true;
         const api = window.electronAPI;
         void Promise.all([readDraft(), api.modesGetAll(), api.getAiResponseLanguages(), loadConfiguredModels()]).then(([settings, modeOptions, languageOptions, configured]) => {
@@ -58,9 +58,8 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeM
             setModels(favoriteModelChoices(configured, settings.preferences.favorites));
         }).catch(() => { if (current) setError('Could not load session preferences.'); });
         return () => { current = false; };
-    }, [reload, manage]);
+    }, [active, reload, saved]);
 
-    if (manage) return <div className="sp-modes-manage"><button className="sp-back" onClick={() => setManage(false)}><ArrowLeft size={16} /> Modes &amp; Session</button>{modeManager}</div>;
     if (!draft || !saved) return <div>
         <WorkspaceHeading title="Modes & Session" />
         {error ? <p role="alert">{error} <button onClick={() => { setError(''); setReload(value => value + 1); }}>Retry</button></p> : <p role="status">Loading preferences…</p>}
@@ -71,32 +70,79 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeM
     const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
     function update<K extends keyof Draft>(key: K, value: Draft[K]) {
         setDraft(current => current && ({ ...current, [key]: value }));
-        setNotice('');
     }
     function presentation<K extends keyof SessionPreferences>(key: K, value: SessionPreferences[K]) {
         setDraft(current => current && ({ ...current, preferences: { ...current.preferences, [key]: value } }));
-        setNotice('');
     }
     async function apply() {
         if (!draft || !saved || busy) return;
         const api = window.electronAPI;
-        setBusy(true); setError(''); setNotice('');
+        setBusy(true);
+        setError('');
+        setSavedToast(false);
+        const undo: Array<() => Promise<unknown>> = [];
+        const commit = async (write: () => Promise<unknown>, restore: () => Promise<unknown>) => {
+            await write();
+            undo.push(restore);
+        };
         try {
-            if (draft.mode !== saved.mode) requireSaved(await api.modesSetActive(draft.mode || null), 'Answer mode');
-            if (draft.model !== saved.model) requireSaved(await api.setDefaultModel(draft.model), 'AI model');
-            if (draft.language !== saved.language) requireSaved(await api.setAiResponseLanguage(draft.language), 'Response language');
-            if (draft.autoAnswer !== saved.autoAnswer) requireSaved(await api.setAutoAnswerEnabled(draft.autoAnswer), 'Auto Answer');
-            if (draft.retention !== saved.retention) requireSaved(await api.setMeetingRetention(draft.retention), 'Transcript retention');
-            if (draft.preferences !== saved.preferences) await api.sessionPreferencesSave(draft.preferences, 'presentation');
             const current = await readDraft();
-            setSaved(current); setDraft(current);
-            setNotice('Preferences applied to future answers.');
+            const changed = <K extends keyof Draft>(key: K) => draft[key] !== saved[key];
+            const requireResult = async (save: Promise<{ success: boolean; error?: string }>, title: string) => requireSaved(await save, title);
+            const saveBehavior = (patch: Parameters<typeof api.setSessionBehaviorPreferences>[0]) =>
+                requireResult(api.setSessionBehaviorPreferences(patch), 'Auto Answer and retention');
+
+            if (changed('model') && !models.some(model => model.id === draft.model)) throw new Error('Choose a configured AI model.');
+            if (changed('mode') && draft.mode && !modes.some(mode => mode.id === draft.mode)) throw new Error('Choose an available answer mode.');
+            if (changed('language') && !languages.some(language => language.code === draft.language)) throw new Error('Choose an available response language.');
+
+            if (changed('preferences')) {
+                const patch = Object.fromEntries(Object.entries(draft.preferences).filter(([key, value]) =>
+                    key !== 'favorites' && JSON.stringify(value) !== JSON.stringify(saved.preferences[key as keyof SessionPreferences])));
+                if (Object.keys(patch).length) {
+                    await commit(() => api.sessionPreferencesSave({ ...current.preferences, ...patch }, 'presentation'),
+                        () => api.sessionPreferencesSave(current.preferences, 'presentation'));
+                }
+            }
+            if (changed('language')) {
+                await commit(() => requireResult(api.setAiResponseLanguage(draft.language), 'Response language'),
+                    () => requireResult(api.setAiResponseLanguage(current.language), 'Response language'));
+            }
+            if (changed('model')) {
+                await commit(() => requireResult(api.setDefaultModel(draft.model), 'AI model'),
+                    () => requireResult(api.setDefaultModel(current.model), 'AI model'));
+            }
+            if (changed('autoAnswer') || changed('retention')) {
+                const autoAnswer = changed('autoAnswer') ? { autoAnswerEnabled: draft.autoAnswer } : {};
+                const retention = changed('retention') ? { meetingRetention: draft.retention } : {};
+                await commit(() => saveBehavior({ ...autoAnswer, ...retention }), () => saveBehavior({
+                    ...(changed('autoAnswer') ? { autoAnswerEnabled: current.autoAnswer } : {}),
+                    ...(changed('retention') ? { meetingRetention: current.retention } : {}),
+                }));
+            }
+            if (changed('mode')) await requireResult(api.modesSetActive(draft.mode || null), 'Answer mode');
         } catch (error) {
-            setError(error instanceof Error ? error.message : 'Could not apply preferences.');
-            // A preceding write may already have succeeded. Re-read committed
-            // state so Reset restores the values the app will actually use.
+            let restored = true;
+            for (const restore of undo.reverse()) {
+                try { await restore(); }
+                catch { restored = false; }
+            }
             await readDraft().then(setSaved).catch(() => {});
-        } finally { setBusy(false); }
+            const message = error instanceof Error ? error.message : 'Could not save preferences.';
+            setError(restored ? message : message + ' Some settings could not be restored. Review your draft before retrying.');
+            setBusy(false);
+            return;
+        }
+        try {
+            const current = await readDraft();
+            setSaved(current);
+            setDraft(current);
+            setSavedToast(true);
+        } catch {
+            setError('Preferences were saved, but could not be reloaded. Restart Sneak-Peek to reload them.');
+        } finally {
+            setBusy(false);
+        }
     }
 
     function segments<K extends 'format' | 'length' | 'tone'>(label: string, key: K, options: Array<[SessionPreferences[K], string]>) {
@@ -136,7 +182,14 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeM
                     {toggle('Enable STAR method', preferences.star, value => presentation('star', value))}
                     {toggle('Use filler words', preferences.fillerWords, value => presentation('fillerWords', value))}
                     {toggle('Auto Answer', draft.autoAnswer, value => update('autoAnswer', value))}
-                    {toggle('Save transcript', draft.retention !== 'never', value => update('retention', value ? (saved.retention === 'never' ? 'forever' : saved.retention) : 'never'))}
+                    <label className="sp-pref-row"><span>Session retention</span>
+                        <select value={draft.retention} onChange={event => update('retention', event.currentTarget.value as Retention)}>
+                            <option value="never">Do not save</option>
+                            <option value="7d">7 days</option>
+                            <option value="30d">30 days</option>
+                            <option value="forever">Keep indefinitely</option>
+                        </select>
+                    </label>
                     <div className="sp-advanced-links">
                         <button type="button" aria-expanded={expanded === 'instructions'} onClick={() => setExpanded(expanded === 'instructions' ? null : 'instructions')}>AI instructions <ChevronRight size={14} /></button>
                         <button type="button" aria-expanded={expanded === 'languages'} onClick={() => setExpanded(expanded === 'languages' ? null : 'languages')}>Code languages <ChevronRight size={14} /></button>
@@ -161,19 +214,21 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeM
                     </select></label>
                 </header>
                 <div className="sp-example-question"><small>Example question</small><div>{preview.question}</div></div>
-                {preview.fictional && <p>Fictional example. Replace it with your own experience.</p>}
-                <ReactMarkdown>{preview.answer}</ReactMarkdown>
+                {preview.fictional && <p className="sp-example-note">Fictional example. Replace it with your own experience.</p>}
+                <div className="sp-example-answer"><ReactMarkdown>{preview.answer}</ReactMarkdown></div>
                 {preview.code && <pre><code>{preview.code.text}</code></pre>}
             </section>
             <footer className="sp-mode-footer">
                 <p>Settings apply to future requests.</p>
-                <button type="button" className="sp-secondary" disabled={!dirty} onClick={() => { setDraft(saved); setError(''); setNotice('Draft changes reset.'); }}>Reset changes</button>
-                <button type="button" className="sp-primary" disabled={!dirty} onClick={() => void apply()}>{busy ? 'Applying…' : 'Apply preferences'}</button>
+                <button type="button" className="sp-secondary" disabled={!dirty} onClick={() => { setDraft(saved); setError(''); }}>Reset changes</button>
+                <button type="button" className="sp-primary" disabled={!dirty} onClick={() => void apply()}>{busy ? 'Saving…' : 'Save preferences'}</button>
             </footer>
         </fieldset>
-        {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+        {error && <p role="alert">{error}</p>}
+        <Toast className="sp-preferences-toast" open={savedToast} onOpenChange={setSavedToast} duration={2600}>
+            <ToastTitle><Check size={15} /> Preferences saved</ToastTitle>
+        </Toast>
         <div className="sp-mode-links">
-            {modeManager && <button type="button" onClick={() => setManage(true)}>Manage custom modes</button>}
             <button type="button" onClick={onOpenAudioSettings}>Transcription settings</button>
             <button type="button" onClick={onBack}>Back to workspace</button>
         </div>

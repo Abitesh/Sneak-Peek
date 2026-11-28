@@ -21,10 +21,10 @@ function formatDate(date: string) {
     return Number.isNaN(+parsed) ? date : parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export function SessionHistory({ home, sessions, loading, error, query, onQuery, onOpen, onAll, onStart, onRefresh, active }: {
+export function SessionHistory({ home, sessions, loading, error, query, onQuery, onOpen, onAll, onStart, onRefresh, active, searchTranscripts, revision }: {
     home: boolean; sessions: SessionRow[]; loading: boolean; error: string; query: string;
     onQuery: (query: string) => void; onOpen: (session: SessionRow) => void; onAll: () => void;
-    onStart: () => void; onRefresh: () => void; active: boolean;
+    onStart: () => void; onRefresh: () => void; active: boolean; searchTranscripts?: boolean; revision: number;
 }) {
     const [source, setSource] = useState('');
     const [dateRange, setDateRange] = useState('');
@@ -35,6 +35,24 @@ export function SessionHistory({ home, sessions, loading, error, query, onQuery,
     const [title, setTitle] = useState('');
     const [notice, setNotice] = useState('');
     const [busy, setBusy] = useState(false);
+    const transcriptQuery = !home && searchTranscripts ? query.trim() : '';
+    const [transcriptResult, setTranscriptResult] = useState<{ query: string; revision: number; hits: Map<string, string>; error?: boolean }>();
+    const [searchRetry, setSearchRetry] = useState(0);
+    useEffect(() => {
+        if (!transcriptQuery) return;
+        let current = true;
+        const timer = window.setTimeout(() => {
+            void window.electronAPI.searchSavedTranscripts(transcriptQuery).then(results => {
+                if (current) setTranscriptResult({ query: transcriptQuery, revision, hits: new Map(results.map(result => [result.meetingId, result.excerpt])) });
+            }).catch(() => {
+                if (current) setTranscriptResult({ query: transcriptQuery, revision, hits: new Map(), error: true });
+            });
+        }, 160);
+        return () => { current = false; window.clearTimeout(timer); };
+    }, [transcriptQuery, revision, searchRetry]);
+    const searchResult = transcriptQuery && transcriptResult?.query === transcriptQuery && transcriptResult.revision === revision
+        ? transcriptResult : undefined;
+    const searchingTranscripts = Boolean(transcriptQuery && !searchResult);
 
     const sources = useMemo(() => [...new Set(sessions.flatMap(session => session.source ? [session.source] : []))].sort(), [sessions]);
     const filtered = useMemo(() => {
@@ -42,11 +60,11 @@ export function SessionHistory({ home, sessions, loading, error, query, onQuery,
         const needle = query.trim().toLowerCase();
         const threshold = dateRange ? Date.now() - Number(dateRange) * 86_400_000 : 0;
         return sessions.filter(session =>
-            (!needle || Number.isFinite(fuzzyScore(session.title, needle)) || [session.summary, session.detailedSummary?.overview, ...(session.detailedSummary?.keyPoints ?? [])].some(value => typeof value === 'string' && value.toLowerCase().includes(needle))) &&
+            (!needle || searchResult?.hits.has(session.id) || Number.isFinite(fuzzyScore(session.title, needle)) || [session.summary, session.detailedSummary?.overview, ...(session.detailedSummary?.keyPoints ?? [])].some(value => typeof value === 'string' && value.toLowerCase().includes(needle))) &&
             (!source || session.source === source) && (!threshold || +new Date(session.date) >= threshold)
         ).sort((a, b) => sort === 'title' ? a.title.localeCompare(b.title)
             : sort === 'old' ? +new Date(a.date) - +new Date(b.date) : +new Date(b.date) - +new Date(a.date));
-    }, [sessions, home, query, source, dateRange, sort]);
+    }, [sessions, home, query, source, dateRange, sort, searchResult]);
 
     useEffect(() => {
         if (!menu) return;
@@ -90,13 +108,13 @@ export function SessionHistory({ home, sessions, loading, error, query, onQuery,
     }
 
     return <div className={'sp-session-workspace ' + (home ? 'sp-home' : '')}>
-        <WorkspaceHeading title={home ? 'WELCOME BACK' : 'All sessions'}
+        <WorkspaceHeading title={home ? 'SNEAK PEEK' : 'All sessions'}
             description={home ? undefined : 'Search, revisit and manage your session history.'}
-            action={<button type="button" className="sp-start sp-primary" onClick={onStart}>{active ? 'RESUME SESSION' : 'START SESSION'}</button>} />
+            action={<button type="button" className="sp-start sp-primary" onClick={onStart}><span>{active ? 'RESUME SESSION' : 'START SESSION'}</span></button>} />
         {home ? <div className="sp-section-heading">
             <h2>Recent sessions</h2><button type="button" onClick={onAll}>View all <ArrowRight size={16} /></button>
         </div> : <div className="sp-session-filters">
-            <label className="sp-input-with-icon"><Search size={17} /><input aria-label="Search sessions" placeholder="Search sessions…" value={query}
+            <label className="sp-input-with-icon"><Search size={17} /><input aria-label="Search sessions" maxLength={200} placeholder={searchTranscripts ? "Search notes and transcripts…" : "Search sessions…"} value={query}
                 onChange={event => onQuery(event.target.value)} /></label>
             <select aria-label="Session type" value={source} onChange={event => setSource(event.target.value)}>
                 <option value="">All types</option>{sources.map(value => <option key={value}>{value}</option>)}
@@ -108,11 +126,14 @@ export function SessionHistory({ home, sessions, loading, error, query, onQuery,
                 <option value="new">Newest first</option><option value="old">Oldest first</option><option value="title">Title</option>
             </select>
         </div>}
-        <div className="sp-card sp-session-list" aria-busy={loading}>
+        <div className="sp-card sp-session-list" aria-busy={loading || searchingTranscripts}>
             <div className="sp-session-columns sp-list-caption"><span>Session</span><span>Date</span><span>Duration</span><span className="sr-only">Actions</span></div>
             {filtered.slice(0, limit).map(session => <div className="sp-session-columns sp-session-row" key={session.id}>
                 <button type="button" className="sp-session-name" onClick={() => onOpen(session)}>
-                    <span className="sp-file-icon"><FileText size={19} /></span><span>{session.title || 'Untitled session'}</span>
+                    <span className="sp-file-icon"><FileText size={19} /></span><span>
+                        <span className="sp-session-title">{session.title || 'Untitled session'}</span>
+                        {searchResult?.hits.has(session.id) && <small className="sp-transcript-match">Transcript · {searchResult.hits.get(session.id)}</small>}
+                    </span>
                 </button>
                 <span>{formatDate(session.date)}</span><span>{session.duration}</span>
                 <div className="sp-row-actions">
@@ -125,8 +146,11 @@ export function SessionHistory({ home, sessions, loading, error, query, onQuery,
                     </div>}
                 </div>
             </div>)}
-            {!filtered.length && <p className="sp-empty">{loading ? 'Loading sessions…' : error || (query ? 'No sessions match your search.' : 'No saved sessions yet.')}</p>}
+            {!filtered.length && <p className="sp-empty">{searchingTranscripts ? 'Searching saved transcripts…' : loading ? 'Loading sessions…' : error || (query ? 'No sessions match your search.' : 'No saved sessions yet.')}</p>}
         </div>
+        {searchResult?.error && <p role="alert">Could not search transcripts. <button type="button" onClick={() => {
+            setTranscriptResult(undefined); setSearchRetry(value => value + 1);
+        }}>Retry</button></p>}
         {error && <p role="alert">{error} <button type="button" onClick={onRefresh}>Retry</button></p>}
         {notice && !operation && <p role="status">{notice}</p>}
         {filtered.length > limit && <button className="sp-secondary" onClick={() => setLimit(limit + 30)}>Show more sessions</button>}

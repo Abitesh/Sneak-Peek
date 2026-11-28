@@ -97,11 +97,11 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
         }
     });
 
-    safeHandle('personal-files:search', async (_event: unknown, query: string) => {
+    safeHandle('personal-files:search', async (_event: unknown, query: string, observe = true) => {
         if (typeof query !== 'string') return { success: true, results: [] };
         try {
             const results = getPersonalKnowledgeManager().search(query);
-            void observeCanonicalRagShadowIfEnabled(query, {
+            if (observe !== false) void observeCanonicalRagShadowIfEnabled(query, {
                 sourceTypes: ['personal'],
                 sourceFilters: {
                     sourceIds: Array.from(new Set<string>((results ?? [])

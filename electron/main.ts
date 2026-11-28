@@ -8145,11 +8145,16 @@ export class AppState {
  * case so memory, disk and the renderer's toggle cannot disagree.
  */
  public setAutoAnswerEnabled(enabled: boolean): boolean {
- const persisted = SettingsManager.getInstance().set('autoAnswerEnabled', enabled);
- if (!persisted) {
- console.warn(`[AppState] autoAnswerEnabled=${enabled} NOT persisted — settings store degraded; keeping ${this._autoAnswerEnabled}`);
- return false;
+ return this.setSessionBehaviorPreferences({ autoAnswerEnabled: enabled });
  }
+
+ public setSessionBehaviorPreferences(updates: {
+ autoAnswerEnabled?: boolean;
+ meetingRetention?: 'forever' | '7d' | '30d' | 'never';
+ }): boolean {
+ if (!SettingsManager.getInstance().setMany(updates)) return false;
+ const enabled = updates.autoAnswerEnabled;
+ if (enabled === undefined) return true;
  this._autoAnswerEnabled = enabled;
  // Drop anything already armed: turning the toggle off mid-meeting must not
  // let one more auto-answer land a second later.

@@ -161,3 +161,21 @@ export function stripDisplayMarkup(text: string): string {
   const { body } = splitGistLine(text || '');
   return body.replace(/\*\*([^*\n]+)\*\*/g, '$1');
 }
+
+/** Accept literal bullet glyphs in prose while leaving code unchanged. */
+export function normalizeAnswerBullets(text: string): string {
+  let fence: string | undefined;
+  return text.split('\n').map(line => {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length
+        && !line.slice(marker[0].length).trim()) fence = undefined;
+      return line;
+    }
+    if (marker) {
+      fence = marker[1];
+      return line;
+    }
+    return line.replace(/^( {0,3})•(?=[ \t])/, '$1-');
+  }).join('\n');
+}

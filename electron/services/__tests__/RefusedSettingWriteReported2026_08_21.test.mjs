@@ -27,10 +27,15 @@ test('set() reports whether the write actually landed', () => {
   assert.ok(/\)\s*:\s*boolean\s*$/.test(sig.trim()),
     'set() must return boolean — as void, a refusal is indistinguishable from a success');
 
-  const body = sm.slice(i, i + 900);
-  const refusal = body.slice(body.indexOf('this.settingsUnreadable'));
-  assert.ok(/return false/.test(refusal.slice(0, 400)), 'the refusal path must return false');
-  assert.ok(/return true/.test(body), 'the success path must return true');
+  const batch = sm.indexOf('public setMany', i);
+  assert.ok(batch > i, 'single-key writes share the atomic write path');
+  assert.match(sm.slice(i, batch), /return this\.setMany\(/);
+  const body = sm.slice(batch, sm.indexOf('    }', batch));
+  const refusal = body.indexOf('if (!this.saveSettings(next)) return false;');
+  const publish = body.indexOf('this.settings = next;');
+  assert.ok(refusal >= 0 && publish > refusal, 'a refused or failed write must not publish in-memory values');
+  assert.match(body.slice(publish), /return true;/);
+  assert.match(sm.slice(sm.indexOf('private saveSettings')), /catch \([^)]*\) \{[^}]*return false;/s);
 });
 
 test('no settings IPC handler reports success on a refused write', () => {

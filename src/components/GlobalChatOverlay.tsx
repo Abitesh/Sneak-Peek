@@ -6,6 +6,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { genMessageId } from '../utils/messageId';
 import sneakPeekIcon from './icon.png';
 import { useResolvedTheme } from '../hooks/useResolvedTheme';
+import ReactMarkdown from 'react-markdown';
+import { normalizeAnswerBullets } from '../lib/displayMarkup';
 
 // ============================================
 // Types
@@ -85,8 +87,8 @@ const AssistantMessage: React.FC<{ content: string; isStreaming?: boolean }> = (
             transition={{ duration: 0.15 }}
             className="flex flex-col items-start mb-6"
         >
-            <div className="text-text-primary text-[15px] leading-relaxed max-w-[85%]">
-                {content}
+            <div className="sp-global-chat-answer text-text-primary text-[15px] leading-relaxed max-w-[85%]">
+                {isStreaming ? <span className="whitespace-pre-wrap">{content}</span> : <ReactMarkdown>{normalizeAnswerBullets(content)}</ReactMarkdown>}
             </div>
             {!isStreaming && content && (
                 <button

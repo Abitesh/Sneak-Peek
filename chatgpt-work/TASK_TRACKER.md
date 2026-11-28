@@ -6,6 +6,10 @@
 
 Evidence is under `/Users/abitesh/Downloads/sneak-peek-ui-2.0`. See the [engineering report](../scripts/audit/work-0097-ui-2.0.md).
 
+### WORK-0098 — Owner follow-up (2026-11-29)
+
+Requested desktop behaviors implemented and exercised in the macOS application. Real Ollama embedding and scoped My Files retrieval passed for the synthetic file, including an out-of-scope negative. Hosted macOS still requires a run on the changed revision. V2-03 remains **In progress** for broader desktop and Windows acceptance. See [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md) for cases and boundaries.
+
 ## TASK-0018 / WORK-0096 — Roadmap 6.8 (2026-11-28)
 
 **In progress.** Candidate voice, evidence-aware technology comparisons, narrow deterministic claim checks, named-project gap handling and exact project-routing fixes are implemented. The matched local Electron run reached 5/18 strict review, 17/18 matched renderer finals and 10.79 s median. A separate five-turn routing repeat restored project reads and handled an unsupported metric without a provider call. 90% quality and the 2/3/6-second thresholds remain open. [WORK-0096 report](../scripts/audit/work-0096-answer-verification.md). Evidence is under `/Users/abitesh/Downloads/sneak-peek-work-0096`.

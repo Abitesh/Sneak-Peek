@@ -3383,6 +3383,22 @@ console.error(`[DatabaseManager] Failed to update speaker labels for meeting ${i
 return false;
 }
 }
+public searchSavedTranscripts(query: string): Array<{ meetingId: string; excerpt: string }> {
+if (!this.db || !query) return [];
+return this.db.prepare(`
+WITH matches AS (
+    SELECT t.meeting_id, MIN(t.id) AS transcript_id
+    FROM transcripts t
+    JOIN meetings m ON m.id = t.meeting_id
+    WHERE instr(lower(t.content), lower(@query)) > 0
+    GROUP BY t.meeting_id
+)
+SELECT matches.meeting_id AS meetingId,
+       substr(t.content, max(1, instr(lower(t.content), lower(@query)) - 48), 200) AS excerpt
+FROM matches
+JOIN transcripts t ON t.id = matches.transcript_id
+`).all({ query }) as Array<{ meetingId: string; excerpt: string }>;
+}
 public getRecentMeetings(limit: number = 50, offset: number = 0): Meeting[] {
 if (!this.db) return [];
 const stmt = this.db.prepare(`

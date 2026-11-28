@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import MeetingDetails from './MeetingDetails';
 import GlobalChatOverlay from './GlobalChatOverlay';
 import { CommandPalette } from './desktop/CommandPalette';
+import { useDesktopHistory } from './desktop/useDesktopHistory';
 import { DesktopShell, type DesktopPage } from './desktop/DesktopShell';
 import { SessionHistory, type SessionRow } from './desktop/SessionHistory';
 import { analytics } from '../lib/analytics/analytics.service';
@@ -12,22 +13,25 @@ import { emitOrchestratorEvent, setUserState as setOrchestratorUserState } from 
 interface LauncherProps {
     onStartMeeting: () => void;
     onOpenSettings: (tab?: string) => void;
-    onOpenProfile: (section?: string) => void;
+    onOpenProfile: (section?: string, query?: string) => void;
     onOpenModes: () => void;
     onCloseWorkspace?: () => void;
     onPageChange?: (isMain: boolean) => void;
-    externalPage?: 'profile' | 'modes' | 'settings' | null;
+    desktop?: ReturnType<typeof useDesktopHistory>;
+    persistentModes?: ReactNode;
     externalWorkspace?: ReactNode;
 }
 
 export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile, onOpenModes, onCloseWorkspace,
-    onPageChange, externalPage, externalWorkspace }: LauncherProps) {
-    const [page, setPage] = useState<'home' | 'sessions'>('home');
+    onPageChange, desktop, persistentModes, externalWorkspace }: LauncherProps) {
+    const localHistory = useDesktopHistory();
+    const history = desktop ?? localHistory;
+    const { route, push } = history;
+    const { page, meetingId } = route;
     const [sessions, setSessions] = useState<SessionRow[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [revision, setRevision] = useState(0);
-    const [historyQuery, setHistoryQuery] = useState('');
     const [meeting, setMeeting] = useState<ComponentProps<typeof MeetingDetails>['meeting'] | null>(null);
     const [opening, setOpening] = useState(false);
     const [meetingError, setMeetingError] = useState('');
@@ -35,9 +39,8 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [chat, setChat] = useState<string | null>(null);
     const paletteOpener = useRef<HTMLElement | null>(null);
-    const pendingMeeting = useRef(0);
     const { isShortcutPressed } = useShortcuts();
-    const shownPage = externalPage ?? page;
+    const shownPage = page;
     const refresh = useCallback(() => setRevision(value => value + 1), []);
 
     useEffect(() => {
@@ -128,34 +131,34 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
     }, [isShortcutPressed, openPalette]);
 
     function navigate(next: DesktopPage) {
-        pendingMeeting.current++;
-        setOpening(false);
-        setMeeting(null);
-        setMeetingError('');
-        if (next === 'home' || next === 'sessions') {
-            onCloseWorkspace?.();
-            setPage(next);
-        } else if (next === 'profile') onOpenProfile();
+        if (next === 'profile') onOpenProfile();
         else if (next === 'modes') onOpenModes();
-        else onOpenSettings();
-    }
-
-    async function openMeeting(id: string) {
-        navigate('sessions');
-        const request = ++pendingMeeting.current;
-        setOpening(true);
-        analytics.trackCommandExecuted('open_meeting_details');
-        try {
-            const details = await window.electronAPI.getMeetingDetails(id);
-            if (request !== pendingMeeting.current) return;
-            if (!details) throw new Error('This session could not be found.');
-            setMeeting(details);
-        } catch {
-            if (request === pendingMeeting.current) setMeetingError('Could not open the selected session.');
-        } finally {
-            if (request === pendingMeeting.current) setOpening(false);
+        else if (next === 'settings') onOpenSettings();
+        else {
+            if (!desktop) onCloseWorkspace?.();
+            push({ page: next });
         }
     }
+
+    useEffect(() => {
+        let current = true;
+        setMeeting(null);
+        setMeetingError('');
+        setOpening(Boolean(meetingId));
+        if (!meetingId) return;
+        analytics.trackCommandExecuted('open_meeting_details');
+        void window.electronAPI.getMeetingDetails(meetingId).then(details => {
+            if (!details) throw new Error('This session could not be found.');
+            if (current) setMeeting(details);
+        }).catch(() => {
+            if (current) setMeetingError('Could not open the selected session.');
+        }).finally(() => {
+            if (current) setOpening(false);
+        });
+        return () => { current = false; };
+    }, [meetingId]);
+
+    const openMeeting = (id: string) => push({ page: 'sessions', meetingId: id });
 
     function start() {
         if (active) {
@@ -168,22 +171,24 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
         onStartMeeting();
     }
 
-    return <DesktopShell page={shownPage} onNavigate={navigate} onSearch={openPalette}>
-        {externalPage ? externalWorkspace : opening ? <p role="status">Loading session…</p>
-            : meeting ? <div className="sp-session-detail" data-page="meeting-details">
-                <button type="button" className="sp-back" onClick={() => setMeeting(null)}><ArrowLeft size={15} /> All sessions</button>
-                <MeetingDetails key={meeting.id} meeting={meeting} onBack={() => setMeeting(null)} onOpenSettings={onOpenSettings} />
+    return <DesktopShell page={shownPage} onNavigate={navigate} onSearch={openPalette}
+        canBack={history.canBack} canForward={history.canForward} onBack={() => history.step(-1)} onForward={() => history.step(1)}>
+        {persistentModes && <div hidden={page !== 'modes'}>{persistentModes}</div>}
+        {page === 'modes' && persistentModes ? null : page === 'profile' || page === 'settings' ? externalWorkspace : opening ? <p role="status">Loading session…</p>
+            : meeting && meeting.id === meetingId ? <div className="sp-session-detail" data-page="meeting-details">
+                <button type="button" className="sp-back" onClick={() => navigate('sessions')}><ArrowLeft size={15} /> All sessions</button>
+                <MeetingDetails key={meeting.id} meeting={meeting} onBack={() => navigate('sessions')} onOpenSettings={onOpenSettings} />
             </div> : <>
                 {meetingError && <p role="alert">{meetingError}</p>}
                 <SessionHistory home={page === 'home'} sessions={sessions} loading={loading} error={error}
-                    query={historyQuery} onQuery={setHistoryQuery} onOpen={row => void openMeeting(row.id)}
-                    onAll={() => { setHistoryQuery(''); navigate('sessions'); }} onStart={start} onRefresh={refresh} active={active} />
+                    revision={revision} searchTranscripts={route.transcriptSearch} query={route.query ?? ''} onQuery={history.updateQuery} onOpen={row => void openMeeting(row.id)}
+                    onAll={() => navigate('sessions')} onStart={start} onRefresh={refresh} active={active} />
             </>}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} sessions={sessions}
             restoreFocus={() => { if (paletteOpener.current?.isConnected) paletteOpener.current.focus(); }}
             onSession={id => void openMeeting(id)} onStart={start} onAsk={query => setChat(query)}
-            onSessions={query => { navigate('sessions'); setHistoryQuery(query); }}
-            onFiles={() => onOpenProfile('files')} onSettings={() => onOpenSettings()} />
+            onSessions={query => push({ page: 'sessions', query, transcriptSearch: true })}
+            onFiles={query => onOpenProfile('files', query)} onSettings={() => onOpenSettings()} />
         <GlobalChatOverlay isOpen={chat !== null} initialQuery={chat ?? ''} onClose={() => setChat(null)} />
     </DesktopShell>;
 }

@@ -30,21 +30,11 @@ const CSS = readFileSync(join(HERE, '../ReviewModal.css'), 'utf8');
 /** Strip comments so prose about the old design never satisfies an assertion. */
 const LIVE_CSS = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
 
-describe('Review modal — obsidian editorial composition', () => {
-    test('is a two-column plate, not a stacked card', () => {
-        // The plate/column split IS the redesign. A future revert to a single
-        // centred column would drop these.
-        // The variant class is composed (`review-grid-${variant}`), so assert
-        // on the composition plus each variant name passed to StepFrame.
+describe('Review modal — desktop feedback flow', () => {
+    test('keeps the attribution step in the responsive two-column layout', () => {
         assert.match(MODAL, /review-grid-\$\{variant\}/);
-        for (const variant of ['review', 'credit']) {
-            assert.match(MODAL, new RegExp(`variant="${variant}"`), `no StepFrame variant="${variant}"`);
-            assert.match(
-                LIVE_CSS,
-                new RegExp(`\\.review-grid-${variant}\\s*\\{[^}]*grid-template-columns`),
-                `.review-grid-${variant} does not define its own column split`,
-            );
-        }
+        assert.match(MODAL, /variant="credit"/);
+        assert.match(LIVE_CSS, /\.review-grid-credit\s*\{[^}]*grid-template-columns/);
         assert.match(MODAL, /className="review-plate"/);
         assert.match(MODAL, /className="review-column/);
         // No header bar: the close glyph floats over the plate instead.
@@ -52,13 +42,11 @@ describe('Review modal — obsidian editorial composition', () => {
     });
 
     test('each step has its own silhouette', () => {
-        // Steps 1-2 are plate grids with distinct figures (numeral, pull-quote).
-        assert.match(MODAL, /className="review-numeral"/);
+        assert.match(MODAL, /className="review-column review-compact"/);
+        assert.match(MODAL, /className="review-logo"/);
+        assert.match(LIVE_CSS, /\.review-grid-review:has\(\.review-compact\)\s*\{[^}]*display:\s*block/);
         assert.match(MODAL, /className="review-quote"/);
-        assert.match(MODAL, /REVIEW · 1 OF 3/);
         assert.match(MODAL, /ATTRIBUTION · 2 OF 3/);
-        // Step 3 deliberately leaves the grid: a terminal receipt has one short
-        // message, and the plate left a lone seal adrift in an empty half.
         assert.match(MODAL, /className="review-receipt"/);
         assert.match(MODAL, /className="review-seal"/);
         assert.match(LIVE_CSS, /\.review-receipt\s*\{[^}]*text-align:\s*center/);
@@ -101,11 +89,11 @@ describe('Review modal — obsidian editorial composition', () => {
         assert.match(MODAL, /\{byline\}/);
     });
 
-    test('the display numeral tracks the live (hover-or-selected) rating', () => {
-        // The numeral is keyed on shownRating so it re-mounts and swaps per
-        // value; keying it on `rating` alone would kill the hover preview.
+    test('filled stars follow the hover rating and radio state follows the saved selection', () => {
         assert.match(MODAL, /shownRating\s*=\s*hoverRating\s*\|\|\s*rating/);
-        assert.match(MODAL, /key=\{shownRating\}/);
+        assert.match(MODAL, /data-filled=\{n <= shownRating \|\| undefined\}/);
+        assert.match(MODAL, /aria-checked=\{rating === n\}/);
+        assert.match(MODAL, /onKeyDown=\{\(e\) => handleStarKey\(e, n\)\}/);
     });
 
     test('the name field is a signature rule, not a boxed input', () => {
