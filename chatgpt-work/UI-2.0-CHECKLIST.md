@@ -40,3 +40,21 @@ V2-03. The 34 references are named by their titles in the 2026-11-28 Canva expor
 | Rating & Feedback | ReviewModal and ReviewPromptHost | Star selection, submit, dismiss and persist opt-out |
 
 Standalone AI chat uses GlobalChatOverlay and existing global RAG. Active live-session overlay is excluded.
+
+## WORK-0097 implementation and verification
+
+The desktop smoke exercised the production launcher, compiled Electron main, real preload and disposable SQLite storage. The Canva connector confirmed the design identity and 34 pages. All exported states were reviewed. The supplied text attachment contains the Master Specification. A separate Version 7 text attachment was unavailable, so its meeting changes were interpreted from the supplied request and exported meeting dialog and picker states.
+
+| References | Evidence at this checkpoint |
+| --- | --- |
+| Home, Global Search, All sessions | New shell and dock with a saved SQLite meeting. Captured Home, palette and Sessions. Escape restored search focus. The dock reached the specified five scales around the center icon with no center shift. Full keyboard and date/type/sort verification is outstanding. |
+| Summary, No summary, Transcript, Usage, Follow-up | Shared production details in the new shell. No-summary, transcript and usage captured. Existing summary, evidence and follow-up actions retained. Regeneration, completed follow-up state and evidence flows need desktop tests. |
+| Ask about this meeting, Meeting chat model picker | Centered chat and searchable favorites tested with the provider unavailable and the favorites list empty. No successful live-model generation or provider selection in the disposable profile. |
+| Identity, Profile, Projects, My Files, Practice & Review, Role Insight, Company Intel, Cover Letter, Tavily Search | All nine destinations opened and captured. Existing content and actions embedded. Synthetic upload and stored-text preview passed. Embeddings did not run under the Mac's memory guard, which produced the indexing failure state. Layouts still retain legacy internal styling. Existing API-backed actions need credentialed verification. |
+| Modes & Session | Main and advanced controls with local preview. Draft, Reset and Apply verified against the existing store. Favorites and languages use native selects in this workspace. The meeting picker remains searchable. Apply calls existing APIs in order and reads committed state after a partial failure. |
+| Settings General, Appearance, AI Providers, Gemini configuration, Audio, Privacy & Storage, Intelligence, Skills, Calendar, Keyboard shortcuts, Devices & Integrations, Setup & Help, About & Updates | Ordered destinations opened and captured. Reuses real controls and one cloud provider component. Nested content remains partly legacy. Devices reuses Phone Mirror. Provider data scopes and some privacy settings remain in their original provider tabs. Explicit audio entry tested without activating capture. |
+| Rating & Feedback | Compact rating step uses existing submit, dismiss and opt-out handlers. Actual submission and relaunch opt-out are unverified. Subsequent testimonial and confirmation screens retain their original layout. |
+
+The comparison still shows design gaps in the START SESSION artwork crop, detail spacing, Profile and Settings interiors, model and language affordances, and secondary dialogs. The standalone chat was restyled using the global chat flow. Live-session overlay changes are excluded. The App's active overlay route and intelligence, audio, capture, cancellation and provider routing code are retained. Physical capture, successful live AI streaming, Windows, display changes, screen readers, indexing under concurrent navigation and a before/after rendering or resource comparison remain open.
+
+A second launch confirmed persistence of the saved meeting, imported file and applied answer length. The final empty model menu was measured six pixels above its trigger within the viewport.

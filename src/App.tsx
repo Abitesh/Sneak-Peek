@@ -1,15 +1,17 @@
-import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from "react" // forcing refresh
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react" // forcing refresh
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { ToastProvider, ToastViewport } from "./components/ui/toast"
 import SneakPeekInterface from "./components/SneakPeekInterface"
 import HindsightStatusBanner from "./components/HindsightStatusBanner"
 import SettingsPopup from "./components/SettingsPopup" // Keeping for legacy/specific window support if needed
 import Launcher from "./components/Launcher"
+import SessionControlsPage from "./components/SessionControlsPage"
+import { WorkspaceHeading } from "./components/desktop/DesktopShell"
 import ModelSelectorWindow from "./components/ModelSelectorWindow"
 import { OverlayPillWindow, OverlayToggleWindow } from "./components/OverlayAuxWindows"
 import SettingsOverlay from "./components/SettingsOverlay"
 import StartupSequence from "./components/StartupSequence"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 import UpdateBanner from "./components/UpdateBanner"
 import { OrchestratorProvider, OrchestratedToasterHost, setUserState as setOrchestratorUserState, emitOrchestratorEvent } from "./components/onboarding/OrchestratedToasterHost"
 import ReviewPromptHost from "./components/ReviewPromptHost"
@@ -67,19 +69,6 @@ const CropperWindow = React.lazy(() => import('./components/Cropper'))
 
 type LauncherIsolation = 'onboarding' | 'global-surfaces' | 'permissions-toaster' | 'no-modals' | null
 type ManagerPanel = 'modes' | 'profile' | null
-
-type ManagerPanelDirection = 'forward' | 'backward'
-
-const MANAGER_EASE = [0.22, 0.61, 0.36, 1] as const
-const MANAGER_SHELL_EASE = [0.16, 1, 0.3, 1] as const
-const MANAGER_OPEN_EASE = [0.16, 1, 0.3, 1] as const
-const MANAGER_CLOSE_EASE = [0.3, 0.9, 0.2, 1] as const
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-  )).filter((element) => !element.hasAttribute('inert') && element.offsetParent !== null)
-}
 
 // The Electron main process only appends `isolate` during an explicit dev-mode
 // native-OOM run. Keeping this query-driven and default-off makes it impossible
@@ -184,81 +173,32 @@ const App: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsInitialTab, setSettingsInitialTab] = useState<string>('general');
   const [activeManagerPanel, setActiveManagerPanel] = useState<ManagerPanel>(null);
-  const [managerPanelDirection, setManagerPanelDirection] = useState<ManagerPanelDirection>('forward');
-  const managerDialogRef = useRef<HTMLDivElement>(null);
-  const managerOpenerRef = useRef<HTMLElement | null>(null);
-  const reduceManagerMotion = useReducedMotion() ?? false;
+  const [profileSection, setProfileSection] = useState('identity');
 
-  const rememberManagerOpener = useCallback(() => {
-    const activeElement = document.activeElement;
-    managerOpenerRef.current = activeElement instanceof HTMLElement ? activeElement : null;
-  }, []);
-
-  const closeManagerPanel = useCallback(() => {
+  const closeDesktopWorkspace = useCallback(() => {
     setActiveManagerPanel(null);
+    setIsSettingsOpen(false);
   }, []);
-
-  const openSettingsExclusive = useCallback((tab: string = 'general') => {
-    // Settings replaces the manager rather than closing back to its launcher trigger.
-    managerOpenerRef.current = null;
+  const openProfileExclusive = useCallback((section = 'identity') => {
+    setIsSettingsOpen(false);
+    setProfileSection(section);
+    setActiveManagerPanel('profile');
+  }, []);
+  const openSettingsExclusive = useCallback((tab = 'general') => {
+    if (tab === 'my-files') {
+      openProfileExclusive('files');
+      return;
+    }
     setActiveManagerPanel(null);
     setSettingsInitialTab(tab);
     setIsSettingsOpen(true);
-  }, []);
-
-  const openProfileExclusive = useCallback(() => {
-    if (!activeManagerPanel) rememberManagerOpener();
-    if (activeManagerPanel === 'modes') setManagerPanelDirection('forward');
-    setIsSettingsOpen(false);
-    setActiveManagerPanel('profile');
-  }, [activeManagerPanel, rememberManagerOpener]);
+  }, [openProfileExclusive]);
 
   const openModesExclusive = useCallback(() => {
-    if (!activeManagerPanel) rememberManagerOpener();
-    if (activeManagerPanel === 'profile') setManagerPanelDirection('backward');
     setIsSettingsOpen(false);
     setActiveManagerPanel('modes');
-  }, [activeManagerPanel, rememberManagerOpener]);
+  }, []);
 
-  useEffect(() => {
-    if (!activeManagerPanel) {
-      const opener = managerOpenerRef.current;
-      if (opener?.isConnected) opener.focus();
-      return;
-    }
-    const frame = requestAnimationFrame(() => managerDialogRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [activeManagerPanel]);
-
-  useEffect(() => {
-    if (!activeManagerPanel) return;
-    const dialog = managerDialogRef.current;
-    if (!dialog) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab') return;
-      const focusable = getFocusableElements(dialog);
-      if (focusable.length === 0) {
-        event.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (document.activeElement === dialog) {
-        event.preventDefault();
-        (event.shiftKey ? last : first).focus();
-      } else if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    dialog.addEventListener('keydown', onKeyDown);
-    return () => dialog.removeEventListener('keydown', onKeyDown);
-  }, [activeManagerPanel]);
- 
   // Billing/licensing is not part of this build.  Features that were previously
   // marked Pro are available without an entitlement check.
   const isPremiumActive = true;
@@ -306,38 +246,6 @@ const App: React.FC = () => {
   
 
   const isManagerOpen = activeManagerPanel !== null;
-  const managerBackdropVariants = {
-    initial: { opacity: 0 },
-    animate: reduceManagerMotion
-      ? { opacity: 1, transition: { duration: 0 } }
-      : { opacity: 1, transition: { duration: 0.34, ease: MANAGER_EASE } },
-    exit: reduceManagerMotion
-      ? { opacity: 0, transition: { duration: 0 } }
-      : { opacity: 0, transition: { duration: 0.18, ease: MANAGER_EASE } },
-  };
-  const managerCardTransition = reduceManagerMotion
-    ? { duration: 0 }
-    : { type: 'spring' as const, stiffness: 260, damping: 28, mass: 1 };
-  const managerCardVariants = {
-    initial: reduceManagerMotion
-      ? { opacity: 0 }
-      : { opacity: 0, scale: 0.92, y: 28 },
-    animate: reduceManagerMotion
-      ? { opacity: 1, transition: { duration: 0 } }
-      : { opacity: 1, scale: 1, y: 0, transition: managerCardTransition },
-    exit: reduceManagerMotion
-      ? { opacity: 0, transition: { duration: 0 } }
-      : { opacity: 0, scale: 0.96, y: 12, transition: { duration: 0.16, ease: MANAGER_EASE } },
-  };
-  const managerContentVariants = {
-    initial: reduceManagerMotion ? { opacity: 0 } : { opacity: 0, x: 10 },
-    animate: reduceManagerMotion
-      ? { opacity: 1, transition: { duration: 0 } }
-      : { opacity: 1, x: 0, transition: { duration: 0.32, ease: MANAGER_EASE } },
-    exit: reduceManagerMotion
-      ? { opacity: 0, transition: { duration: 0 } }
-      : { opacity: 0, x: -6, transition: { duration: 0.14, ease: MANAGER_EASE } },
-  };
   const isAppReady = !isSettingsWindow && !isOverlayWindow && !isModelSelectorWindow && !showStartup && !isSettingsOpen && !isManagerOpen && isLauncherMainView;
 
   // Start the onboarding orchestrator (launcher window only). Stages are
@@ -407,19 +315,7 @@ useEffect(() => {
     }
   }, [isSettingsOpen, isManagerOpen, isLauncherWindow, isDefault]);
 
-  // Settings keeps priority; the shared manager owns a single Escape path for
-  // both Modes and Profile Intelligence.
-  useEffect(() => {
-    if (!isSettingsOpen && !isManagerOpen) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      e.preventDefault();
-      if (isSettingsOpen) { setIsSettingsOpen(false); return; }
-      closeManagerPanel();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [isSettingsOpen, isManagerOpen, closeManagerPanel]);
+
 
 
 
@@ -950,81 +846,33 @@ useEffect(() => {
                 <div id="launcher-container" className="h-full w-full relative">
                   <Launcher
                     onStartMeeting={handleStartMeeting}
-                    onOpenSettings={(tab = 'general') => openSettingsExclusive(tab)}
-                    onOpenProfile={() => openProfileExclusive()}
-                    onOpenModes={() => openModesExclusive()}
+                    onOpenSettings={openSettingsExclusive}
+                    onOpenProfile={openProfileExclusive}
+                    onOpenModes={openModesExclusive}
+                    onCloseWorkspace={closeDesktopWorkspace}
                     onPageChange={setIsLauncherMainView}
-                    ollamaPullStatus={ollamaPullStatus}
-                    ollamaPullPercent={ollamaPullPercent}
-                    ollamaPullMessage={ollamaPullMessage}
+                    externalPage={isSettingsOpen ? 'settings' : activeManagerPanel}
+                    externalWorkspace={isSettingsOpen ? (
+                      <div className="sp-section-workspace">
+                        <WorkspaceHeading title="Settings" description="Manage your application, providers, privacy and integrations." />
+                        <SettingsOverlay workspace isOpen onClose={closeDesktopWorkspace} initialTab={settingsInitialTab}
+                          initialIsPremium={hasLoadedLicense ? isPremiumActive : null} initialHasSneakPeekKey={hasSneakPeekApi} />
+                      </div>
+                    ) : activeManagerPanel === 'profile' ? (
+                      <div className="sp-section-workspace">
+                        <WorkspaceHeading title="Profile Intelligence" description="Your career context, knowledge and interview preparation." />
+                        <ProfileIntelligenceSettings workspace initialSection={profileSection} onClose={closeDesktopWorkspace} />
+                      </div>
+                    ) : activeManagerPanel === 'modes' ? (
+                      <SessionControlsPage workspace onBack={closeDesktopWorkspace} onOpenAudioSettings={() => openSettingsExclusive('audio')}
+                        modeManager={<ModesSettings onClose={closeDesktopWorkspace} isPremium={isPremiumActive}
+                          isLoaded={hasLoadedLicense} isTrialActive={!!activeTrial} />} />
+                    ) : null}
                   />
+                  {ollamaPullStatus !== 'idle' && <div className="sp-download-status" role="status">
+                    {ollamaPullMessage}{ollamaPullStatus === 'downloading' && <progress max={100} value={ollamaPullPercent} />}
+                  </div>}
                 </div>
-                <SettingsOverlay
-                  isOpen={isSettingsOpen}
-                  onClose={() => {
-                    setIsSettingsOpen(false);
-                  }}
-                  initialTab={settingsInitialTab}
-                  initialIsPremium={hasLoadedLicense ? isPremiumActive : null}
-                  initialHasSneakPeekKey={hasSneakPeekApi}
-                />
-                <AnimatePresence>
-                  {activeManagerPanel && (
-                    <motion.div
-                      key="manager-panel"
-                      variants={managerBackdropVariants}
-                      initial="initial"
-                      animate="animate"
-                      exit="exit"
-                      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-                      onClick={(event) => {
-                        if (event.target !== event.currentTarget) return;
-                        closeManagerPanel();
-                      }}
-                    >
-                      <motion.div
-                        ref={managerDialogRef}
-                        data-testid="manager-panel-host"
-                        role="dialog"
-                        aria-modal="true"
-                        aria-label={activeManagerPanel === 'modes' ? 'Modes Manager' : 'Profile Intelligence'}
-                        tabIndex={-1}
-                        variants={managerCardVariants}
-                        onClick={(event) => event.stopPropagation()}
-                        style={{
-                          willChange: 'transform, opacity',
-                          transformOrigin: 'center',
-                        }}
-                        className="manager-panel-shell w-[820px] h-[600px] max-w-[95vw] max-h-[90vh] rounded-2xl overflow-hidden border border-border-muted bg-bg-elevated"
-                      >
-                        <AnimatePresence mode="wait" initial={false}>
-                        <motion.div
-                          key={activeManagerPanel}
-                          data-testid={`manager-panel-${activeManagerPanel}`}
-                          variants={managerContentVariants}
-                          initial="initial"
-                          animate="animate"
-                          exit="exit"
-                          className="h-full w-full"
-                        >
-                          {activeManagerPanel === 'modes' ? (
-                            <ModesSettings
-                              onClose={closeManagerPanel}
-                              isPremium={isPremiumActive}
-                              isLoaded={hasLoadedLicense}
-                              isTrialActive={!!activeTrial}
-                            />
-                          ) : (
-                            <ProfileIntelligenceSettings
-                              onClose={closeManagerPanel}
-                            />
-                          )}
-                        </motion.div>
-                        </AnimatePresence>
-                      </motion.div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
                 <ToastViewport />
               </ToastProvider>
             </QueryClientProvider>

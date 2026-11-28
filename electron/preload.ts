@@ -65,6 +65,8 @@ projectsDelete: (id:string) => Promise<{success:boolean;value?:any;error?:string
 projectsReindex: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
 projectsPickFile: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
 personalFilesList: () => Promise<{ success: boolean; files?: any[]; error?: string }>;
+personalFilesPreview: (fileId: string) => Promise<{ success: boolean; text?: string; error?: string }>;
+personalFilesReindex: (fileId: string) => Promise<{ success: boolean; error?: string }>;
 personalFilesDelete: (fileId: string) => Promise<{ success: boolean; error?: string }>;
 personalFilesSearch: (query: string) => Promise<{ success: boolean; results?: any[]; error?: string }>;
 personalFilesSetFileType: (fileId: string, fileType: string) => Promise<{ success: boolean; file?: any; error?: string }>;
@@ -500,7 +502,7 @@ analyzeListen: (id: string) => Promise<{ user: string; interviewer: string } | n
 onListenTranscript: (callback: (event: { id: string; speaker: 'user' | 'interviewer'; text: string; final: boolean }) => void) => () => void;
 onListenSessionEnded: (callback: (id: string) => void) => () => void;
 onListenCaptureError: (callback: (event: { id?: string; kind: 'permission' | 'microphone' | 'system' | 'stt' }) => void) => () => void;
-getRecentMeetings: () => Promise<
+getRecentMeetings: (offset?: number) => Promise<
 Array<{ id: string; title: string; date: string; duration: string; summary: string }>
 >;
 getMeetingDetails: (id: string) => Promise<any>;
@@ -1223,6 +1225,8 @@ projectsDelete: id => ipcRenderer.invoke('projects:delete',id),
 projectsReindex: id => ipcRenderer.invoke('projects:reindex',id),
 projectsPickFile: id => ipcRenderer.invoke('projects:pick-file',id),
 personalFilesList: () => ipcRenderer.invoke('personal-files:list'),
+personalFilesPreview: (fileId: string) => ipcRenderer.invoke('personal-files:preview', fileId),
+personalFilesReindex: (fileId: string) => ipcRenderer.invoke('personal-files:reindex', fileId),
 personalFilesDelete: (fileId: string) => ipcRenderer.invoke('personal-files:delete', fileId),
 personalFilesSearch: (query: string) => ipcRenderer.invoke('personal-files:search', query),
 personalFilesSetFileType: (fileId: string, fileType: string) => ipcRenderer.invoke('personal-files:set-file-type', fileId, fileType),
@@ -1896,7 +1900,7 @@ analyzeListen: (id: string) => ipcRenderer.invoke('analyze-listen', id),
 onListenTranscript: (callback: (payload: { id: string; speaker: 'user' | 'interviewer'; text: string; final: boolean }) => void) => subscribeListen('listen-transcript', callback),
 onListenSessionEnded: (callback: (id: string) => void) => subscribeListen('listen-session-ended', callback),
 onListenCaptureError: (callback: (payload: { id?: string; kind: 'permission' | 'microphone' | 'system' | 'stt' }) => void) => subscribeListen('listen-capture-error', callback),
-getRecentMeetings: () => ipcRenderer.invoke('get-recent-meetings'),
+getRecentMeetings: (offset?: number) => ipcRenderer.invoke('get-recent-meetings', offset),
 getMeetingDetails: (id: string) => ipcRenderer.invoke('get-meeting-details', id),
 searchGlobalMeetings: (query: string, filters?: any) => ipcRenderer.invoke('search:global-meetings', { query, filters }),
 searchInMeeting: (query: string) => ipcRenderer.invoke('search:in-meeting', { query }),

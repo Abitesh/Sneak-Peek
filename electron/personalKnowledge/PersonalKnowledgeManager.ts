@@ -659,6 +659,16 @@ if (this.ragManager) {
 if (!isCurrent()) throw new Error('Project changed during indexing.');
 return this.getFile(id)!;
 }
+getStoredFilePreview(id: string): string | null {
+const file = this.db.prepare('SELECT id FROM personal_files WHERE id = ?').get(id);
+if (!file) return null;
+const chunks = this.db.prepare(`
+SELECT substr(text, 1, 2000) AS text
+FROM personal_file_chunks WHERE file_id = ?
+ORDER BY chunk_index ASC LIMIT 12
+`).all(id) as Array<{ text: string }>;
+return chunks.map(chunk => chunk.text).join('\n\n').slice(0, 12000);
+}
 async reindexStoredFile(id: string): Promise<void> {
 const file=this.getFile(id);if(!file)throw new Error('Source not found.');
 if(!this.ragManager)throw new Error('Retrieval service is still starting. Try again.');

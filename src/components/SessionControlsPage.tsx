@@ -1,46 +1,181 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowLeft, ChevronRight, Languages, Cpu, SlidersHorizontal, Sparkles, Code2, LayoutGrid, Zap, MessageSquare, Check, X } from 'lucide-react';
-import { FavoriteModelsPage } from './FavoriteModelsPage';
-import { DEFAULT_SESSION_PREFERENCES, CODE_LANGUAGES, type SessionPreferences } from '../../electron/session/SessionPreferences';
-const input='w-full rounded-xl border border-border-subtle bg-bg-elevated px-4 py-3 text-text-primary';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
-import {PREVIEW_QUESTION_TYPES as QUESTION_TYPES,sessionAnswerPreview} from '../lib/sessionAnswerPreview';
-export default function SessionControlsPage({onBack,onOpenAudioSettings}:{onBack:()=>void;onOpenAudioSettings?:()=>void}) {
- const [modelLabel,setModelLabel]=useState('');
- useEffect(()=>{let live=true;const refresh=()=>window.electronAPI.getCurrentLlmConfig().then(c=>{if(live)setModelLabel(c.displayName||c.modelId);}).catch(()=>{});void refresh();const off=window.electronAPI.onModelChanged(()=>void refresh());return()=>{live=false;off?.();};},[]);
- const [page,setPage]=useState('Session'),[prefs,setPrefs]=useState<SessionPreferences>(DEFAULT_SESSION_PREFERENCES),[saved,setSaved]=useState<SessionPreferences>(DEFAULT_SESSION_PREFERENCES);
- const [modes,setModes]=useState<Array<{id:string;name:string;templateType:string}>>([]),[active,setActive]=useState<string|null>(null),[auto,setAuto]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
- const [languages,setLanguages]=useState<Array<{label:string;code:string}>>([]),[language,setLanguage]=useState('auto'),[search,setSearch]=useState(''),[questionType,setQuestionType]=useState('Behavioral'),[retention,setRetention]=useState<'forever'|'7d'|'30d'|'never'>('forever');
- useEffect(()=>{let live=true;Promise.all([window.electronAPI.sessionPreferencesGet(),window.electronAPI.modesGetAll(),window.electronAPI.modesGetActive(),window.electronAPI.getAutoAnswerEnabled(),window.electronAPI.getAiResponseLanguages(),window.electronAPI.getAiResponseLanguage(),window.electronAPI.getMeetingRetention()]).then(([p,m,a,enabled,l,lang,r])=>{if(!live)return;setPrefs(p);setSaved(p);setModes(m);setActive(a?.id??null);setAuto(enabled);setLanguages(l);setLanguage(lang);setRetention(r);}).catch(e=>{if(live)setError(String(e.message||e));});return()=>{live=false;};},[]);
- async function perform(fn:()=>Promise<void>){if(busy)return;setBusy(true);setError('');setNotice('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Settings could not be saved.');}finally{setBusy(false);}}
- async function save(){await perform(async()=>{const p=await window.electronAPI.sessionPreferencesSave(prefs,'presentation');setPrefs(p);setSaved(p);setNotice('Saved. Changes apply to new answers.');});}
- const choose=<T extends keyof SessionPreferences>(key:T,value:SessionPreferences[T])=>setPrefs(p=>({...p,[key]:value}));
- const card=(title:string,description:string,icon:ReactNode,value?:ReactNode)=> <button type="button" onClick={()=>{setPage(title);setSearch('');}} className="flex items-center gap-4 w-full rounded-2xl border border-border-subtle bg-bg-elevated/60 p-5 text-left hover:border-accent-primary/60 transition-colors"><span className="rounded-xl bg-accent-primary/10 p-3 text-accent-primary">{icon}</span><span className="flex-1 min-w-0"><span className="block font-semibold">{title}</span><span className="block text-sm text-text-secondary mt-1">{description}</span></span>{value&&<span className="max-w-[40%] truncate text-sm text-text-secondary">{value}</span>}<ChevronRight size={18}/></button>;
- const options=(key:'format'|'length'|'tone',values:Array<[string,string,string]>)=><div className="space-y-3">{values.map(([value,label,description])=><button type="button" key={value} onClick={()=>choose(key,value as any)} className={input+' flex items-center justify-between gap-3 text-left '+(prefs[key]===value?'border-accent-primary ring-1 ring-accent-primary':'')}><span><span className="font-medium block">{label}</span><span className="text-sm text-text-secondary">{description}</span></span><span aria-label={prefs[key]===value?'Selected':'Not selected'}>{prefs[key]===value&&<Check size={19} className="text-accent-primary"/>}</span></button>)}</div>;
- const toggle=(label:string,checked:boolean,change:(value:boolean)=>void,description:string)=><label className="flex items-center justify-between gap-4 rounded-xl border border-border-subtle p-4"><span><span className="block font-medium">{label}</span><span className="block text-sm text-text-secondary">{description}</span></span><input type="checkbox" role="switch" checked={checked} disabled={busy} onChange={e=>change(e.target.checked)} className="h-5 w-5 accent-accent-primary"/></label>;
- const preview=sessionAnswerPreview(questionType,prefs);
- return <main className="h-full min-h-0 flex flex-col bg-bg-primary text-text-primary" aria-label="Session controls">
- <header className="flex items-center gap-4 px-6 py-5 border-b border-border-subtle shrink-0" style={{WebkitAppRegion:'drag'} as any}><button aria-label="Back" style={{WebkitAppRegion:'no-drag'} as any} onClick={()=>page==='Session'?onBack():setPage('Session')}><ArrowLeft size={22}/></button><h1 className="text-xl font-semibold flex-1">{page==='Session'?'Modes & session':page}</h1><button aria-label="Close session controls" style={{WebkitAppRegion:'no-drag'} as any} onClick={onBack}><X size={20}/></button></header>
- <div className="flex-1 overflow-y-auto px-5 py-7"><div className={(page==='Answer preferences'?'max-w-6xl':'max-w-3xl')+' mx-auto space-y-5'}>
- {error&&<p role="alert" className="text-red-400 p-3 border border-red-500/30 rounded-xl">{error}</p>}{notice&&<p role="status" className="text-accent-primary">{notice}</p>}
- {page==='Session'&&<><p className="text-text-secondary">Prepare your answers. Settings apply to future requests; an answer already streaming keeps its model and preferences.</p>{card('Answer mode','Choose how Sneak-Peek answers and which sources it may use.',<LayoutGrid size={21}/>,modes.find(m=>m.id===active)?.name||'Off')}{card('Select language','Language for generated answers.',<Languages size={21}/>,language)}{card('Select model','Choose from your favorite chat models.',<Cpu size={21}/>,modelLabel)}{card('Answer preferences','Format, length, tone and a live example.',<SlidersHorizontal size={21}/>,`${prefs.length} · ${prefs.tone}`)}{card('AI instructions','Additional guidance for interview answers.',<Sparkles size={21}/>)}{card('Code languages','Separate defaults for DSA, OOP, databases and AI/ML.',<Code2 size={21}/>)}<h2 className="text-sm uppercase tracking-wider text-text-secondary pt-3">Extra</h2>{toggle('Auto Answer',auto,v=>void perform(async()=>{const r=await window.electronAPI.setAutoAnswerEnabled(v);if(!r.success)throw new Error(r.error);setAuto(v);}), 'Uses the existing question detector. Capture starts only through the normal meeting controls.')}{toggle('Save transcript',retention!=='never',v=>void perform(async()=>{const next=v?'forever':'never';const r=await window.electronAPI.setMeetingRetention(next);if(!(r as any)?.success)throw new Error((r as any)?.error||'Retention preference could not be saved.');setRetention(next);}), 'Applies the existing meeting retention policy. Off discards new meetings, transcripts and summaries when stopped. Existing meetings are preserved.')}<p className="text-sm text-text-secondary flex gap-2"><MessageSquare size={17}/>Meeting transcripts follow your existing meeting storage policy. Opening this page does not start recording.</p></>}
- {page==='Answer mode'&&<><p className="text-text-secondary">Coding / DSA and CS Fundamentals do not retrieve private documents. Resume & Projects uses authorized saved evidence.</p>{[['', 'Off · General assistant'],...modes.map(m=>[m.id,m.name])].map(([id,name])=><button key={id} type="button" disabled={busy} className={input+' flex justify-between'} onClick={()=>void perform(async()=>{const r=await window.electronAPI.modesSetActive(id||null);if(!r.success)throw new Error(r.error);setActive(id||null);})}>{name}{(active||'')===id&&<Check size={18}/>}</button>)}</>}
- {page==='Select model'&&<FavoriteModelsPage/>}
- {page==='Select language'&&<><p className="text-sm text-text-secondary">Choose the language for answers below. Call transcription uses its own speech-model settings.</p>{onOpenAudioSettings&&<button type="button" className={input+' text-left'} onClick={onOpenAudioSettings}>Call / transcription language → Audio settings</button>}<input className={input} placeholder="Search language" aria-label="Search language" value={search} onChange={e=>setSearch(e.target.value)}/>{languages.filter(l=>l.label.toLowerCase().includes(search.toLowerCase())).map(l=><button type="button" key={l.code} className={input+' flex justify-between'} disabled={busy} onClick={()=>void perform(async()=>{const r=await window.electronAPI.setAiResponseLanguage(l.code);if(!r.success)throw new Error(r.error);setLanguage(l.code);})}>{l.label}{language===l.code&&<Check size={18}/>}</button>)}</>}
- {page==='AI instructions'&&<><label className="block space-y-2"><span>Context and additional guidance</span><textarea className={input+' min-h-72'} maxLength={6000} value={prefs.instructions} onChange={e=>choose('instructions',e.target.value)} placeholder="Describe your preferred interview style. Personal claims still require authorized evidence."/></label><p className="text-xs text-text-secondary">{prefs.instructions.length}/6000 · Instructions cannot grant access to documents or override factual grounding.</p><button onClick={()=>choose('instructions','')}>Clear</button></>}
- {page==='Code languages'&&<><p className="text-text-secondary">Used when code is requested. An explicit language in the question takes priority. Concept questions do not automatically get code.</p>{(Object.keys(CODE_LANGUAGES) as Array<keyof typeof CODE_LANGUAGES>).map((key)=><label className="block space-y-2" key={key}><span className="font-medium">{{dsa:'DSA',oop:'OOP · Object-oriented programming',database:'Database queries',ml:'AI / Machine learning'}[key]}</span><select className={input} value={prefs.codeLanguages[key]} onChange={e=>choose('codeLanguages',{...prefs.codeLanguages,[key]:e.target.value})}>{CODE_LANGUAGES[key].map(v=><option key={v}>{v}</option>)}</select></label>)}</>}
- {page==='Answer preferences'&&<div className="grid lg:grid-cols-2 gap-8 items-start">
- <div className="space-y-5"><h2 className="font-semibold">Format</h2>{options('format',[['script','Full script','An answer you can read word for word.'],['script-bullets','Script + bullets','Opening line, then supporting bullets.'],['bullets','Bullet points','Short points in your own words.']])}{toggle('Enable STAR method',prefs.star,v=>choose('star',v),'Structure behavioral examples around the situation, task, action and result.')}{toggle('Use filler words',prefs.fillerWords,v=>choose('fillerWords',v),'Occasional natural spoken transitions.')}<h2 className="font-semibold">Length</h2>{options('length',[['short','Short','Essentials with a short explanation.'],['medium','Medium / Balanced','Adjust the length to the question.'],['long','Long','More explanation when the question calls for it.']])}<h2 className="font-semibold">Tone</h2>{options('tone',[['simple','Simple','Plain words, explain jargon.'],['formal','Formal','Precise professional wording.']])}<p className="text-xs text-text-secondary">Long coding requests may take longer to answer in full.</p></div>
- <aside className="lg:sticky lg:top-0 rounded-2xl border border-border-muted bg-bg-elevated p-5 space-y-4" aria-label="Answer example">
- <div><h2 className="font-semibold">See an example</h2><p className="text-xs text-text-secondary mt-1">Changes update this preview instantly. No AI request is sent.</p></div>
- <label className="block space-y-2 text-sm">Question type<select className={input} value={questionType} onChange={e=>setQuestionType(e.target.value)}>{QUESTION_TYPES.map(q=><option key={q}>{q}</option>)}</select></label>
- <div className="rounded-xl bg-bg-input p-4"><p className="text-xs text-text-secondary mb-2">Example question</p><p className="font-medium">{preview.question}</p></div>
- <p className="text-xs text-text-secondary">{preview.fictional?'Fictional example · replace with your own real experience.':'Illustrative answer · '+prefs.length+' · '+prefs.tone}</p>
- <div className="text-sm leading-relaxed space-y-3 [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-2"><ReactMarkdown>{preview.answer}</ReactMarkdown></div>
- {preview.code&&<div className="min-w-0"><p className="text-xs font-medium text-text-secondary mb-2">{preview.code.language} · complete function</p><pre className="max-w-full overflow-x-auto rounded-xl bg-bg-input p-4 text-xs leading-5"><code>{preview.code.text}</code></pre></div>}
- </aside></div>}
+import { CODE_LANGUAGES, type SessionPreferences } from '../../electron/session/SessionPreferences';
+import { PREVIEW_QUESTION_TYPES, sessionAnswerPreview } from '../lib/sessionAnswerPreview';
+import { favoriteModelChoices, loadConfiguredModels, type ConfiguredModel } from '../utils/configuredModels';
+import { WorkspaceHeading } from './desktop/DesktopShell';
 
- </div></div>
- {['Answer preferences','AI instructions','Code languages'].includes(page)&&<footer className="shrink-0 border-t border-border-subtle p-4 flex justify-end gap-3"><button className="rounded-xl px-5 py-3 border border-border-subtle" onClick={()=>{setPrefs(saved);setNotice('Unsaved changes reset.');}}>Reset changes</button><button disabled={busy} className="rounded-xl px-5 py-3 bg-accent-primary text-white disabled:opacity-50" onClick={()=>void save()}>{busy?'Saving…':'Save preferences'}</button></footer>}
- </main>;
+type Retention = 'forever' | '7d' | '30d' | 'never';
+interface Draft {
+    preferences: SessionPreferences;
+    mode: string;
+    model: string;
+    language: string;
+    autoAnswer: boolean;
+    retention: Retention;
+}
+
+async function readDraft(): Promise<Draft> {
+    const api = window.electronAPI;
+    const [preferences, mode, model, language, autoAnswer, retention] = await Promise.all([
+        api.sessionPreferencesGet(), api.modesGetActive(), api.getCurrentModel(),
+        api.getAiResponseLanguage(), api.getAutoAnswerEnabled(), api.getMeetingRetention(),
+    ]);
+    return { preferences, mode: mode?.id ?? '', model: model.model, language, autoAnswer, retention };
+}
+
+function requireSaved(result: { success: boolean; error?: string }, title: string) {
+    if (!result.success) throw new Error(result.error || title + ' could not be saved.');
+}
+
+export default function SessionControlsPage({ onBack, onOpenAudioSettings, modeManager }: {
+    workspace?: boolean; onBack: () => void; onOpenAudioSettings: () => void; modeManager?: ReactNode;
+}) {
+    const [saved, setSaved] = useState<Draft>();
+    const [draft, setDraft] = useState<Draft>();
+    const [modes, setModes] = useState<Array<{ id: string; name: string }>>([]);
+    const [languages, setLanguages] = useState<Array<{ label: string; code: string }>>([]);
+    const [models, setModels] = useState<ConfiguredModel[]>([]);
+    const [question, setQuestion] = useState('Behavioral');
+    const [expanded, setExpanded] = useState<'instructions' | 'languages' | null>(null);
+    const [manage, setManage] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [reload, setReload] = useState(0);
+
+    useEffect(() => {
+        if (manage) return;
+        let current = true;
+        const api = window.electronAPI;
+        void Promise.all([readDraft(), api.modesGetAll(), api.getAiResponseLanguages(), loadConfiguredModels()]).then(([settings, modeOptions, languageOptions, configured]) => {
+            if (!current) return;
+            setSaved(settings);
+            setDraft(settings);
+            setModes(modeOptions);
+            setLanguages(languageOptions);
+            setModels(favoriteModelChoices(configured, settings.preferences.favorites));
+        }).catch(() => { if (current) setError('Could not load session preferences.'); });
+        return () => { current = false; };
+    }, [reload, manage]);
+
+    if (manage) return <div className="sp-modes-manage"><button className="sp-back" onClick={() => setManage(false)}><ArrowLeft size={16} /> Modes &amp; Session</button>{modeManager}</div>;
+    if (!draft || !saved) return <div>
+        <WorkspaceHeading title="Modes & Session" />
+        {error ? <p role="alert">{error} <button onClick={() => { setError(''); setReload(value => value + 1); }}>Retry</button></p> : <p role="status">Loading preferences…</p>}
+    </div>;
+
+    const preferences = draft.preferences;
+    const preview = sessionAnswerPreview(question, preferences);
+    const dirty = JSON.stringify(saved) !== JSON.stringify(draft);
+    function update<K extends keyof Draft>(key: K, value: Draft[K]) {
+        setDraft(current => current && ({ ...current, [key]: value }));
+        setNotice('');
+    }
+    function presentation<K extends keyof SessionPreferences>(key: K, value: SessionPreferences[K]) {
+        setDraft(current => current && ({ ...current, preferences: { ...current.preferences, [key]: value } }));
+        setNotice('');
+    }
+    async function apply() {
+        if (!draft || !saved || busy) return;
+        const api = window.electronAPI;
+        setBusy(true); setError(''); setNotice('');
+        try {
+            if (draft.mode !== saved.mode) requireSaved(await api.modesSetActive(draft.mode || null), 'Answer mode');
+            if (draft.model !== saved.model) requireSaved(await api.setDefaultModel(draft.model), 'AI model');
+            if (draft.language !== saved.language) requireSaved(await api.setAiResponseLanguage(draft.language), 'Response language');
+            if (draft.autoAnswer !== saved.autoAnswer) requireSaved(await api.setAutoAnswerEnabled(draft.autoAnswer), 'Auto Answer');
+            if (draft.retention !== saved.retention) requireSaved(await api.setMeetingRetention(draft.retention), 'Transcript retention');
+            if (draft.preferences !== saved.preferences) await api.sessionPreferencesSave(draft.preferences, 'presentation');
+            const current = await readDraft();
+            setSaved(current); setDraft(current);
+            setNotice('Preferences applied to future answers.');
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Could not apply preferences.');
+            // A preceding write may already have succeeded. Re-read committed
+            // state so Reset restores the values the app will actually use.
+            await readDraft().then(setSaved).catch(() => {});
+        } finally { setBusy(false); }
+    }
+
+    function segments<K extends 'format' | 'length' | 'tone'>(label: string, key: K, options: Array<[SessionPreferences[K], string]>) {
+        return <div className="sp-pref-row"><span>{label}</span><div role="group" aria-label={label} className="sp-segments">
+            {options.map(([id, title]) => <button key={id} type="button" aria-pressed={preferences[key] === id} onClick={() => presentation(key, id)}>{title}</button>)}
+        </div></div>;
+    }
+    function toggle(label: string, value: boolean, onChange: (value: boolean) => void) {
+        return <label className="sp-pref-row"><span>{label}</span>
+            <input role="switch" type="checkbox" checked={value} onChange={event => onChange(event.currentTarget.checked)} /></label>;
+    }
+
+    return <div className="sp-modes-workspace">
+        <WorkspaceHeading title="Modes & Session" description="Configure how Sneak-Peek responds in your next session." />
+        <fieldset disabled={busy}>
+            <div className="sp-modes-grid">
+                <section className="sp-card sp-pref-card">
+                    <h2>Session preferences</h2>
+                    <div className="sp-pref-selectors">
+                        <label>Answer mode<select value={draft.mode} onChange={event => update('mode', event.target.value)}>
+                            <option value="">Off · General assistant</option>{modes.map(mode => <option value={mode.id} key={mode.id}>{mode.name}</option>)}
+                        </select></label>
+                        <label>AI model<select value={draft.model} onChange={event => update('model', event.target.value)}>
+                            {!models.some(model => model.id === draft.model) && <option value={draft.model}>{draft.model || 'No selected model'}</option>}
+                            {models.map(model => <option value={model.id} key={model.id}>{model.label}</option>)}
+                        </select></label>
+                        <label>Response language<select value={draft.language} onChange={event => update('language', event.target.value)}>
+                            {languages.map(language => <option key={language.code} value={language.code}>{language.label}</option>)}
+                        </select></label>
+                    </div>
+                    {segments('Answer format', 'format', [['script', 'Script'], ['script-bullets', 'Script + bullets'], ['bullets', 'Bullets']])}
+                    {segments('Answer length', 'length', [['short', 'Short'], ['medium', 'Balanced'], ['long', 'Long']])}
+                    {segments('Tone', 'tone', [['simple', 'Simple'], ['formal', 'Formal']])}
+                </section>
+                <section className="sp-card sp-pref-card">
+                    <h2>Advanced preferences</h2>
+                    {toggle('Enable STAR method', preferences.star, value => presentation('star', value))}
+                    {toggle('Use filler words', preferences.fillerWords, value => presentation('fillerWords', value))}
+                    {toggle('Auto Answer', draft.autoAnswer, value => update('autoAnswer', value))}
+                    {toggle('Save transcript', draft.retention !== 'never', value => update('retention', value ? (saved.retention === 'never' ? 'forever' : saved.retention) : 'never'))}
+                    <div className="sp-advanced-links">
+                        <button type="button" aria-expanded={expanded === 'instructions'} onClick={() => setExpanded(expanded === 'instructions' ? null : 'instructions')}>AI instructions <ChevronRight size={14} /></button>
+                        <button type="button" aria-expanded={expanded === 'languages'} onClick={() => setExpanded(expanded === 'languages' ? null : 'languages')}>Code languages <ChevronRight size={14} /></button>
+                    </div>
+                </section>
+            </div>
+            {expanded === 'instructions' && <section className="sp-card sp-pref-card">
+                <label>AI instructions<textarea maxLength={6000} value={preferences.instructions} onChange={event => presentation('instructions', event.target.value)} /></label>
+            </section>}
+            {expanded === 'languages' && <section className="sp-card sp-pref-card sp-pref-selectors">
+                {(Object.keys(CODE_LANGUAGES) as Array<keyof typeof CODE_LANGUAGES>).map(key => <label key={key}>
+                    {{ dsa: 'DSA', oop: 'Object-oriented programming', database: 'Database queries', ml: 'AI / Machine learning' }[key]}
+                    <select value={preferences.codeLanguages[key]} onChange={event => presentation('codeLanguages', { ...preferences.codeLanguages, [key]: event.target.value })}>
+                        {CODE_LANGUAGES[key].map(value => <option key={value}>{value}</option>)}
+                    </select>
+                </label>)}
+            </section>}
+            <section className="sp-card sp-pref-card sp-example" aria-label="Answer example">
+                <header><div><h2>See an example</h2><p>Changes update this preview instantly.</p></div>
+                    <label>Question type <select value={question} onChange={event => setQuestion(event.target.value)}>
+                        {PREVIEW_QUESTION_TYPES.map(type => <option key={type}>{type}</option>)}
+                    </select></label>
+                </header>
+                <div className="sp-example-question"><small>Example question</small><div>{preview.question}</div></div>
+                {preview.fictional && <p>Fictional example. Replace it with your own experience.</p>}
+                <ReactMarkdown>{preview.answer}</ReactMarkdown>
+                {preview.code && <pre><code>{preview.code.text}</code></pre>}
+            </section>
+            <footer className="sp-mode-footer">
+                <p>Settings apply to future requests.</p>
+                <button type="button" className="sp-secondary" disabled={!dirty} onClick={() => { setDraft(saved); setError(''); setNotice('Draft changes reset.'); }}>Reset changes</button>
+                <button type="button" className="sp-primary" disabled={!dirty} onClick={() => void apply()}>{busy ? 'Applying…' : 'Apply preferences'}</button>
+            </footer>
+        </fieldset>
+        {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+        <div className="sp-mode-links">
+            {modeManager && <button type="button" onClick={() => setManage(true)}>Manage custom modes</button>}
+            <button type="button" onClick={onOpenAudioSettings}>Transcription settings</button>
+            <button type="button" onClick={onBack}>Back to workspace</button>
+        </div>
+    </div>;
 }

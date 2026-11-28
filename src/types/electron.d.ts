@@ -120,6 +120,8 @@ success: boolean
 files?: PersonalFileRecordShape[]
 error?: string
 }>
+personalFilesPreview: (fileId: string) => Promise<{ success: boolean; text?: string; error?: string }>;
+personalFilesReindex: (fileId: string) => Promise<{ success: boolean; error?: string }>;
 personalFilesDelete?: (fileId: string) => Promise<{ success: boolean; error?: string }>
 personalFilesSearch?: (query: string) => Promise<{
 success: boolean
@@ -462,7 +464,7 @@ analyzeListen: (id: string) => Promise<{ user: string; interviewer: string } | n
 onListenTranscript: (callback: (event: { id: string; speaker: 'user' | 'interviewer'; text: string; final: boolean }) => void) => () => void;
 onListenSessionEnded: (callback: (id: string) => void) => () => void;
 onListenCaptureError: (callback: (event: { id?: string; kind: 'permission' | 'microphone' | 'system' | 'stt' }) => void) => () => void;
-getRecentMeetings: () => Promise<Array<{ id: string; title: string; date: string; duration: string; summary: string }>>
+getRecentMeetings: (offset?: number) => Promise<Array<{ id: string; title: string; date: string; duration: string; summary: string }>>
 getMeetingDetails: (id: string) => Promise<any>
 searchGlobalMeetings: (query: string, filters?: any) => Promise<{ enabled: boolean; results: any[] }>
 searchInMeeting: (query: string) => Promise<{ enabled: boolean; results: any[] }>

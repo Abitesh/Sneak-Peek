@@ -1243,10 +1243,11 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         {/* Dark well deepened from #121214 to #0D0D0F: against the old near-black
                             surface it read as a raised container, but on the elevated grey it was
                             within ~3 levels of the page and the control lost its shape. */}
-                        <div className={`p-1 rounded-xl inline-flex items-center gap-0.5 ${isLight ? 'bg-[#E5E5EA] border border-black/[0.04]' : 'bg-[#0D0D0F] border border-white/[0.08]'}`}>
+                        <div className={`sp-meeting-tabs p-1 rounded-xl inline-flex items-center gap-0.5 ${isLight ? 'bg-[#E5E5EA] border border-black/[0.04]' : 'bg-[#0D0D0F] border border-white/[0.08]'}`}>
                             {['summary', 'transcript', 'usage'].map((tab) => (
                                 <button
                                     key={tab}
+                                    aria-pressed={activeTab === tab}
                                     onClick={() => setActiveTab(tab as any)}
                                     className={`
                                         relative px-3 py-1 text-[13px] font-medium rounded-lg transition-all duration-200 z-10
@@ -1255,8 +1256,8 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                 >
                                     {activeTab === tab && (
                                         <motion.div
+                                            className={`sp-meeting-tab-active absolute inset-0 rounded-lg -z-10 shadow-sm ${isLight ? 'bg-white' : 'bg-[#3A3A3C]'}`}
                                             layoutId="activeTabBackground"
-                                            className={`absolute inset-0 rounded-lg -z-10 shadow-sm ${isLight ? 'bg-white' : 'bg-[#3A3A3C]'}`}
                                             initial={false}
                                             transition={{ type: "spring", stiffness: 400, damping: 30 }}
                                         />
@@ -2022,7 +2023,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
             </main>
 
             {/* Floating Footer (Ask Bar) */}
-            {!isChatOpen && <div className="absolute bottom-0 left-0 right-0 p-6 flex justify-center pointer-events-none z-20">
+            {!isChatOpen && <div className="sp-meeting-composer absolute bottom-0 left-0 right-0 p-6 flex justify-center pointer-events-none z-20">
                 <div className="w-full max-w-[620px] flex items-center gap-2 group pointer-events-auto">
                     {/* Dark Glass Effect Input (Matching Reference) */}
                     <input
@@ -2031,10 +2032,11 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         onChange={(e) => setQuery(e.target.value)}
                         onKeyDown={handleInputKeyDown}
                         placeholder={t("Ask about this meeting...")}
-                        className="min-w-0 flex-1 pl-5 pr-3 py-3 bg-transparent backdrop-blur-[24px] backdrop-saturate-[140%] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/20 rounded-full text-sm text-text-primary placeholder-text-tertiary/70 focus:outline-none transition-shadow duration-200"
+                        className="sp-meeting-input min-w-0 flex-1 pl-5 pr-3 py-3 bg-transparent backdrop-blur-[24px] backdrop-saturate-[140%] shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-white/20 rounded-full text-sm text-text-primary placeholder-text-tertiary/70 focus:outline-none transition-shadow duration-200"
                     />
                     <MeetingModelSelector />
                     <button
+                        aria-label="Send meeting question"
                         onClick={handleSubmitQuestion}
                         className={`p-2 shrink-0 rounded-full transition-all duration-200 border border-white/5 ${query.trim() ? 'bg-text-primary text-bg-primary hover:scale-105' : 'bg-bg-item-active text-text-primary hover:bg-bg-item-hover'
                             }`}

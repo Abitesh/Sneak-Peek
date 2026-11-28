@@ -16,7 +16,7 @@ WORK-0094 / TASK-0017 (2026-11-26) implements scoped 6.1 continuity/corrections/
 | 6.7 Long-term memory | Implemented, unverified at full scope; preserve WORK-0094 |
 | V2-01 Dedicated Answer Modes | Implemented, unverified |
 | V2-02 Session Preparation | Planned; controls prerequisite implemented |
-| V2-03 Responsive Desktop | Planned; separate UI work |
+| V2-03 Responsive Desktop | In progress — WORK-0097 UI 2.0 |
 | V2-04 Models and Provider Health | Implemented, unverified |
 | V2-05 Intelligence Quality, Speed and Cost | In progress; next major production priority |
 | V2-06 Practice and Session Review | Implemented, unverified |
@@ -82,6 +82,8 @@ Owner supplied official icon for macOS, Windows and Linux. Verify generated mult
 **Acceptance.** Verify create/reopen/edit/start, existing meeting/profile/custom-mode preservation, accurate source readiness, no capture from drafts, revoked/denied/failed source handling and cross-session isolation. Keep global settings by default. Depends on V2-01 contracts. Paths: `src/components/Launcher.tsx`, `src/components/SessionControlsPage.tsx`, `electron/session/SessionPreferences.ts`, `electron/session/SessionPreferencesStore.ts`, `electron/SessionTracker.ts`, `electron/db/DatabaseManager.ts`, `electron/intelligence/engine/AnswerRequest.ts`, `ProjectFileScope.ts` (same directory). Extend in 6.6.
 
 ## V2-03 — Responsive Desktop
+
+**WORK-0097 / TASK-0019 — UI 2.0 in progress (2026-11-28).** Launcher and workspace integration retained with macOS smoke coverage. See the [34-state checklist](chatgpt-work/UI-2.0-CHECKLIST.md) for visual gaps and remaining acceptance. Active live overlay remains a separate assignment.
 
 **Planned.** Fix clipped toolbar first. Support reliable moving/two-axis resizing, compact and expanded layouts, visible essential controls, readable messages and stable composer. Reuse existing window bounds and appearance infrastructure. Preserve draft, scroll, focus, shortcuts and stream ownership during layout changes. Integrate V2-02 session navigation. Preserve meeting/profile notes; do not resurrect the retired standalone Notes page (clarifies historical "Keep Notes reachable").
 

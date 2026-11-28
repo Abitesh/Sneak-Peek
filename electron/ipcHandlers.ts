@@ -10230,9 +10230,9 @@ injected++;
 console.log(`[TestInjection] Injected ${injected} transcript segment(s) with origin 'test'.`);
 return { success: true, injected };
 });
-safeHandle('get-recent-meetings', async () => {
-// Fetch from SQLite (limit 50)
-return DatabaseManager.getInstance().getRecentMeetings(50);
+safeHandle('get-recent-meetings', async (_event, offset?: unknown) => {
+const start = typeof offset === 'number' && Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+return DatabaseManager.getInstance().getRecentMeetings(50, start);
 });
 const isValidNoteId = (value: unknown): value is string =>
 typeof value === 'string' && value.trim().length > 0 && value.length <= 200;

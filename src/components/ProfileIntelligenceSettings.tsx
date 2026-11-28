@@ -1,3 +1,4 @@
+import { MyFilesPanel } from './settings/MyFilesPanel';
 import { PracticePanel } from './PracticePanel';
 import { ProjectsPanel } from './ProjectsPanel';
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
@@ -740,6 +741,7 @@ const NAV_ITEMS = [
     { id: 'identity',    label: 'Identity',           Icon: User },
     { id: 'insights',    label: 'Profile',            Icon: FileText },
     { id: 'projects',    label: 'Projects',           Icon: FolderKanban },
+    { id: 'files', label: 'My Files', Icon: FileText },
     { id: 'practice',    label: 'Practice & Review',  Icon: MessageSquare },
     // Role Insight reads the résumé and JD that Profile owns, so it sits
     // directly after it — ahead of the outbound artifacts (Company Intel,
@@ -752,16 +754,19 @@ const NAV_ITEMS = [
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 export function ProfileIntelligenceSettings({
-    onClose,
+    onClose, workspace = false, initialSection = 'identity',
 }: {
     onClose: () => void;
+    workspace?: boolean;
+    initialSection?: string;
 }) {
     // Profile Intelligence is available without a paid entitlement in this build.
     const piToggleInit = useToggleInit();
     const hasProfileAccess = true;
     const theme = useResolvedTheme();
 
-    const [activeSection, setActiveSection] = useState('identity');
+    const [activeSection, setActiveSection] = useState(initialSection);
+    useEffect(() => { setActiveSection(initialSection); }, [initialSection]);
     // Which way the user just travelled through the nav. The incoming panel
     // enters from that side, so moving down the list pulls content up from
     // below and moving back up drops it in from above — the sidebar stays a
@@ -2391,6 +2396,7 @@ export function ProfileIntelligenceSettings({
         identity: renderIdentity,
         insights: renderInsights,
         projects: () => <ProjectsPanel />,
+        files: () => <MyFilesPanel />,
         practice: () => <PracticePanel />,
         roleinsight: renderRoleInsight,
         tavily: renderTavily,
@@ -2400,7 +2406,7 @@ export function ProfileIntelligenceSettings({
 
     return (
         <div
-            className="pi-root"
+            className={workspace ? "pi-root sp-profile-workspace" : "pi-root"}
             data-theme={theme}
             style={{
                 display: 'flex', height: '100%', background: 'var(--pi-bg)',
@@ -2419,13 +2425,13 @@ export function ProfileIntelligenceSettings({
                 boxShadow: 'inset -1px 0 0 rgba(255,255,255,0.06)',
             }}>
                 {/* Close */}
-                <button onClick={onClose} className="pi-close-btn" style={{ marginLeft: 8, marginBottom: 4 }} title="Close">
+                {!workspace && <button onClick={onClose} className="pi-close-btn" style={{ marginLeft: 8, marginBottom: 4 }} title="Close">
                     <X size={15} />
-                </button>
+                </button>}
 
                 {/* Header */}
                 <div style={{ padding: '8px 20px 12px', display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-                    <h2 style={{ fontSize: 13, fontWeight: 700, color: 'var(--pi-hero)', margin: 0, letterSpacing: '0.01em', textTransform: 'uppercase' as const }}>Profile Intelligence</h2>
+                    <h2 style={{ fontSize: 13, fontWeight: 700, color: 'var(--pi-hero)', margin: 0, letterSpacing: '0.01em', textTransform: 'uppercase' as const }}>{workspace ? "Workspace" : "Profile Intelligence"}</h2>
                 </div>
 
                 {/* Nav — position:relative for sliding indicator */}
@@ -2453,7 +2459,7 @@ export function ProfileIntelligenceSettings({
                             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goToSection(id); } }}
                             onClick={() => goToSection(id)}
                         >
-                            <Icon size={15} />
+                            {!workspace && <Icon size={15} />}
                             <span>{label}</span>
                         </div>
                     ))}

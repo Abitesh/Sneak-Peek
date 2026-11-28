@@ -1,5 +1,9 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-159 — UI 2.0 legacy check and acceptance gaps (WORK-0097)
+
+PlansMotionCompositing references removed billing files. SettingsPeriwinklePortalScopeGuard has a stale file inventory. Both failures reproduced from an untouched archive of HEAD. The desktop smoke recovered from two harness errors. The usable run reached real Electron and showed a genuine missing-provider response and indexing memory guard. See the [engineering report](../scripts/audit/work-0097-ui-2.0.md).
+
 ## ERR-157 — Interview answer voice, grounding and technical precision (WORK-0096)
 
 WORK-0095 recorded assistant self-identification, jargon on beginner questions, a contradictory historical choice claim and a false default eviction policy in a bounded-queue example. The matched renderer repair improved candidate voice and the undocumented technology comparison. Plain-language and queue-overflow failures remain. Detailed provider latency also regressed in that run. Full quality and timing acceptance remains open. [WORK-0096](../scripts/audit/work-0096-answer-verification.md).

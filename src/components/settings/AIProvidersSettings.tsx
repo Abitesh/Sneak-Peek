@@ -3,7 +3,7 @@ import { MeetingModelSelector } from '../ui/MeetingModelSelector';
 import {accountChatModels} from '../../../electron/llm/modelSelectionCatalog';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useT } from '../../i18n';
-import { Plus, Trash2, Edit2, AlertCircle, Save, ChevronDown, Check, RefreshCw, ExternalLink, Loader2, LogOut, Cloud, Server, Eye, Info, MessageSquare, Image, FileText, User, Boxes, ClipboardList, Laptop } from 'lucide-react';
+import { Plus, Trash2, Edit2, AlertCircle, Save, ChevronDown, ChevronRight, Check, RefreshCw, ExternalLink, Loader2, LogOut, Cloud, Server, Eye, Info, MessageSquare, Image, FileText, User, Boxes, ClipboardList, Laptop } from 'lucide-react';
 import { CODEX_CLI_MODEL, CODEX_CLI_MODEL_PRESETS, codexCliSelectorId, isModelAllowed, isOptInModelProvider, litellmModelLabel, STANDARD_CLOUD_MODELS, prettifyModelId } from '../../utils/modelUtils';
 import { type ProviderHealth } from '../../../electron/llm/providerRegistry';
 import { validateCurl } from '../../lib/curl-validator';
@@ -1849,6 +1849,7 @@ const CodexCliModelField: React.FC<{
 };
 
 interface AIProvidersSettingsProps {
+    workspace?: boolean;
     aiResponseLanguage: string;
     availableAiLanguages: any[];
     isAiLangDropdownOpen: boolean;
@@ -1977,6 +1978,7 @@ export const AmbiguousCredentialStoresCard = AmbiguousStoresCard;
 
 export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
     aiResponseLanguage,
+    workspace = false,
     availableAiLanguages,
     isAiLangDropdownOpen,
     onToggleAiLangDropdown,
@@ -1984,6 +1986,18 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
     aiLangDropdownRef,
 }) => {
     const t = useT();
+    const [configuredProvider, setConfiguredProvider] = useState<string | null>(null);
+    const [favoriteCounts, setFavoriteCounts] = useState<Record<string, number>>({});
+    useEffect(() => {
+        if (!workspace) return;
+        let current = true;
+        const refresh = () => void window.electronAPI.sessionPreferencesGet().then(preferences => {
+            if (current) setFavoriteCounts(Object.fromEntries(Object.entries(preferences.favorites).map(([id, entries]) => [id, entries.length])));
+        }).catch(() => {});
+        refresh();
+        const off = window.electronAPI.onSessionPreferencesChanged?.(refresh);
+        return () => { current = false; off?.(); };
+    }, [workspace]);
     // Mirrors document.documentElement[data-theme] through the shared
     // MutationObserver, so `.aip-root[data-theme='light']` flips with the app.
     const theme = useResolvedTheme();
@@ -2439,7 +2453,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
     // removed/signed out of. This turns credential changes into immediate routing
     // changes instead of waiting for a failing request to discover stale state.
     useEffect(() => {
-        if (!credentialsLoaded) return;
+        if (!credentialsLoaded || workspace) return;
         const opts = buildAvailableModelOptions();
         if (!defaultModel || opts.some(o => o.id === defaultModel) || opts.length === 0) return;
         const next = opts[0].id;
@@ -2667,6 +2681,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
 
     // Poll for Ollama status every 3 seconds requesting smart start on mount
     useEffect(() => {
+        if (workspace) return;
         // Immediate "Smart Start" check
         ensureOllamaStartup();
 
@@ -2851,7 +2866,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
             // picker gating and any future fallback consumer see a REAL probed
             // verdict, not just "a model list exists". Only re-probes (pays the
             // chat cold-load tax) when the installed model set actually changed.
-            if (list.length > 0) {
+            if (!workspace && list.length > 0) {
                 const key = [...list].sort().join(',');
                 if (ollamaHealthProbedRef.current !== key) {
                     ollamaHealthProbedRef.current = key;
@@ -3631,8 +3646,16 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
 
                 <div className="aip-cq space-y-4">
 
-                    {CLOUD_PROVIDERS.map(({ id, name, placeholder, url }) => {
+                    {workspace && configuredProvider && <button type="button" className="sp-back" onClick={() => setConfiguredProvider(null)}>‹ Models &amp; Providers</button>}
+                    {CLOUD_PROVIDERS.filter(({ id }) => !workspace || !configuredProvider || configuredProvider === id).map(({ id, name, placeholder, url }) => {
                         const [keyValue, setKeyValue] = keyFields[id];
+                        if (workspace && !configuredProvider) return <button key={id} type="button" className="sp-provider-row"
+                            aria-label={'Configure ' + name} onClick={() => setConfiguredProvider(id)}>
+                            <AipProviderMark provider={id} name={name} />
+                            <strong>{name}</strong><span>{favoriteCounts[id] ?? 0} / 3 favorites</span>
+                            <span>{disabledProviders.includes(id) ? 'Disabled' : hasStoredKey[id] ? providerHealth[id]?.status ?? 'Configured' : 'Set up'}</span>
+                            <ChevronRight size={16} />
+                        </button>;
                         return (
                             <ProviderCard
                                 key={id}

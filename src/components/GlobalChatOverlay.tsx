@@ -145,7 +145,6 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
     // Match the meeting chat overlay / modes manager --mm-bg exactly so
     // the expanded card looks like the same dark grey surface.
     const isLightTheme = useResolvedTheme() === 'light';
-    const chatWindowBg = isLightTheme ? '#f9f9f9' : '#111111';
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const chatWindowRef = useRef<HTMLDivElement>(null);
@@ -388,16 +387,12 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.16 }}
-                    className="absolute inset-0 z-40 flex flex-col justify-end"
+                    className="sp-desktop-chat absolute inset-0 z-40 flex flex-col justify-center px-4"
                     onClick={handleBackdropClick}
                 >
                     {/* Backdrop with blur */}
                     <motion.div
-                        initial={{ backdropFilter: 'blur(0px)' }}
-                        animate={{ backdropFilter: 'blur(8px)' }}
-                        exit={{ backdropFilter: 'blur(0px)' }}
-                        transition={{ duration: 0.16 }}
-                        className="absolute inset-0 bg-black/40"
+                        className="absolute inset-0 bg-[#060e20]/75"
                     />
 
                     {/* Chat Window */}
@@ -410,8 +405,8 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
                             height: { type: "spring", stiffness: 300, damping: 30, mass: 0.8 },
                             opacity: { duration: 0.2 }
                         }}
-                        className="relative mx-auto w-full max-w-[680px] mb-0 rounded-t-[24px] border-t border-x border-border-subtle shadow-2xl overflow-hidden flex flex-col"
-                        style={{ backgroundColor: chatWindowBg }}
+                        className="sp-desktop-chat-panel relative mx-auto w-full border border-border-subtle shadow-2xl overflow-hidden flex flex-col"
+                        role="dialog" aria-modal="true" aria-label="Ask AI"
                         onClick={(e) => e.stopPropagation()}
                     >
                         <div className="flex items-center justify-between px-4 py-3 border-b border-border-subtle shrink-0">

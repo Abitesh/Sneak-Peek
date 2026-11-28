@@ -1,5 +1,11 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0097 — UI 2.0 checkpoint (2026-11-28)
+
+**In progress.** UI 2.0 adds launcher shell, five-icon dock, command palette, session history, Profile and Settings workspaces, Modes drafts, and styled chat and rating surfaces. My Files uses its existing SQLite and retrieval data. [Reference checklist](UI-2.0-CHECKLIST.md) maps all 34 Canva states and lists remaining visual and functional acceptance. macOS disposable desktop smoke passed. Live generation, capture, broader workflow/visual coverage and Windows remain open.
+
+Evidence is under `/Users/abitesh/Downloads/sneak-peek-ui-2.0`. See the [engineering report](../scripts/audit/work-0097-ui-2.0.md).
+
 ## WORK-0096 — Latest answer verification checkpoint (2026-11-28)
 
 **In progress.** Candidate voice, evidence-aware technology comparisons, narrow deterministic claim checks, named-project gap handling and exact project-routing fixes are implemented. The matched local Electron run reached 5/18 strict review, 17/18 matched renderer finals and 10.79 s median. A separate five-turn routing repeat restored project reads and handled an unsupported metric without a provider call. 90% quality and the 2/3/6-second thresholds remain open. [WORK-0096 report](../scripts/audit/work-0096-answer-verification.md). Evidence is under `/Users/abitesh/Downloads/sneak-peek-work-0096`.

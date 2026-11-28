@@ -425,6 +425,7 @@ interface SettingsOverlayProps {
     isOpen: boolean;
     onClose: () => void;
     initialTab?: string;
+    workspace?: boolean;
     initialIsPremium?: boolean | null;
     initialHasSneakPeekKey?: boolean;
 }
@@ -455,12 +456,19 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     isOpen,
     onClose,
     initialTab = 'general',
+    workspace = false,
     initialIsPremium = null,
     initialHasSneakPeekKey = false,
 }) => {
     const isLight = useResolvedTheme() === 'light';
     const { t, lang, setLang } = useLanguage();
-    const [activeTab, setActiveTab] = useState(initialTab);
+    const initialSection = workspace && ['plans', 'natively-api', 'natively-pro'].includes(initialTab) ? 'ai-providers' : initialTab;
+    const [activeTab, setActiveTab] = useState(initialSection);
+    const [audioTesting, setAudioTesting] = useState(false);
+    const [desktopReduced, setDesktopReduced] = useState(() => localStorage.getItem('sp-desktop-reduced-motion') === 'true');
+    useEffect(() => {
+        if (activeTab !== 'audio' || !isOpen) setAudioTesting(false);
+    }, [activeTab, isOpen]);
 
     /* ---------------------------------------------------------------- */
     /* Section transition                                                */
@@ -539,11 +547,11 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                this on a same-tab open would never clear and would swallow the
                user's first real tab click. */
             if (initialTab !== activeTab) suppressPanelAnimRef.current = true;
-            setActiveTab(initialTab);
+            setActiveTab(initialSection);
 
 
         }
-    }, [isOpen, initialTab]);
+    }, [isOpen, initialSection]);
 
     const { shortcuts, updateShortcut, resetShortcuts, conflicts } = useShortcuts();
     // Small badge shown next to a shortcut row when globalShortcut.register()
@@ -1615,7 +1623,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     // Escape closes Settings — except during opacity preview (slider is the
     // active gesture, dismiss-on-Escape would interrupt the drag).
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen || workspace) return;
         const handler = (e: KeyboardEvent) => {
             if (e.key !== 'Escape') return;
             if (isPreviewingOpacity) return;
@@ -1624,7 +1632,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
         };
         window.addEventListener('keydown', handler);
         return () => window.removeEventListener('keydown', handler);
-    }, [isOpen, isPreviewingOpacity, onClose]);
+    }, [isOpen, isPreviewingOpacity, onClose, workspace]);
 
 
 
@@ -1751,7 +1759,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     // native capture down — never leaving a dangling mic-test capture that
     // would keep the indicator lit after the user thinks they left the panel.
     useEffect(() => {
-        const shouldRun = isOpen && activeTab === 'audio' && !!selectedInput;
+        const shouldRun = isOpen && activeTab === 'audio' && !!selectedInput && (!workspace || audioTesting);
 
         if (shouldRun) {
             const unsubscribe = window.electronAPI?.onAudioTestLevel?.((level) => {
@@ -1807,7 +1815,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
         // stale level/error from a previous test survives a tab switch.
         setSystemAudioLevel(0);
         setSystemAudioError(null);
-    }, [isOpen, activeTab, selectedInput, selectedOutput, isMac, useExperimentalSck]);
+    }, [isOpen, activeTab, selectedInput, selectedOutput, isMac, useExperimentalSck, workspace, audioTesting]);
 
     return (
         <AnimatePresence>
@@ -1819,7 +1827,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.2 }}
                     id="settings-backdrop"
-                    className={`fixed inset-0 z-50 flex items-center justify-center p-8 transition-colors duration-150 ${isPreviewingOpacity ? 'bg-transparent backdrop-blur-none pointer-events-none' : 'bg-black/60 backdrop-blur-sm'}`}
+                    className={workspace ? 'sp-settings-route' : `fixed inset-0 z-50 flex items-center justify-center p-8 transition-colors duration-150 ${isPreviewingOpacity ? 'bg-transparent backdrop-blur-none pointer-events-none' : 'bg-black/60 backdrop-blur-sm'}`}
                     onClick={(e) => {
                         // Mirror Modes/Profile (App.tsx) close-on-outside-click.
                         // Skip when opacity slider preview is active — backdrop is
@@ -1827,7 +1835,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                         // would otherwise dismiss Settings mid-drag.
                         if (e.target !== e.currentTarget) return;
                         if (isPreviewingOpacity) return;
-                        onClose();
+                        if (!workspace) onClose();
                     }}
                 >
                     <motion.div
@@ -1836,8 +1844,8 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                         // that renders via createPortal(..., document.body) will mount OUTSIDE
                         // this data-settings-theme scope and silently fall back to the blue
                         // brand accent — portals must be scoped to this subtree (or avoided).
-                        data-settings-theme="periwinkle"
-                        initial={{ scale: 0.94, opacity: 0, y: 20 }}
+                        data-settings-theme={workspace ? undefined : "periwinkle"}
+                        initial={workspace ? false : { scale: 0.94, opacity: 0, y: 20 }}
                         animate={{ scale: 1, opacity: 1, y: 0 }}
                         exit={{ scale: 0.94, opacity: 0, y: 20 }}
                         transition={{
@@ -1846,14 +1854,22 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             damping: 32,
                             mass: 1
                         }}
-                        className="bg-bg-elevated w-full max-w-4xl h-[80vh] rounded-2xl border border-border-subtle shadow-2xl overflow-hidden relative"
+                        className={workspace ? "sp-settings-layout" : "bg-bg-elevated w-full max-w-4xl h-[80vh] rounded-2xl border border-border-subtle shadow-2xl overflow-hidden relative"}
                     >
                         <div
                             id="settings-panel"
-                            className="flex w-full h-full"
+                            className={workspace ? "sp-settings-panels" : "flex w-full h-full"}
                             style={{ visibility: isPreviewingOpacity ? 'hidden' : 'visible' }}
                         >
                         {/* Sidebar */}
+                        {workspace ? <nav className="sp-workspace-nav" aria-label="Settings">
+                            <div className="sp-list-caption">Settings</div>
+                            {[
+                                ['general', 'General'], ['appearance', 'Appearance'], ['ai-providers', 'AI Providers'], ['audio', 'Audio'],
+                                ['privacy', 'Privacy & Storage'], ['intelligence', 'Intelligence'], ['skills', 'Skills'], ['calendar', 'Calendar'],
+                                ['keybinds', 'Keyboard Shortcuts'], ['phone-mirror', 'Devices & Integrations'], ['help', 'Setup & Help'], ['about', 'About & Updates'],
+                            ].map(([id, label]) => <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={activeTab === id ? 'page' : undefined}>{t(label)}</button>)}
+                        </nav> : (
                         <div className="w-64 bg-bg-sidebar flex flex-col border-r border-border-subtle">
                             <button
                                 onClick={onClose}
@@ -1967,7 +1983,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                     <LogOut size={16} /> {t('Quit Sneak-Peek')}
                                 </button>
                             </div>
-                        </div>
+                        </div>)}
 
                         {/* Content */}
                         {/* `overflow-anchor: none` — scroll anchoring defaults to
@@ -1978,7 +1994,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             and are independent of frame rate. Plans & Billing
                             animates whole regions in and out; this stops the
                             browser fighting it. */}
-                        <div ref={panelScrollRef} className="flex-1 bg-bg-main overflow-y-auto p-8 relative" style={{ overflowAnchor: 'none' }}>
+                        <div ref={panelScrollRef} className={workspace ? "sp-settings-content" : "flex-1 bg-bg-main overflow-y-auto p-8 relative"} style={{ overflowAnchor: 'none' }}>
                             {/* Section transition. Keyed on panelKey, so React remounts this
                                 subtree on a section change — which both replays this
                                 translate AND restarts the per-child `data-settings-stagger`
@@ -2006,17 +2022,17 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                     ? { duration: 0 }
                                     : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
                             >
-                            {activeTab === 'general' && (
-                                <div className="space-y-6 animated fadeIn">
+                            {(activeTab === 'general' || activeTab === 'appearance' || activeTab === 'privacy') && (
+                                <div className="space-y-6 animated fadeIn" data-settings-section={workspace ? activeTab : undefined}>
                                     <div className="space-y-3.5">
                                         <div data-settings-stagger>
-                                            <h3 className="text-lg font-bold text-text-primary mb-1">{t('General settings')}</h3>
+                                            <h3 className="text-lg font-bold text-text-primary mb-1">{t(activeTab === 'appearance' ? 'Appearance' : activeTab === 'privacy' ? 'Privacy & Storage' : 'General')}</h3>
                                             <p className="text-xs text-text-secondary mb-2">{t('Customize how Sneak-Peek works for you')}</p>
 
                                             <div className={`rounded-xl border ${isLight ? 'bg-bg-card border-border-subtle divide-y divide-border-subtle' : 'bg-transparent border-transparent divide-y divide-border-subtle/20'}`}>
                                             <div className="space-y-0">
                                                 {/* Detectable / Undetectable */}
-                                                <div className="flex items-center justify-between px-4 py-3">
+                                                <div data-sp-group="privacy" className="flex items-center justify-between px-4 py-3">
                                                     <div className="flex items-center gap-4">
                                                         <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
                                                             {isUndetectable ? (
@@ -2153,7 +2169,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 </div>
 
                                                 {/* Meeting Retention */}
-                                                <div className="flex items-start justify-between px-4 py-3 gap-4">
+                                                <div data-sp-group="privacy" className="flex items-start justify-between px-4 py-3 gap-4">
                                                     <div className="flex items-start gap-4">
                                                         <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
                                                             <Shield size={20} />
@@ -2176,7 +2192,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 </div>
 
                                                 {/* Theme */}
-                                                <div className="flex items-center justify-between px-4 py-3">
+                                                <div data-sp-group="appearance" className="flex items-center justify-between px-4 py-3">
                                                     <div className="flex items-center gap-4">
                                                         <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
                                                             <Palette size={20} />
@@ -2229,7 +2245,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 </div>
 
                                                 {/* Meeting Interface Style */}
-                                                <div className="flex items-center justify-between px-4 py-3">
+                                                <div data-sp-group="appearance" className="flex items-center justify-between px-4 py-3">
                                                     <div className="flex items-center gap-4">
                                                         <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
                                                             <Layout size={20} />
@@ -2339,7 +2355,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 </div>
 
                                                 {/* Version */}
-                                                <div className="flex items-start justify-between gap-4 px-4 py-3">
+                                                <div data-sp-group="legacy" className="flex items-start justify-between gap-4 px-4 py-3">
                                                     <div className="flex items-start gap-4">
                                                         <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle flex items-center justify-center text-text-tertiary shrink-0">
                                                             <BadgeCheck size={20} />
@@ -2409,7 +2425,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                             </div>
                                             </div>
 
-                                            <div className="pt-1">
+                                            <div className="pt-1" data-sp-group="general">
                                                 <button
                                                     onClick={() => setShowAdvancedSettings((s) => !s)}
                                                     className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-text-tertiary hover:text-text-secondary transition-colors"
@@ -2560,7 +2576,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 {/* Interface Opacity (Stealth Mode)                                   */}
                                                 {/* ------------------------------------------------------------------ */}
                                                 <div
-                                                    id="opacity-slider-card"
+                                                    id="opacity-slider-card" data-sp-group="appearance"
                                                     style={isPreviewingOpacity ? { visibility: 'visible', position: 'relative', zIndex: 9999 } : {}}
                                                     className={`${isLight ? 'bg-bg-card' : 'bg-bg-item-surface'} rounded-xl p-5 border border-border-subtle mt-4`}
                                                 >
@@ -2620,9 +2636,22 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
                                     </div>
 
+                                    {workspace && activeTab === 'general' && <div className="flex flex-wrap gap-3">
+                                        <button className="sp-secondary" onClick={() => setActiveTab('appearance')}>Open appearance</button>
+                                        <button className="sp-secondary" onClick={() => setActiveTab('privacy')}>Privacy & Storage</button>
+                                    </div>}
+                                    {workspace && activeTab === 'appearance' && <label className="flex items-center justify-between gap-3 rounded-lg bg-bg-card p-4">
+                                        <span>Reduce motion</span><input type="checkbox" checked={desktopReduced} onChange={event => {
+                                            const value = event.currentTarget.checked;
+                                            setDesktopReduced(value);
+                                            localStorage.setItem('sp-desktop-reduced-motion', String(value));
+                                            window.dispatchEvent(new Event('sp-desktop-motion-changed'));
+                                        }} />
+                                    </label>}
+                                    {workspace && activeTab === 'privacy' && <button className="sp-secondary" onClick={() => setActiveTab('help')}>Manage permissions</button>}
                                     {/* Process Disguise */}
                                     {/* Process Disguise */}
-                                    <div className={`${isLight ? 'bg-bg-card' : 'bg-bg-item-surface'} rounded-xl p-5 border border-border-subtle`}>
+                                    <div data-sp-group="privacy" className={`${isLight ? 'bg-bg-card' : 'bg-bg-item-surface'} rounded-xl p-5 border border-border-subtle`}>
                                         <div className="flex flex-col gap-1 mb-3">
                                             <div className="flex items-center gap-2">
                                                 <h3 className="text-lg font-bold text-text-primary">{t('Process Disguise')}</h3>
@@ -2683,6 +2712,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
                             {activeTab === 'ai-providers' && (
                                 <AIProvidersSettings
+                                    workspace={workspace}
                                     aiResponseLanguage={aiResponseLanguage}
                                     availableAiLanguages={availableAiLanguages}
                                     isAiLangDropdownOpen={isAiLangDropdownOpen}
@@ -3433,6 +3463,8 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                             <div>
                                                 <div className="flex justify-between text-xs text-text-secondary mb-2 px-1">
                                                     <span>{t('Input Level')}</span>
+                                                    {workspace && <button className="sp-secondary" type="button" disabled={!selectedInput}
+                                                        onClick={() => setAudioTesting(value => !value)}>{audioTesting ? 'Stop test' : 'Test audio'}</button>}
                                                 </div>
                                                 <div className="h-1.5 bg-bg-input rounded-full overflow-hidden">
                                                     <div

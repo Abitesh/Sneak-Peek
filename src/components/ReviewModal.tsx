@@ -1,3 +1,4 @@
+import appLogo from './icon.png';
 // src/components/ReviewModal.tsx
 // In-app review + testimonial collection — "obsidian editorial".
 //
@@ -568,28 +569,10 @@ const StepReview: React.FC<StepReviewProps> = ({
 
     return (
         <StepFrame variant="review" reduced={reduced}>
-            <Plate eyebrow="REVIEW · 1 OF 3" caption={ratingWord}>
-                <AnimatePresence mode="popLayout" initial={false}>
-                    <motion.span
-                        key={shownRating}
-                        initial={reduced ? { opacity: 0 } : { opacity: 0, transform: "translateY(14px)" }}
-                        animate={{ opacity: 1, transform: "translateY(0px)" }}
-                        exit={reduced ? { opacity: 0 } : { opacity: 0, transform: "translateY(-14px)" }}
-                        transition={rt(reduced, { duration: 0.2, ease: EASE_EDITORIAL })}
-                        className="review-numeral"
-                    >
-                        {shownRating === 0 ? "—" : shownRating}
-                    </motion.span>
-                </AnimatePresence>
-            </Plate>
-
-            <section className="review-column">
-                <h2 id="review-modal-title-review" className="review-headline">
-                    How is Sneak-Peek<br />treating you?
-                </h2>
-                <p className="review-standfirst">
-                    One rating, thirty seconds. It genuinely shapes what we build next.
-                </p>
+            <section className="review-column review-compact">
+                <img src={appLogo} className="review-logo" alt="" aria-hidden="true" />
+                <h2 id="review-modal-title-review" className="review-headline">Enjoying Sneak-Peek?</h2>
+                <p className="review-standfirst">Your feedback helps us improve.</p>
 
                 <div
                     className="review-rating-rail"
@@ -625,6 +608,7 @@ const StepReview: React.FC<StepReviewProps> = ({
                     ))}
                 </div>
 
+                <p className="review-standfirst review-rating-label">{shownRating ? ratingWord : "Select a rating"}</p>
                 <div className="review-note">
                     <textarea
                         id="review-text"
@@ -662,14 +646,14 @@ const StepReview: React.FC<StepReviewProps> = ({
                         transition={SPRING_SNAPPY}
                         className="review-cta"
                     >
-                        {submitting ? <><Spinner tone="ink" reduced={reduced} />Sending</> : "Send rating"}
+                        {submitting ? <><Spinner tone="ink" reduced={reduced} />Sending</> : "Send feedback"}
                     </motion.button>
                     <div className="review-quiet-row">
                         <button type="button" onClick={onDismissLater} disabled={submitting} className="review-quiet">
-                            Maybe later
+                            Not now
                         </button>
                         <button type="button" onClick={onDismissForever} disabled={submitting} className="review-quiet is-faint">
-                            Never ask
+                            Don’t ask again
                         </button>
                     </div>
                 </div>

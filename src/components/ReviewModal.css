@@ -513,3 +513,22 @@
   .review-receipt-headline { font-size: 26px; }
   .review-byline { font-size: 17px; }
 }
+
+.review-modal-shell:has(.review-compact) {
+  max-width: 600px;
+  background: #182943;
+  border-color: #42678d;
+  color: #f3f7ff;
+}
+.review-modal-shell:has(.review-compact) .review-modal-ambient, .review-modal-shell:has(.review-compact)::after { display: none; }
+.review-grid-review:has(.review-compact) { display: block; min-height: 0; }
+.review-compact.review-column { padding: 28px 24px 20px; text-align: center; }
+.review-compact .review-logo { display: block; width: 35px; margin: 0 auto 20px; }
+.review-compact .review-headline { font-family: inherit; font-size: 27px; color: #f3f7ff; }
+.review-compact .review-standfirst, .review-compact .review-quiet { color: #a8d0fa; }
+.review-compact .review-rating-rail { justify-content: center; }
+.review-compact .review-star { color: #a8d0fa; }
+.review-compact .review-star[data-filled] { color: #e8bd70; }
+.review-compact .review-note-input { background: #101d35; border-color: #42678d; color: #f3f7ff; }
+.review-compact .review-cta { background: #2563bf; color: #f3f7ff; }
+.review-compact .review-actions { padding-top: 12px; }

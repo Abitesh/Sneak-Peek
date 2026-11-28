@@ -3383,14 +3383,14 @@ console.error(`[DatabaseManager] Failed to update speaker labels for meeting ${i
 return false;
 }
 }
-public getRecentMeetings(limit: number = 50): Meeting[] {
+public getRecentMeetings(limit: number = 50, offset: number = 0): Meeting[] {
 if (!this.db) return [];
 const stmt = this.db.prepare(`
 SELECT * FROM meetings
-ORDER BY created_at DESC
-LIMIT ?
+ORDER BY created_at DESC, id DESC
+LIMIT ? OFFSET ?
 `);
-const rows = stmt.all(limit) as any[];
+const rows = stmt.all(limit, offset) as any[];
 return rows.map(row => {
 const summaryData = JSON.parse(row.summary_json || '{}');
 // Format duration string if needed, but we typically store ms

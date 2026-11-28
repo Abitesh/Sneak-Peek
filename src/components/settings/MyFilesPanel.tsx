@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 // src/components/settings/MyFilesPanel.tsx
 //
@@ -6,7 +7,7 @@ import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 // appear. It owns no persistence itself; all writes go through Electron IPC.
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { FileText, Paperclip, Trash2, RefreshCw, Database } from 'lucide-react';
+import { FileText, Paperclip, Trash2, RefreshCw, Database, Search } from 'lucide-react';
 
 type PersonalFileType = 'resume' | 'job_description' | 'project' | 'general';
 type RagIndexStatus = 'NOT_INDEXED' | 'QUEUED' | 'EXTRACTING' | 'CHUNKING' | 'EMBEDDING' | 'READY' | 'FAILED' | 'OCR_REQUIRED';
@@ -88,6 +89,29 @@ export function MyFilesPanel() {
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [preview, setPreview] = useState<{ id: string; name: string; text?: string; error?: string } | null>(null);
+    const [reindexing, setReindexing] = useState<string | null>(null);
+    async function openPreview(file: PersonalFile) {
+        setPreview({ id: file.id, name: file.fileName });
+        try {
+            const result = await window.electronAPI.personalFilesPreview(file.id);
+            setPreview(current => current?.id === file.id ? { ...current, text: result.text, error: result.success ? undefined : result.error ?? 'Could not load preview.' } : current);
+        } catch { setPreview(current => current?.id === file.id ? { ...current, error: 'Could not load preview.' } : current); }
+    }
+    async function retry(file: PersonalFile) {
+        if (reindexing) return;
+        setReindexing(file.id);
+        setError('');
+        try {
+            const result = await window.electronAPI.personalFilesReindex(file.id);
+            if (!result.success) throw new Error(result.error ?? 'Could not reindex the file.');
+        } catch (error) { setError(error instanceof Error ? error.message : 'Could not reindex the file.'); }
+        finally { setReindexing(null); }
+    }
+    const [query, setQuery] = useState('');
+    const [category, setCategory] = useState<PersonalFileType | ''>('');
+    const visible = files.filter(file => (!category || file.fileType === category)
+        && file.fileName.toLowerCase().includes(query.trim().toLowerCase()));
 
     const refresh = useCallback(async () => {
         setLoading(true);
@@ -183,10 +207,10 @@ export function MyFilesPanel() {
     };
 
     return (
-        <section style={{ padding: 20, color: theme === 'light' ? '#111827' : '#f5f5f7' }}>
+        <section className="sp-library" style={{ padding: 20, color: theme === 'light' ? '#111827' : '#f5f5f7' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 8 }}>
                 <div>
-                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>My Files</h3>
+                    <h3 style={{ margin: 0, fontSize: 16, fontWeight: 650 }}>Knowledge library</h3>
                     <p style={{ margin: '5px 0 0', fontSize: 12, opacity: 0.62 }}>
                         Upload documents once. I can retrieve relevant facts from them in later answers.
                     </p>
@@ -240,8 +264,15 @@ export function MyFilesPanel() {
                 </div>
             )}
 
+            <label className="sp-input-with-icon sp-library-search"><Search size={16} />
+                <input aria-label="Search documents" placeholder="Search documents…" value={query} onChange={event => setQuery(event.target.value)} />
+            </label>
+            <div className="sp-segments" role="group" aria-label="Document category">
+                {([['', 'All files'], ['project', 'Projects'], ['resume', 'Resume'], ['job_description', 'Job descriptions'], ['general', 'General']] as const)
+                    .map(([id, title]) => <button key={id} type="button" aria-pressed={category === id} onClick={() => setCategory(id)}>{title}</button>)}
+            </div>
             <div style={{ marginTop: 16, display: 'grid', gap: 7 }}>
-                {files.map(file => {
+                {visible.map(file => {
                     const badge = file.pageCount && file.extractedPageCount !== undefined && file.extractedPageCount < file.pageCount && file.ragIndexStatus === 'READY'
                         ? {label:'PARTIALLY EXTRACTED', color:'#d97706'} : file.ragIndexStatus
                         ? RAG_STATUS_BADGES[file.ragIndexStatus]
@@ -249,8 +280,9 @@ export function MyFilesPanel() {
                     return (
                     <div
                         key={file.id}
+                        className="sp-library-row"
                         style={{
-                            display: 'grid', gridTemplateColumns: '20px 1fr auto auto 24px',
+                            display: 'grid', gridTemplateColumns: '20px minmax(80px,1fr) auto auto auto',
                             alignItems: 'center', gap: 8,
                             padding: '9px 10px', borderRadius: 9,
                             border: '1px solid rgba(255,255,255,0.08)',
@@ -259,9 +291,7 @@ export function MyFilesPanel() {
                     >
                         <FileText size={14} style={{ opacity: 0.65 }} />
                         <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 12, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {file.fileName}
-                            </div>
+                            <button type="button" className="sp-file-name" onClick={() => void openPreview(file)}>{file.fileName}</button>
                             <div style={{ fontSize: 10, opacity: 0.75, marginTop: 2 }}>
                                 {formatBytes(file.sizeBytes)} · {file.chunkCount} indexed chunks
                                 {file.ragIndexStatus && file.ragIndexStatus !== 'NOT_INDEXED' && file.ragIndexStatus !== 'FAILED' && (
@@ -284,6 +314,9 @@ export function MyFilesPanel() {
                             ))}
                         </select>
                         <span style={{ fontSize: 9, color: badge.color, fontWeight: 700, whiteSpace: 'nowrap' }}>{badge.label}</span>
+                        <div className="flex items-center gap-2">
+                        {['FAILED','NOT_INDEXED','OCR_REQUIRED'].includes(file.ragIndexStatus ?? '') && <button type="button"
+                            onClick={() => void retry(file)} disabled={!!reindexing} className="text-xs">{reindexing === file.id ? 'Indexing…' : 'Retry'}</button>}
                         <button
                             type="button"
                             onClick={() => void removeFile(file)}
@@ -291,17 +324,26 @@ export function MyFilesPanel() {
                             style={{ background: 'transparent', border: 0, cursor: 'pointer', opacity: 0.55 }}
                         >
                             <Trash2 size={13} />
-                        </button>
+                        </button></div>
                     </div>
                     );
                 })}
 
-                {!loading && files.length === 0 && (
+                {!loading && visible.length === 0 && (
                     <div style={{ padding: '28px 16px', textAlign: 'center', opacity: 0.45, fontSize: 12 }}>
-                        No files yet. Add your resume, project docs, notes, PDFs, or other personal reference material.
+                        {files.length ? 'No files match your search.' : 'No files yet. Add your resume, project documents or other reference material.'}
                     </div>
                 )}
             </div>
+            <Dialog.Root open={!!preview} onOpenChange={open => { if (!open) setPreview(null); }}>
+                <Dialog.Overlay className="sp-dialog-overlay" />
+                <Dialog.Content className="sp-dialog sp-file-preview">
+                    <div className="sp-section-heading"><Dialog.Title>{preview?.name}</Dialog.Title><Dialog.Close className="sp-secondary">Close</Dialog.Close></div>
+                    <Dialog.Description>Preview of the first indexed passages.</Dialog.Description>
+                    {preview?.error ? <p role="alert">{preview.error}</p> : preview?.text === undefined ? <p role="status">Loading preview…</p>
+                        : <pre>{preview.text || 'No extracted text is available yet.'}</pre>}
+                </Dialog.Content>
+            </Dialog.Root>
         </section>
     );
 }

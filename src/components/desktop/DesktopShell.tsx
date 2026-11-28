@@ -1,0 +1,76 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Clock3, House, LayoutGrid, Search, Settings, UserRound } from 'lucide-react';
+import { motion, useReducedMotion } from 'framer-motion';
+import WindowControls from '../WindowControls';
+import logo from '../icon.png';
+import './desktop.css';
+
+export const desktopPages = [
+    { id: 'home', label: 'Home', Icon: House },
+    { id: 'sessions', label: 'Sessions', Icon: Clock3 },
+    { id: 'profile', label: 'Profile', Icon: UserRound },
+    { id: 'modes', label: 'Modes', Icon: LayoutGrid },
+    { id: 'settings', label: 'Settings', Icon: Settings },
+] as const;
+
+export type DesktopPage = typeof desktopPages[number]['id'];
+const spring = { type: 'spring' as const, stiffness: 360, damping: 28, mass: 0.7 };
+const magnification = [1.35, 1.15, 1.05, 1];
+
+function Dock({ page, onNavigate, reduced }: { page: DesktopPage; onNavigate: (page: DesktopPage) => void; reduced: boolean }) {
+    const [cursor, setCursor] = useState<number | null>(null);
+    return <nav className="sp-dock" aria-label="Main navigation" onPointerLeave={() => setCursor(null)}>
+        {desktopPages.map(({ id, label, Icon }, index) => {
+            const distance = cursor === null || reduced ? 3 : Math.min(Math.abs(index - cursor), 3);
+            const lower = Math.floor(distance);
+            const scale = magnification[lower] + (magnification[Math.ceil(distance)] - magnification[lower]) * (distance - lower);
+            return <motion.div className="sp-dock-slot" key={id} layout transition={reduced ? { duration: 0 } : spring}
+                animate={{ height: 54 * scale }}
+                onPointerMove={event => {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    setCursor(index + Math.max(-0.5, Math.min(0.5, (event.clientY - bounds.top) / bounds.height - 0.5)));
+                }}>
+                <motion.button type="button" aria-label={label} aria-current={page === id ? 'page' : undefined}
+                    onClick={() => onNavigate(id)} animate={{ scale }} whileTap={reduced ? undefined : { scale: scale * 0.95 }}
+                    transition={reduced ? { duration: 0 } : spring}>
+                    <Icon size={21} strokeWidth={1.65} />
+                </motion.button>
+                <span className="sp-dock-tooltip" aria-hidden="true">{label}</span>
+            </motion.div>;
+        })}
+    </nav>;
+}
+
+export function DesktopShell({ page, onNavigate, onSearch, children }: {
+    page: DesktopPage;
+    onNavigate: (page: DesktopPage) => void;
+    onSearch: () => void;
+    children: ReactNode;
+}) {
+    const systemReduced = useReducedMotion();
+    const [desktopReduced, setDesktopReduced] = useState(() => localStorage.getItem('sp-desktop-reduced-motion') === 'true');
+    useEffect(() => {
+        const read = () => setDesktopReduced(localStorage.getItem('sp-desktop-reduced-motion') === 'true');
+        window.addEventListener('sp-desktop-motion-changed', read);
+        return () => window.removeEventListener('sp-desktop-motion-changed', read);
+    }, []);
+    const reduced = Boolean(systemReduced || desktopReduced);
+    return <div className="sp-desktop" data-desktop-page={page} data-desktop-reduced={reduced || undefined}>
+        <header className="sp-titlebar">
+            <button type="button" className="sp-search-trigger" onClick={onSearch} aria-haspopup="dialog">
+                <Search size={17} /><span>Search or ask anything…</span>
+                <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+            </button>
+            <div className="sp-window-controls"><WindowControls /></div>
+        </header>
+        <img className="sp-brand" src={logo} alt="Sneak-Peek" draggable={false} />
+        <Dock page={page} onNavigate={onNavigate} reduced={reduced} />
+        <main className="sp-workspace" id="desktop-workspace">{children}</main>
+    </div>;
+}
+
+export function WorkspaceHeading({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
+    return <header className="sp-workspace-heading">
+        <div><h1>{title}</h1>{description && <p>{description}</p>}</div>{action}
+    </header>;
+}

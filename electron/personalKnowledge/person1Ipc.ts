@@ -53,6 +53,26 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
         }
     });
 
+    safeHandle('personal-files:preview', async (_event: unknown, fileId: unknown) => {
+        if (typeof fileId !== 'string' || !fileId.trim() || fileId.length > 200) return { success: false, error: 'Invalid file id.' };
+        try {
+            const text = getPersonalKnowledgeManager().getStoredFilePreview(fileId);
+            return text === null ? { success: false, error: 'File not found.' } : { success: true, text };
+        } catch (error) {
+            return { success: false, error: errorMessage(error, 'Could not open the file preview.') };
+        }
+    });
+
+    safeHandle('personal-files:reindex', async (_event: unknown, fileId: unknown) => {
+        if (typeof fileId !== 'string' || !fileId.trim() || fileId.length > 200) return { success: false, error: 'Invalid file id.' };
+        try {
+            await getPersonalKnowledgeManager().reindexStoredFile(fileId);
+            return { success: true };
+        } catch (error) {
+            return { success: false, error: errorMessage(error, 'Could not reindex the file.') };
+        }
+    });
+
     safeHandle('personal-files:set-file-type', async (_event: unknown, fileId: string, fileType: string) => {
         if (typeof fileId !== 'string' || !fileId.trim()) {
             return { success: false, error: 'Invalid file id.' };

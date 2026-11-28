@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0097 — UI 2.0 desktop workspace (2026-11-28)
+
+App renders the desktop shell only in the launcher route. Shared launcher navigation hosts Session History, Profile Intelligence, Modes and Settings. Saved meetings use the existing meeting database. File preview and retry read and index through the existing document service. [Reference checklist](UI-2.0-CHECKLIST.md).
+
 ## WORK-0096 — Canonical answer review (2026-11-28)
 
 The canonical engine checks selected claims against the evidence included in the prompt, holds sensitive drafts for targeted review and records advisory findings without a verified label. It uses existing request ownership, source IDs and provider routing. The desktop and regression results leave quality and latency acceptance open. [WORK-0096 report](../scripts/audit/work-0096-answer-verification.md).
