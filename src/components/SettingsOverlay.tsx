@@ -95,7 +95,7 @@ const MockupSneakPeekInterface = ({ opacity, theme }: { opacity: number; theme: 
                                 <img
                                     src={icon}
                                     alt="Sneak-Peek"
-                                    className="w-[24px] h-[24px] object-contain opacity-95 scale-105 force-black-icon"
+                                    className="w-[24px] h-[24px] object-contain opacity-95 scale-105"
                                     draggable="false"
                                 />
                             </div>

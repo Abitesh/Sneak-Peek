@@ -453,7 +453,7 @@ const MeetingChatOverlay: React.FC<MeetingChatOverlayProps> = ({
                         {/* Header with close button */}
                         <div className="flex items-center justify-between px-4 py-3 border-b border-border-subtle shrink-0">
                             <div className="flex items-center gap-2 text-text-tertiary">
-                                <img src={sneakPeekIcon} className="w-3.5 h-3.5 force-black-icon opacity-50" alt="logo" />
+                                <img src={sneakPeekIcon} className="w-3.5 h-3.5 opacity-50" alt="logo" />
                                 <span className="text-[13px] font-medium">Search this meeting</span>
                             </div>
                             <button

@@ -7683,39 +7683,11 @@ export class AppState {
  public showTray(): void {
  if (this.tray) return;
 
- // Try to find a template image first for macOS
- const resourcesPath = app.isPackaged ? process.resourcesPath : app.getAppPath();
-
- // Potential paths for tray icon
- const templatePath = path.join(resourcesPath, 'assets', 'iconTemplate.png');
- const defaultIconPath = app.isPackaged
- ? path.join(resourcesPath, 'assets', 'icon.png')
+ const iconPath = app.isPackaged
+ ? path.join(process.resourcesPath, 'assets', 'icon.png')
  : path.join(app.getAppPath(), 'src/components/icon.png');
-
- let iconToUse = defaultIconPath;
-
- // Check if template exists (sync check is fine for startup/rare toggle)
- try {
- if (require('fs').existsSync(templatePath)) {
- iconToUse = templatePath;
- console.log('[Tray] Using template icon:', templatePath);
- } else {
- // Also check src/components for dev
- const devTemplatePath = path.join(app.getAppPath(), 'src/components/iconTemplate.png');
- if (require('fs').existsSync(devTemplatePath)) {
- iconToUse = devTemplatePath;
- console.log('[Tray] Using dev template icon:', devTemplatePath);
- } else {
- console.log('[Tray] Template icon not found, using default:', defaultIconPath);
- }
- }
- } catch (e) {
- console.error('[Tray] Error checking for icon:', e);
- }
-
- const trayIcon = nativeImage.createFromPath(iconToUse).resize({ width: 16, height: 16 });
- // IMPORTANT: specific template settings for macOS if needed, but 'Template' in name usually suffices
- trayIcon.setTemplateImage(iconToUse.endsWith('Template.png'));
+ const trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+ trayIcon.setTemplateImage(false);
 
  this.tray = new Tray(trayIcon)
  this.tray.setToolTip('Sneak-Peek') // This tooltip might also need update if we change global shortcut, but global shortcut is removed.
