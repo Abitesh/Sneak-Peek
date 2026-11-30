@@ -334,12 +334,19 @@ export function isModelCached(modelId: WhisperModelId, dtype?: string | Record<s
   return decoderOptions.some(opt => opt.every(present));
 }
 
+// Keep the repair marker beside the cache. The audio worker and the model
+// catalog can be loaded from separate Electron bundles and processes.
+function modelRepairMarker(modelId: WhisperModelId): string {
+  return path.join(getModelsDir(), '.repairs', 'model-' + encodeURIComponent(modelId));
+}
+
 /**
  * Returns the full catalog with live status based on the filesystem.
  * Status reflects whether the files for the platform's active dtype are
  * cached — not just "any file in the directory".
  */
-export function getAvailableModels(): WhisperModelInfo[] {
+
+export function getAvailableModels(showRepairStatus = false): WhisperModelInfo[] {
   // onnxruntime-node 1.22.0 links against libc++ symbols (std::to_chars for
   // double) that are only exported on macOS 13 Ventura and later. On macOS 12
   // (Monterey) and earlier the dylib load fails with "Symbol not found:
@@ -368,10 +375,19 @@ export function getAvailableModels(): WhisperModelInfo[] {
   } catch {
     dtype = undefined; // fall back to legacy directory-non-empty check
   }
-  return MODEL_CATALOG.filter(m => !m.hidden).map(m => ({
-    ...m,
-    status: isModelCached(m.id, dtype) ? 'available' : 'missing',
-  }));
+  return MODEL_CATALOG.filter(m => !m.hidden).map(model => {
+    const repair = showRepairStatus && modelRepairMarker(model.id);
+    if (isModelCached(model.id, dtype)) {
+      if (repair) {
+        try { fs.rmSync(repair, { force: true }); } catch { /* Cache remains usable. */ }
+      }
+      return { ...model, status: 'available' };
+    }
+    if (repair && fs.existsSync(repair)) {
+      return { ...model, status: 'error', errorMessage: 'The local model files could not be loaded. Retry to reinstall this model.' };
+    }
+    return { ...model, status: 'missing' };
+  });
 }
 
 /**
@@ -454,6 +470,11 @@ export function purgeCorruptModel(modelId: WhisperModelId, reason: string): bool
     const modelDir = path.join(getModelsDir(), modelIdToCacheDir(modelId));
     if (!fs.existsSync(modelDir)) return false;
     fs.rmSync(modelDir, { recursive: true, force: true });
+    const marker = modelRepairMarker(modelId);
+    try {
+      fs.mkdirSync(path.dirname(marker), { recursive: true });
+      fs.writeFileSync(marker, '');
+    } catch { /* Purge still succeeded. */ }
     console.warn(`[modelManager] Purged corrupt model ${modelId} — ${reason}`);
     return true;
   } catch (e) {

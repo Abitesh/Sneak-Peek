@@ -28,6 +28,7 @@ export interface ShortcutConfig {
     moveWindowRight: string[];
     // General
     toggleVisibility: string[];
+    openGlobalSearch: string[];
     toggleMousePassthrough: string[];
     processScreenshots: string[];
     captureAndProcess: string[];
@@ -63,6 +64,7 @@ function buildDefaultShortcuts(): ShortcutConfig {
         moveWindowLeft: [mod, shift, '←'],
         moveWindowRight: [mod, shift, '→'],
         toggleVisibility: [mod, 'B'],
+        openGlobalSearch: [mod, 'K'],
         toggleMousePassthrough: [mod, shift, 'B'],
         processScreenshots: [mod, 'Enter'],
         captureAndProcess: [mod, shift, 'Enter'],
@@ -116,6 +118,7 @@ const BACKEND_ID_TO_ACTION: Partial<Record<string, keyof ShortcutConfig>> = {
     'window:move-right': 'moveWindowRight',
     // General
     'general:toggle-visibility': 'toggleVisibility',
+    'general:open-search': 'openGlobalSearch',
     'general:toggle-mouse-passthrough': 'toggleMousePassthrough',
     'general:process-screenshots': 'processScreenshots',
     'general:capture-and-process': 'captureAndProcess',
@@ -291,6 +294,7 @@ export const useShortcuts = () => {
             case 'moveWindowRight': backendId = 'window:move-right'; break;
             // General
             case 'toggleVisibility': backendId = 'general:toggle-visibility'; break;
+            case 'openGlobalSearch': backendId = 'general:open-search'; break;
             case 'toggleMousePassthrough': backendId = 'general:toggle-mouse-passthrough'; break;
             case 'processScreenshots': backendId = 'general:process-screenshots'; break;
             case 'captureAndProcess': backendId = 'general:capture-and-process'; break;
@@ -334,17 +338,17 @@ export const useShortcuts = () => {
             ['⌃', 'Control', 'Ctrl'].includes(k);
 
         const hasCommandOrControl = keys.some(isCommandOrControl);
-        const hasCtrlOnly = !hasCommandOrControl && keys.some(isCtrl);
+        const hasCtrl = keys.some(isCtrl);
         const hasAlt = keys.some(k => ['⌥', 'Alt', 'Option'].includes(k));
         const hasShift = keys.some(k => ['⇧', 'Shift'].includes(k));
 
         if (isMac) {
             // On Mac: ⌘ = metaKey, ⌃ = ctrlKey
             if (event.metaKey !== hasCommandOrControl) return false;
-            if (event.ctrlKey !== hasCtrlOnly) return false;
+            if (event.ctrlKey !== hasCtrl) return false;
         } else {
             // On Win/Linux: both ⌘ and Ctrl map to ctrlKey
-            const needsCtrl = hasCommandOrControl || hasCtrlOnly;
+            const needsCtrl = hasCommandOrControl || hasCtrl;
             if (event.ctrlKey !== needsCtrl) return false;
             if (event.metaKey) return false; // metaKey should never be pressed on Windows
         }
@@ -353,7 +357,7 @@ export const useShortcuts = () => {
 
         // Find the main non-modifier key
         const mainKey = keys.find(k =>
-            !['⌘', 'Command', 'Meta', '⇧', 'Shift', '⌥', 'Alt', 'Option', '⌃', 'Control', 'Ctrl'].includes(k)
+            !['⌘', 'Command', 'Meta', 'CommandOrControl', '⇧', 'Shift', '⌥', 'Alt', 'Option', '⌃', 'Control', 'Ctrl'].includes(k)
         );
 
         if (!mainKey) return false; // Modifiers only

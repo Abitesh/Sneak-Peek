@@ -305,7 +305,7 @@ export function LocalWhisperModelPanel({ onModelConfigChanged }: LocalWhisperMod
                     setModels(prev => prev.map(m => {
                         if (interruptedIds.includes(m.id)) return { ...m, status: 'interrupted' as const };
                         if (cancelledIds.includes(m.id)) return { ...m, status: 'cancelled' as const };
-                        if (errorIds.includes(m.id)) return { ...m, status: 'error' as const, errorMessage: 'Download was interrupted.' };
+                        if (errorIds.includes(m.id)) return { ...m, status: 'error' as const, errorMessage: m.errorMessage || 'Download was interrupted.' };
                         return m;
                     }));
                 }

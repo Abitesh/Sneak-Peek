@@ -413,7 +413,7 @@ const StatusChip: React.FC<{ status: ConnStatus; testing: boolean; onRetry: () =
   );
 };
 
-export const IntelligenceSettings: React.FC = () => {
+export const IntelligenceSettings: React.FC<{ workspace?: boolean }> = ({ workspace }) => {
   const t = useT();
   const [flags, setFlags] = useState<FlagRow[]>([]);
   const [ragSettings, setRagSettings] = useState<Array<{ key: string; enabled: boolean; setting: string; env: string; default: boolean; legacy?: string; envForced?: boolean }>>([]);
@@ -767,11 +767,11 @@ export const IntelligenceSettings: React.FC = () => {
       {/* ── Unified RAG controls (Change 21) ──────────────────────── */}
       <section className="rounded-xl border border-border-subtle bg-bg-item-surface p-5 space-y-3">
         <div>
-          <div className="text-sm font-semibold text-text-primary">{t('RAG')}</div>
+          <div className="text-sm font-semibold text-text-primary">{workspace ? 'Recommended intelligence settings' : t('RAG')}</div>
           <p className="mt-1 text-xs leading-relaxed text-text-secondary">{t('One consistent control surface for document retrieval, reranking, grounding confidence, citations, and conversation-aware retrieval. Older internal rollout flags remain compatibility-only.')}</p>
         </div>
-        <div className="space-y-1.5">
-          {RAG_SETTING_ORDER.map((key) => {
+        {((keys: string[]) =>         <div className="space-y-1.5">
+          {keys.map((key) => {
             const row = ragSettings.find((item) => item.key === key);
             if (!row) return null;
             const meta = RAG_SETTING_META[key];
@@ -792,7 +792,20 @@ export const IntelligenceSettings: React.FC = () => {
               </div>
             );
           })}
-        </div>
+        </div>) (workspace ? ['ragEnabled', 'ragCitationsEnabled', 'ragConversationAwareEnabled'] : RAG_SETTING_ORDER)}
+        {workspace && <details className="sp-disclosure">
+          <summary>Advanced retrieval settings</summary>
+          {['ragHybridEnabled', 'ragRerankEnabled', 'ragConfidenceGateEnabled'].map(key => {
+            const row = ragSettings.find(item => item.key === key);
+            if (!row) return null;
+            const meta = RAG_SETTING_META[key];
+            return <div key={key} className="sp-setting-row">
+              <div><strong>{t(meta.label)}</strong><p>{t(meta.desc)}</p></div>
+              <SettingsToggle checked={row.enabled} disabled={Boolean(row.envForced)} label={t(meta.label)}
+                onChange={() => void onToggleRagSetting(row)} className={row.enabled ? 'bg-accent-primary' : 'bg-bg-toggle-switch'} />
+            </div>;
+          })}
+        </details>}
       </section>
 
       {/* ── Long-term memory (Hindsight) ─────────────────────────── */}

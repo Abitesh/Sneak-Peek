@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Clock3, House, LayoutGrid, Search, Settings, UserRound } from 'lucide-react';
-import { motion, useReducedMotion } from 'framer-motion';
+import { motion, MotionConfig, useReducedMotion } from 'framer-motion';
 import WindowControls from '../WindowControls';
 import logo from '../icon.png';
 import './desktop.css';
@@ -41,10 +41,11 @@ function Dock({ page, onNavigate, reduced }: { page: DesktopPage; onNavigate: (p
     </nav>;
 }
 
-export function DesktopShell({ page, onNavigate, onSearch, canBack, canForward, onBack, onForward, children }: {
+export function DesktopShell({ page, onNavigate, onSearch, searchKeys, canBack, canForward, onBack, onForward, children }: {
     page: DesktopPage;
     onNavigate: (page: DesktopPage) => void;
     onSearch: () => void;
+    searchKeys: string[];
     canBack: boolean;
     canForward: boolean;
     onBack: () => void;
@@ -59,11 +60,15 @@ export function DesktopShell({ page, onNavigate, onSearch, canBack, canForward, 
         return () => window.removeEventListener('sp-desktop-motion-changed', read);
     }, []);
     const reduced = Boolean(systemReduced || desktopReduced);
-    return <div className="sp-desktop" data-desktop-page={page} data-desktop-reduced={reduced || undefined}>
+    useEffect(() => {
+        document.documentElement.toggleAttribute('data-sp-reduced', reduced);
+        return () => document.documentElement.removeAttribute('data-sp-reduced');
+    }, [reduced]);
+    return <MotionConfig reducedMotion={reduced ? 'always' : 'never'}><div className="sp-desktop" data-desktop-page={page} data-desktop-reduced={reduced || undefined}>
         <header className="sp-titlebar">
             <button type="button" className="sp-search-trigger" onClick={onSearch} aria-haspopup="dialog">
                 <Search size={17} /><span>Search or ask anything…</span>
-                <kbd>{/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} K</kbd>
+                {searchKeys.length > 0 && <kbd>{searchKeys.join(' ')}</kbd>}
             </button>
             <div className="sp-window-controls"><WindowControls /></div>
             <nav className="sp-navigation-history" aria-label="Navigation history">
@@ -77,7 +82,7 @@ export function DesktopShell({ page, onNavigate, onSearch, canBack, canForward, 
         </button>
         <Dock page={page} onNavigate={onNavigate} reduced={reduced} />
         <main className="sp-workspace" id="desktop-workspace">{children}</main>
-    </div>;
+    </div></MotionConfig>;
 }
 
 export function WorkspaceHeading({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {

@@ -5908,6 +5908,8 @@ export class AppState {
  throw new Error(`${permissionTitleKey('mic-denied')}: ${formatPermissionMessage('mic-denied')}`);
  }
 
+ if (!isCurrentTest()) return;
+
  const broadcastTargets = (): BrowserWindow[] =>
  [
  this.settingsWindowHelper.getSettingsWindow(),

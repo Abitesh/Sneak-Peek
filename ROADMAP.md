@@ -16,7 +16,7 @@ WORK-0094 / TASK-0017 (2026-11-26) implements scoped 6.1 continuity/corrections/
 | 6.7 Long-term memory | Implemented, unverified at full scope; preserve WORK-0094 |
 | V2-01 Dedicated Answer Modes | Implemented, unverified |
 | V2-02 Session Preparation | Planned; controls prerequisite implemented |
-| V2-03 Responsive Desktop | In progress — WORK-0097/0098 UI 2.0 |
+| V2-03 Responsive Desktop | In progress — WORK-0097 through WORK-0099 desktop UI |
 | V2-04 Models and Provider Health | Implemented, unverified |
 | V2-05 Intelligence Quality, Speed and Cost | In progress; next major production priority |
 | V2-06 Practice and Session Review | Implemented, unverified |
@@ -86,6 +86,8 @@ Owner supplied official icon for macOS, Windows and Linux. Verify generated mult
 **WORK-0097 / TASK-0019 — UI 2.0 in progress (2026-11-28).** Launcher and workspace integration retained with macOS smoke coverage. See the [34-state checklist](chatgpt-work/UI-2.0-CHECKLIST.md) for visual gaps and remaining acceptance. Active live overlay remains a separate assignment.
 
 **WORK-0098 (2026-11-29).** Follow-up refinements covered Home artwork, navigation history, transcript and document search, saved-session details, and Modes drafts and explicit retention. Local macOS indexing and authorized retrieval passed with an installed embedding model. [Verification report](scripts/audit/work-0098-desktop-follow-up.md).
+
+**WORK-0099 (2026-11-30).** UI 3.0 updated the desktop shell and Settings, made Role Insight availability explicit and improved real-data search, saved-session reading and chat recovery. Mac desktop functional smoke and local speech fixture results are recorded in the [verification report](scripts/audit/work-0099-ui-3.0.md).
 
 **Planned.** Fix clipped toolbar first. Support reliable moving/two-axis resizing, compact and expanded layouts, visible essential controls, readable messages and stable composer. Reuse existing window bounds and appearance infrastructure. Preserve draft, scroll, focus, shortcuts and stream ownership during layout changes. Integrate V2-02 session navigation. Preserve meeting/profile notes; do not resurrect the retired standalone Notes page (clarifies historical "Keep Notes reachable").
 

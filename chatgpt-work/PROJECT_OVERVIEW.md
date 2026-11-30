@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0099 — Desktop UI 3.0 (2026-11-30)
+
+The desktop shell shares navy color and motion tokens. The palette combines local session, document and settings results. Saved sessions expose Summary, Transcript and AI History. Meeting-specific and all-meeting chat share the composer and keep their existing scoped retrieval and STOP paths. Settings reads provider, retention and shortcut state from existing services. Audio cache recovery is recorded beside the affected cached model. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).
+
 ## WORK-0098 — Desktop history, search and session preferences (2026-11-29)
 
 The launcher owns a bounded navigation history across workspaces and saved sessions. The command palette sends document queries to My Files keyword search and meeting queries to the saved-metadata plus transcript search. Both use existing SQLite data. Modes retains drafts in the launcher and shares presentation targets with the canonical prompt. Auto Answer and retention write together. Provider, mode and presentation changes remain in their existing stores. [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md).

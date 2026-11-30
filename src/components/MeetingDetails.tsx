@@ -1,8 +1,9 @@
+import { SearchMatch } from './desktop/SearchMatch';
 import { MeetingModelSelector } from './ui/MeetingModelSelector';
 import React, { useState, useRef, useEffect, useId } from 'react';
 import { useT } from '../i18n';
 import { useResolvedTheme } from '../hooks/useResolvedTheme';
-import { ArrowLeft, Search, Mail, Link, ChevronDown, Play, ArrowUp, Copy, Check, MoreHorizontal, Settings, ArrowRight, RefreshCw, Info, Eye, EyeOff, History, Pencil, X, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Search, Mail, Link, ChevronDown, Play, ArrowUp, Copy, Check, MoreHorizontal, Settings, ArrowRight, RefreshCw, Info, Eye, EyeOff, History, Pencil, X, ChevronRight, FileText, UserRound } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { genMessageId } from '../utils/messageId';
 import { mapLanguageForPrism, isBlockCode } from '../utils/prismLanguage';
@@ -948,6 +949,11 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
     const followUpDraftTone = (typeof rawFollowUp === 'string' ? undefined : rawFollowUp?.tone) as 'professional' | 'warm' | 'concise' | 'friendly' | undefined;
 
     // Regenerate / evidence-jump / speaker-rename UI state.
+    const [transcriptQuery, setTranscriptQuery] = useState('');
+    const [speakerFilter, setSpeakerFilter] = useState('');
+    const [entryCopied, setEntryCopied] = useState<number>();
+    const transcriptEntries = (meeting.transcript ?? []).filter(entry => !['ai', 'assistant', 'model'].includes(entry.speaker?.toLowerCase()));
+    const transcriptCount = meeting.transcript?.length ?? 0;
     const [isRegenerating, setIsRegenerating] = useState(false);
     const [summaryError, setSummaryError] = useState('');
     const [isRegeneratingFollowUp, setIsRegeneratingFollowUp] = useState(false);
@@ -1053,6 +1059,8 @@ const MeetingDetails: React.FC<MeetingDetailsProps> = ({ meeting: initialMeeting
         const ts = evidenceTimestamp(evidence);
         if (typeof ts !== 'number') return;
         setActiveTab('transcript');
+        setTranscriptQuery('');
+        setSpeakerFilter('');
         setPendingScrollTs(ts);
     };
 
@@ -1262,7 +1270,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                             transition={{ type: "spring", stiffness: 400, damping: 30 }}
                                         />
                                     )}
-                                    {tab === 'summary' ? t('Summary') : tab === 'transcript' ? t('Transcript') : t('Usage')}
+                                    {tab === 'summary' ? t('Summary') : tab === 'transcript' ? t('Transcript') : 'AI History'}
                                 </button>
                             ))}
                         </div>
@@ -1273,7 +1281,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                             className="flex items-center gap-2 text-xs font-medium text-text-secondary hover:text-text-primary transition-colors"
                         >
                             {isCopied ? <Check size={14} className="text-emerald-500" /> : <Copy size={14} />}
-                            {isCopied ? t('Copied') : activeTab === 'summary' ? t('Copy full summary') : activeTab === 'transcript' ? t('Copy full transcript') : t('Copy usage')}
+                            {isCopied ? t('Copied') : activeTab === 'summary' ? t('Copy full summary') : activeTab === 'transcript' ? t('Copy full transcript') : 'Copy AI history'}
                         </button>
                     </div>
                     </motion.div>
@@ -1292,18 +1300,21 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                                 {summaryError && <p role="alert" className="mb-4 text-sm text-red-400">{summaryError}</p>}
                                 {!meeting.detailedSummary?.overview?.trim() && !v3Tldr.length && (
-                                    <div className="rounded-xl border border-border-subtle p-5 mb-5" role="status">
-                                        <h3 className="font-semibold text-text-primary">{isRegenerating ? 'Generating summary…' : 'No summary yet'}</h3>
-                                        <p className="text-sm text-text-secondary mt-2">
-                                            {(meeting.transcript?.length ?? 0) < 3
-                                                ? 'A summary needs at least three transcript entries. Your available transcript is in the Transcript tab.'
-                                                : `Your transcript is available. ${v3SummaryStatus === 'failed' ? 'The previous summary could not be generated. ' : ''}Generate notes using your configured model and summary privacy permissions.`}
-                                        </p>
-                                        <button onClick={() => handleRegenerate()} disabled={isRegenerating || (meeting.transcript?.length ?? 0) < 3}
-                                            className="mt-3 px-3 py-2 rounded-lg bg-accent-primary text-white text-sm disabled:opacity-40">
+                                    <section className="sp-summary-empty sp-card">
+                                        <span className="sp-empty-icon"><FileText size={25} aria-hidden="true" /></span>
+                                        <h3>{isRegenerating ? 'Generating summary…' : transcriptCount < 3 ? 'Not enough transcript content' : 'No summary yet'}</h3>
+                                        <p id="sp-summary-prerequisite">{transcriptCount < 3
+                                            ? 'At least three transcript entries are needed to generate a summary.'
+                                            : v3SummaryStatus === 'failed' ? 'The previous summary failed. Check your selected model and try again.' : 'Generate notes from the saved transcript.'}</p>
+                                        {transcriptCount < 3 && <>
+                                            <small>{transcriptCount} of 3 required entries</small>
+                                            <progress max={3} value={transcriptCount} aria-label="Transcript entries available" />
+                                        </>}
+                                        <button type="button" aria-describedby="sp-summary-prerequisite" onClick={() => void handleRegenerate()}
+                                            disabled={isRegenerating || transcriptCount < 3} className="sp-primary">
                                             {isRegenerating ? 'Generating…' : 'Generate summary'}
                                         </button>
-                                    </div>
+                                    </section>
                                 )}
                                 {/* Overview - Rendered as Markdown */}
                                 {meeting.detailedSummary?.overview && (
@@ -1773,7 +1784,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                         <ul className="space-y-3">
                                             {meeting.detailedSummary.keyPoints.map((item, i) => (
                                                 <li key={keyPointKeys[i] ?? i} className="flex items-start gap-3 group">
-                                                    <div className="mt-2 w-1.5 h-1.5 rounded-full bg-text-secondary group-hover:bg-purple-500 transition-colors shrink-0" />
+                                                    <div className="mt-2 w-1.5 h-1.5 rounded-full bg-text-secondary group-hover:bg-accent-primary transition-colors shrink-0" />
                                                     <div className="flex-1">
                                                         <EditableTextBlock
                                                             initialValue={item}
@@ -1882,7 +1893,16 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         )}
 
                         {activeTab === 'transcript' && (
-                            <motion.section initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                            <motion.section className="sp-transcript-pane" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                                <div className="sp-section-heading"><h2>Transcript</h2></div>
+                                <div className="sp-transcript-tools">
+                                    <label className="sp-input-with-icon"><Search size={16} /><input aria-label="Find in transcript" placeholder="Find in transcript…" value={transcriptQuery} onChange={event => setTranscriptQuery(event.target.value)} /></label>
+                                    <select aria-label="Filter by speaker" value={speakerFilter} onChange={event => setSpeakerFilter(event.target.value)}>
+                                        <option value="">All speakers</option>
+                                        {[...new Set(transcriptEntries.map(entry => entry.speaker))].map(speaker =>
+                                            <option key={speaker} value={speaker}>{resolveSpeakerName(speaker)}</option>)}
+                                    </select>
+                                </div>
                                 {/* Speaker rename row: distinct speakers + inline rename (Phase 9). */}
                                 {(() => {
                                     const speakers = Array.from(new Set((meeting.transcript || [])
@@ -1959,14 +1979,12 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                 })()}
                                 <div className="space-y-6">
                                     {(() => {
-                                        const filteredTranscript = meeting.transcript?.filter(entry => {
-                                            const isHidden = ['system', 'ai', 'assistant', 'model'].includes(entry.speaker?.toLowerCase());
-                                            return !isHidden;
-                                        }) || [];
-
-                                        if (filteredTranscript.length === 0) {
-                                            return <p className="text-text-tertiary">{t('No transcript available.')}</p>;
-                                        }
+                                        const filteredTranscript = transcriptEntries.filter(entry =>
+                                            (!speakerFilter || speakerFilter === entry.speaker) &&
+                                            (!transcriptQuery.trim() || entry.text.toLowerCase().includes(transcriptQuery.trim().toLowerCase())));
+                                        if (!filteredTranscript.length) return <p className="sp-empty">
+                                            {transcriptEntries.length ? 'No transcript entries match your filters.' : 'No transcript available.'}
+                                        </p>;
 
                                         // Find the segment index closest to a pending evidence timestamp.
                                         const scrollIndex = pendingScrollTs == null ? -1 : filteredTranscript.reduce((best, e, idx) => {
@@ -1977,16 +1995,27 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                         return filteredTranscript.map((entry, i) => (
                                             <div
                                                 key={i}
-                                                className={`group rounded-md transition-colors ${i === scrollIndex ? 'bg-accent-subtle ring-1 ring-accent-border -mx-2 px-2 py-1' : ''}`}
+                                                className={`sp-transcript-entry group rounded-md transition-colors ${i === scrollIndex ? 'bg-accent-subtle ring-1 ring-accent-border -mx-2 px-2 py-1' : ''}`}
                                                 ref={i === scrollIndex ? (el) => { if (el && pendingScrollTs != null) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setTimeout(() => setPendingScrollTs(null), 1500); } } : undefined}
                                             >
+                                                <span className="sp-empty-icon"><UserRound size={18} aria-hidden="true" /></span>
+                                                <div className="sp-transcript-entry-body">
                                                 <div className="flex items-center gap-2 mb-1">
-                                                    <span className="text-xs font-semibold text-text-secondary">
+                                                    <span className="text-sm font-semibold text-text-primary">
                                                         {resolveSpeakerName(entry.speaker)}
                                                     </span>
-                                                    <span className="text-xs text-text-tertiary font-mono">{entry.timestamp ? formatTime(entry.timestamp) : '0:00'}</span>
+                                                    <span className="text-xs text-text-secondary font-mono">{entry.timestamp >= 86_400_000 ? formatTime(entry.timestamp) : formatDuration(entry.timestamp || 0)}</span>
+                                                    <button type="button" className="sp-icon-button ml-auto" aria-label={'Copy transcript entry from ' + resolveSpeakerName(entry.speaker)}
+                                                        onClick={async () => {
+                                                            try {
+                                                                await navigator.clipboard.writeText(entry.text);
+                                                                setEntryCopied(i);
+                                                                setTimeout(() => setEntryCopied(current => current === i ? undefined : current), 1600);
+                                                            } catch { setEntryCopied(undefined); }
+                                                        }}>{entryCopied === i ? <Check size={16} /> : <Copy size={16} />}</button>
                                                 </div>
-                                                <p className="text-text-secondary text-[15px] leading-relaxed transition-colors select-text cursor-text">{entry.text}</p>
+                                                <p className="text-text-primary text-[15px] leading-relaxed whitespace-pre-wrap select-text"><SearchMatch text={entry.text} query={transcriptQuery} /></p>
+                                                </div>
                                             </div>
                                         ));
                                     })()}
@@ -2015,7 +2044,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                                         );
                                     });
                                 })()}
-                                {!meeting.usage?.length && <p className="text-text-tertiary">{t('No usage history.')}</p>}
+                                {!meeting.usage?.length && <p className="text-text-tertiary">{'No AI history yet.'}</p>}
                             </section>
                         )}
                     </div>

@@ -6,6 +6,10 @@
 
 Evidence is under `/Users/abitesh/Downloads/sneak-peek-ui-2.0`. See the [engineering report](../scripts/audit/work-0097-ui-2.0.md).
 
+### WORK-0099 — UI 3.0 follow-up (2026-11-30)
+
+Implemented the screenshot-led desktop refinements and fixed the blank Role Insight state. Verified the desktop against synthetic stored data and exercised a real installed local speech model. Physical capture, packaged platform coverage and analysis in a Role Insight-enabled build remain open. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).
+
 ### WORK-0098 — Owner follow-up (2026-11-29)
 
 Requested desktop behaviors implemented and exercised in the macOS application. Real Ollama embedding and scoped My Files retrieval passed for the synthetic file, including an out-of-scope negative. Hosted macOS still requires a run on the changed revision. V2-03 remains **In progress** for broader desktop and Windows acceptance. See [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md) for cases and boundaries.

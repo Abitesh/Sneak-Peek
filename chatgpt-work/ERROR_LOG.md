@@ -1,5 +1,9 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-162 — Role Insight blank and desktop UI 3.0 follow-up (WORK-0099)
+
+The blank Role Insight screen came from a null optional renderer fallback and an incomplete service in the shipped build. The screen now reports the build's availability. The desktop smoke exercised Test Sound and denied microphone access. A copied Tiny English cache failed ONNX parsing and Moonshine Base transcribed the same fixture correctly. The existing purge invalidates the bad files and Audio now shows the reinstall action. Physical output and capture checks remain open. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).
+
 ## ERR-160 — macOS Electron CI fixture regressions (WORK-0098)
 
 The GitHub Build Smoke macOS Electron test step and the local reproduction failed three answer-relevance scenarios and one Ollama prewarm snapshot. The synthetic answer now avoids unsupported personal claims, and the prewarm check includes the required 4096-token context. All behavior checks remain active. Final local macOS npm test passed 9,072 with 67 skips and zero failures. Hosted verification remains open. [Hosted macOS job](https://github.com/Abitesh/Sneak-Peek/actions/runs/46183392084/job/141097798876).

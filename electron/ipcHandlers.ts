@@ -9415,7 +9415,7 @@ const { getLocalModelLanguageSupport } = require('./audio/whisper/modelLanguageS
 // modelLanguageSupport.ts). The Settings UI uses it to restrict the
 // Language options to the active model's set and to grey out the
 // Language / Accent-Region selects when the model can't change them.
-const models = getAvailableModels().map((m: any) => ({
+const models = getAvailableModels(true).map((m: any) => ({
 ...m,
 languageSupport: getLocalModelLanguageSupport(m.id),
 }));
@@ -12196,7 +12196,9 @@ return { success: false, error: error.message };
 const getRoleInsightService = (): any | null => {
 const orchestrator = appState.getKnowledgeOrchestrator();
 if (!orchestrator || typeof orchestrator.getRoleInsightService !== 'function') return null;
-return orchestrator.getRoleInsightService();
+const service = orchestrator.getRoleInsightService();
+return typeof service?.getStatus === 'function' && typeof service?.getReport === 'function' &&
+typeof service?.analyse === 'function' ? service : null;
 };
 safeHandle('roleInsight:get-status', async () => {
 try {
@@ -13433,6 +13435,11 @@ return SkillsManager.getInstance().listSkills();
 console.warn('[IPC] skills:list error:', e?.message || e);
 return [];
 }
+});
+safeHandle('skills:inspect', (_event, id: unknown) => {
+if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,99}$/.test(id)) return null;
+const skill = SkillsManager.getInstance().getSkill(id);
+return skill ? { name: skill.name, instructions: skill.instructions } : null;
 });
 safeHandle('skills:open-folder', async () => {
 try {

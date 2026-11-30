@@ -538,6 +538,10 @@ clearChatContext: () => Promise<{ success: boolean }>;
 stopActiveAnswer: () => void;
 // Model Management
 getDefaultModel: () => Promise<{ model: string }>;
+roleInsightGetStatus?: () => Promise<import('../components/desktop/RoleInsightState').RoleStatus>;
+roleInsightGetReport: () => Promise<{ success: boolean; report?: unknown; error?: string }>;
+roleInsightAnalyse: (options: { skipExternalVerification: boolean }) => Promise<{ success: boolean; error?: string }>;
+onRoleInsightProgress?: (callback: (value: { analysing: boolean; stage: string | null }) => void) => () => void;
 getCurrentModel: () => Promise<{ model: string }>;
 setModel: (modelId: string) => Promise<{ success: boolean; error?: string }>;
 setDefaultModel: (modelId: string) => Promise<{ success: boolean; error?: string }>;
@@ -769,6 +773,7 @@ onResetCropper: (callback: (data: { hudPosition: { x: number; y: number } }) => 
 // Platform
 platform: NodeJS.Platform;
 // Skills
+skillsInspect: (id: string) => Promise<{ name: string; instructions: string } | null>;
 skillsRefresh: () => Promise<SkillSummary[]>;
 skillsOpenFolder: () => Promise<{ success: boolean; path: string; error?: string }>;
 // Per-skill management: hard-delete. Built-ins are refused inside the

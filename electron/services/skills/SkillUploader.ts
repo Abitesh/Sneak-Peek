@@ -67,6 +67,8 @@ export async function uploadSkill(
   const validation = validateSkillPayload(payload, {
     existingIds: opts.existingIds,
     builtinIds: opts.builtinIds,
+    // The validated file size already bounds this read-only installation preview.
+    maxInstructionsPreview: autoInstall ? undefined : Infinity,
   });
 
   if (validation.ok === false) {

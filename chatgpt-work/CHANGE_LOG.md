@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0099 / TASK-0019 — Desktop UI 3.0 (2026-11-30)
+
+Updated the desktop palette, spacing, Home, session search, saved-session tabs, chat and Settings. Role Insight now reports build availability. Audio tests require an explicit action and the model catalog explains when an unreadable local cache needs reinstalling. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).
+
 ## WORK-0098 / TASK-0019 — Desktop follow-up (2026-11-29)
 
 Refined Home artwork and title, made dock tooltips pointer-only, added desktop back/forward history, aligned saved-session and dialog spacing, and connected palette queries to saved transcripts and My Files contents. Modes retains drafts across navigation, applies explicit retention and shared presentation targets, and confirms a successful save. My Files upload, real local embedding and scoped retrieval passed in disposable macOS Electron. Corrected the four reproduced GitHub macOS test-fixture failures locally. [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md).

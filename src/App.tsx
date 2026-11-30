@@ -649,7 +649,9 @@ useEffect(() => {
           // permissions stage becomes re-eligible.
           setOrchestratorUserState({ macTCCBlocked: true });
         }
+        return { success: false, error: result.error || 'Could not start the session. Check your audio settings.' };
       }
+      return { success: true };
     } catch (err) {
       console.error("Failed to start meeting:", err);
       // Defense-in-depth: today the start-meeting IPC handler catches and
@@ -660,6 +662,7 @@ useEffect(() => {
       if ((err as { code?: string })?.code === 'mic-permission-denied') {
         setOrchestratorUserState({ macTCCBlocked: true });
       }
+      return { success: false, error: 'Could not start the session. Check your audio permissions and try again.' };
     }
   };
 
@@ -840,7 +843,7 @@ useEffect(() => {
                     externalWorkspace={isSettingsOpen ? (
                       <div className="sp-section-workspace">
                         <WorkspaceHeading title="Settings" description="Manage your application, providers, privacy and integrations." />
-                        <SettingsOverlay workspace isOpen onClose={closeDesktopWorkspace} initialTab={desktopRoute.section ?? 'general'} onWorkspaceSectionChange={openSettingsExclusive}
+                        <SettingsOverlay workspace isOpen onOpenFiles={() => openProfileExclusive('files')} onClose={closeDesktopWorkspace} initialTab={desktopRoute.section ?? 'general'} onWorkspaceSectionChange={openSettingsExclusive}
                           initialIsPremium={hasLoadedLicense ? isPremiumActive : null} initialHasSneakPeekKey={hasSneakPeekApi} />
                       </div>
                     ) : activeManagerPanel === 'profile' ? (

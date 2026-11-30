@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
 import {
@@ -16,11 +17,6 @@ import type {
     SkillUploadPreview,
     UploadSkillOutcome,
 } from '../../types/electron';
-
-// Cap on the instructions preview length shown in the confirm card. The main
-// process may also truncate (DEFAULT_MAX_INSTRUCTIONS_PREVIEW=280), but the
-// renderer enforces a softer visual cap so the card stays compact.
-const RENDER_PREVIEW_MAX = 200;
 
 // `Skills IPC bridge not detected` is the canonical bridge-missing error
 // message — see SkillsIpcWiring.test.mjs for the regression that locked it in.
@@ -92,6 +88,17 @@ export const SkillsSettings: React.FC = () => {
     // depth via a counter means we only clear the highlight when the cursor
     // has fully exited the entire card.
     const dragDepthRef = useRef(0);
+    const [inspected, setInspected] = useState<{ name: string; instructions?: string; error?: string }>();
+    async function inspect(skill: SkillSummary) {
+        setInspected({ name: skill.name });
+        try {
+            const result = await window.electronAPI.skillsInspect(skill.id);
+            if (!result) throw new Error();
+            setInspected(current => current?.name === skill.name ? result : current);
+        } catch {
+            setInspected(current => current?.name === skill.name ? { name: skill.name, error: 'Instructions are unavailable.' } : current);
+        }
+    }
     const [showAdvanced, setShowAdvanced] = useState(false);
 
     const loadSkills = useCallback(async () => {
@@ -376,12 +383,6 @@ export const SkillsSettings: React.FC = () => {
         }
     };
 
-    // Truncate the instructions preview to RENDER_PREVIEW_MAX chars + ellipsis.
-    // Main process already does this at 280, but the renderer enforces a
-    // tighter cap so the confirm card never wraps to 6+ lines.
-    const truncate = (s: string, n: number) =>
-        s.length <= n ? s : `${s.slice(0, n).trimEnd()}…`;
-
     return (
         <div className="space-y-5 animated fadeIn select-text pb-4" data-settings-stagger>
             <div className="flex items-start justify-between gap-4">
@@ -486,7 +487,7 @@ export const SkillsSettings: React.FC = () => {
 
                     {preview.preview.instructionsPreview && (
                         <pre className="rounded-lg bg-bg-input border border-border-subtle px-3 py-2 text-[11px] font-mono text-text-secondary whitespace-pre-wrap break-words max-h-40 overflow-y-auto">
-                            {truncate(preview.preview.instructionsPreview, RENDER_PREVIEW_MAX)}
+                            {preview.preview.instructionsPreview}
                         </pre>
                     )}
 
@@ -573,7 +574,7 @@ export const SkillsSettings: React.FC = () => {
                     {skills.map((skill) => (
                         <div
                             key={skill.id}
-                            className="group bg-bg-card rounded-lg border border-border-subtle px-3 py-2.5 hover:border-border-muted transition-colors"
+                            className="sp-skill-card group bg-bg-card rounded-lg border border-border-subtle px-3 py-2.5 hover:border-border-muted transition-colors"
                         >
                             <div className="flex items-center justify-between gap-3">
                                 {/* Left side: [Name] [/id] — name + slug only.
@@ -644,6 +645,10 @@ export const SkillsSettings: React.FC = () => {
                                     )}
                                 </div>
                             </div>
+                            <div className="sp-skill-meta">
+                                <span>{skill.source === 'builtin' ? 'Built in' : 'Local file'} · {skill.enabled ? 'Available' : 'Disabled'}</span>
+                                <button type="button" className="sp-secondary" onClick={() => void inspect(skill)}>View instructions</button>
+                            </div>
                             {skill.description && (
                                 <p className="text-[11px] text-text-secondary mt-1 ml-5 leading-snug line-clamp-2">
                                     {skill.description}
@@ -661,6 +666,13 @@ export const SkillsSettings: React.FC = () => {
                             </p>
                         </div>
                     )}
+                <Dialog.Root open={!!inspected} onOpenChange={open => { if (!open) setInspected(undefined); }}>
+                    <Dialog.Portal><Dialog.Overlay className="sp-dialog-overlay" /><Dialog.Content className="sp-dialog sp-file-preview">
+                        <div className="sp-section-heading"><Dialog.Title>{inspected?.name}</Dialog.Title><Dialog.Close className="sp-secondary">Close</Dialog.Close></div>
+                        <Dialog.Description>Instructions used when this skill is selected.</Dialog.Description>
+                        {inspected?.error ? <p role="alert">{inspected.error}</p> : inspected?.instructions !== undefined ? <pre>{inspected.instructions}</pre> : <p role="status">Loading instructions…</p>}
+                    </Dialog.Content></Dialog.Portal>
+                </Dialog.Root>
                 </div>
             </div>
 

@@ -3475,101 +3475,6 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                 </p>
             </header>
 
-            <ModelPreferencesPanel/>
-
-            <div className="aip-card p-5 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('Active Model')}</label>
-                        <p className="text-[10px] aip-muted mt-0.5">{t('Applies to new chats instantly.')}</p>
-                    </div>
-                    <MeetingModelSelector/>
-                </div>
-
-<div className="aip-card p-5 flex items-center justify-between gap-4">
-                    <div className="min-w-0">
-                        <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('AI Response Language')}</label>
-                        <p className="text-[10px] aip-muted mt-0.5">
-                            {aiResponseLanguage === 'auto'
-                                ? t('Mirrors user\'s language automatically')
-                                : t('Language for AI suggestions and notes')
-                            }
-                        </p>
-                    </div>
-                    <div className="relative" ref={aiLangDropdownRef}>
-                        <button
-                            onClick={onToggleAiLangDropdown}
-                            aria-expanded={isAiLangDropdownOpen}
-                            className="aip-btn min-w-[110px] justify-between"
-                        >
-                            <span className="capitalize text-ellipsis overflow-hidden whitespace-nowrap flex items-center gap-1">
-                                {aiResponseLanguage === 'auto' ? t('Auto') : aiResponseLanguage}
-                            </span>
-                            <ChevronDown size={12} strokeWidth={1.75} className={`shrink-0 transition-transform ${isAiLangDropdownOpen ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {isAiLangDropdownOpen && (
-                            <div
-                                role="listbox"
-                                aria-label={t('AI Response Language')}
-                                className="aip-float aip-scroll-y aip-panel-fade absolute right-0 top-full mt-1 min-w-full w-max z-20 p-1 select-none max-h-60 custom-scrollbar"
-                            >
-                                {availableAiLanguages.map((option) => (
-                                    <button
-                                        key={option.code}
-                                        onClick={() => onSelectAiLanguage(option.code)}
-                                        className={`aip-select-option ${aiResponseLanguage === option.code ? 'aip-text' : ''}`}
-                                        aria-selected={aiResponseLanguage === option.code}
-                                        role="option"
-                                    >
-                                        {option.code === 'auto' ? (
-                                            <span className="font-medium">{t('Auto')}</span>
-                                        ) : (
-                                            <span className="font-medium">{option.label}</span>
-                                        )}
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-<div
-                    className={`aip-card p-5 flex items-center justify-between gap-4 ${!canUseFastMode ? 'opacity-50 grayscale' : ''}`}
-                    title={!canUseFastMode ? t("Requires Groq or Codex CLI to be configured") : ""}
-                >
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                            <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('Fast Response Mode')}</label>
-                            <AipBadge tone="info" label={t('New')} />
-                            {!canUseFastMode && <AipBadge tone="warn" label={t('Needs Groq')} />}
-                        </div>
-                        <p className="text-[10px] aip-muted mt-0.5">{t('Uses the fastest available provider instead of your selected model.')}</p>
-                        {!canUseFastMode && (
-                            <p className="text-xs aip-warn-fg mt-0.5 font-medium">{t('Requires Groq or Codex CLI to be configured.')}</p>
-                        )}
-                    </div>
-                    {/* aria-disabled, not disabled: the onClick guard below is the
-                        only thing that explains WHY the toggle is unavailable, and
-                        Stage 3 owns replacing that alert() with an inline hint.
-                        Hard-disabling here would make it unreachable dead code. */}
-                    <AipSwitch
-                        checked={fastResponseMode}
-                        disabled={!canUseFastMode}
-                        label={t('Fast Response Mode')}
-                        onChange={async () => {
-                            if (!canUseFastMode) {
-                                alert(t("Please configure Groq or Codex CLI first to enable Fast Response Mode."));
-                                return;
-                            }
-                            const newState = !fastResponseMode;
-                            setFastResponseMode(newState);
-                            localStorage.setItem('natively_groq_fast_text', String(newState));
-                            // @ts-ignore
-                            await window.electronAPI?.setGroqFastTextMode(newState);
-                        }}
-                    />
-                </div>
-
             {/* Provider groups. Splits the sections below into three views instead
                 of one long scroll. Each tab now carries id + aria-controls, each
                 panel role="tabpanel" + aria-labelledby + tabIndex, and the list has
@@ -3647,6 +3552,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                 <div className="aip-cq space-y-4">
 
                     {workspace && configuredProvider && <button type="button" className="sp-back" onClick={() => setConfiguredProvider(null)}>‹ Models &amp; Providers</button>}
+                    {workspace && configuredProvider && <ModelPreferencesPanel key={configuredProvider} providerIds={[configuredProvider]} />}
                     {CLOUD_PROVIDERS.filter(({ id }) => !workspace || !configuredProvider || configuredProvider === id).map(({ id, name, placeholder, url }) => {
                         const [keyValue, setKeyValue] = keyFields[id];
                         if (workspace && !configuredProvider) return <button key={id} type="button" className="sp-provider-row"
@@ -3897,6 +3803,8 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
                 className="space-y-5 aip-panel-fade"
                 data-stagger-skip
             >
+                    <ModelPreferencesPanel providerIds={['ollama', 'litellm', 'custom', 'codex-cli']} />
+
             {/* LiteLLM — OpenAI-compatible AI gateway, grouped with the other gateways. */}
             <div className="space-y-5">
                 <div className="space-y-4">
@@ -4684,6 +4592,100 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
             </div>
             </div>
             )}
+
+            {(!workspace || !configuredProvider) && <details className="sp-disclosure"><summary>Answer defaults</summary>
+            <div className="aip-card p-5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                        <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('Active Model')}</label>
+                        <p className="text-[10px] aip-muted mt-0.5">{t('Applies to new chats instantly.')}</p>
+                    </div>
+                    <MeetingModelSelector/>
+                </div>
+
+<div className="aip-card p-5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                        <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('AI Response Language')}</label>
+                        <p className="text-[10px] aip-muted mt-0.5">
+                            {aiResponseLanguage === 'auto'
+                                ? t('Mirrors user\'s language automatically')
+                                : t('Language for AI suggestions and notes')
+                            }
+                        </p>
+                    </div>
+                    <div className="relative" ref={aiLangDropdownRef}>
+                        <button
+                            onClick={onToggleAiLangDropdown}
+                            aria-expanded={isAiLangDropdownOpen}
+                            className="aip-btn min-w-[110px] justify-between"
+                        >
+                            <span className="capitalize text-ellipsis overflow-hidden whitespace-nowrap flex items-center gap-1">
+                                {aiResponseLanguage === 'auto' ? t('Auto') : aiResponseLanguage}
+                            </span>
+                            <ChevronDown size={12} strokeWidth={1.75} className={`shrink-0 transition-transform ${isAiLangDropdownOpen ? 'rotate-180' : ''}`} />
+                        </button>
+
+                        {isAiLangDropdownOpen && (
+                            <div
+                                role="listbox"
+                                aria-label={t('AI Response Language')}
+                                className="aip-float aip-scroll-y aip-panel-fade absolute right-0 top-full mt-1 min-w-full w-max z-20 p-1 select-none max-h-60 custom-scrollbar"
+                            >
+                                {availableAiLanguages.map((option) => (
+                                    <button
+                                        key={option.code}
+                                        onClick={() => onSelectAiLanguage(option.code)}
+                                        className={`aip-select-option ${aiResponseLanguage === option.code ? 'aip-text' : ''}`}
+                                        aria-selected={aiResponseLanguage === option.code}
+                                        role="option"
+                                    >
+                                        {option.code === 'auto' ? (
+                                            <span className="font-medium">{t('Auto')}</span>
+                                        ) : (
+                                            <span className="font-medium">{option.label}</span>
+                                        )}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+
+<div
+                    className={`aip-card p-5 flex items-center justify-between gap-4 sp-fast-response`}
+                    title={!canUseFastMode ? t("Requires Groq or Codex CLI to be configured") : ""}
+                >
+                    <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                            <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('Fast Response Mode')}</label>
+                        </div>
+                        <p className="text-[10px] aip-muted mt-0.5">{t('Uses the fastest available provider instead of your selected model.')}</p>
+                        {!canUseFastMode && (
+                            <p className="text-xs aip-warn-fg mt-0.5 font-medium">{t('Requires Groq or Codex CLI to be configured.')}</p>
+                        )}
+                    </div>
+                    {/* aria-disabled, not disabled: the onClick guard below is the
+                        only thing that explains WHY the toggle is unavailable, and
+                        Stage 3 owns replacing that alert() with an inline hint.
+                        Hard-disabling here would make it unreachable dead code. */}
+                    <AipSwitch
+                        checked={fastResponseMode}
+                        disabled={!canUseFastMode}
+                        label={t('Fast Response Mode')}
+                        onChange={async () => {
+                            if (!canUseFastMode) {
+                                alert(t("Please configure Groq or Codex CLI first to enable Fast Response Mode."));
+                                return;
+                            }
+                            const newState = !fastResponseMode;
+                            setFastResponseMode(newState);
+                            localStorage.setItem('natively_groq_fast_text', String(newState));
+                            // @ts-ignore
+                            await window.electronAPI?.setGroqFastTextMode(newState);
+                        }}
+                    />
+                </div>
+
+            </details>}
 
             {/* LAST child on purpose: as the first child of a `space-y-5` stack it
                 would satisfy `> :not([hidden]) ~ :not([hidden])` and push 20px of

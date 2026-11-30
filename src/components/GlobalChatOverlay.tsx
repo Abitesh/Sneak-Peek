@@ -1,12 +1,13 @@
-import { MeetingModelSelector } from './ui/MeetingModelSelector';
+import { ChatViewport, DesktopChatComposer } from './desktop/DesktopChatComposer';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useStreamBuffer } from '../hooks/useStreamBuffer';
-import { X, Copy, Check, Globe, ArrowUp } from 'lucide-react';
+import { X, Copy, Check, Globe } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { genMessageId } from '../utils/messageId';
 import sneakPeekIcon from './icon.png';
 import { useResolvedTheme } from '../hooks/useResolvedTheme';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { normalizeAnswerBullets } from '../lib/displayMarkup';
 
 // ============================================
@@ -61,7 +62,7 @@ const UserMessage: React.FC<{ content: string }> = ({ content }) => (
         transition={{ duration: 0.15 }}
         className="flex justify-end mb-6"
     >
-        <div className="bg-[#2C2C2E] text-white px-5 py-3 rounded-2xl rounded-tr-md max-w-[70%] text-[15px] leading-relaxed">
+        <div className="sp-user-bubble text-white px-5 py-3 rounded-2xl rounded-tr-md max-w-[70%] text-[15px] leading-relaxed">
             {content}
         </div>
     </motion.div>
@@ -87,8 +88,8 @@ const AssistantMessage: React.FC<{ content: string; isStreaming?: boolean }> = (
             transition={{ duration: 0.15 }}
             className="flex flex-col items-start mb-6"
         >
-            <div className="sp-global-chat-answer text-text-primary text-[15px] leading-relaxed max-w-[85%]">
-                {isStreaming ? <span className="whitespace-pre-wrap">{content}</span> : <ReactMarkdown>{normalizeAnswerBullets(content)}</ReactMarkdown>}
+            <img src={sneakPeekIcon} className="sp-chat-avatar" alt="" /><div className="sp-global-chat-answer text-text-primary text-[15px] leading-relaxed max-w-[85%]">
+                {isStreaming ? <span className="whitespace-pre-wrap">{content}</span> : <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ table: ({ children }) => <div className="sp-chat-table"><table>{children}</table></div> }}>{normalizeAnswerBullets(content)}</ReactMarkdown>}
             </div>
             {!isStreaming && content && (
                 <button
@@ -139,6 +140,10 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
     initialQuery = ''
 }) => {
     const [answeringBinding,setAnsweringBinding]=useState('');
+    const [expanded, setExpanded] = useState(false);
+    const lastQuestion = useRef('');
+    const activeAssistant = useRef<string | null>(null);
+    const cancelling = useRef(false);
     const [messages, setMessages] = useState<Message[]>([]);
     const [chatState, setChatState] = useState<ChatState>('idle');
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -148,8 +153,10 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
     // the expanded card looks like the same dark grey surface.
     const isLightTheme = useResolvedTheme() === 'light';
 
-    const messagesEndRef = useRef<HTMLDivElement>(null);
     const chatWindowRef = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        if (isOpen) chatWindowRef.current?.querySelector('textarea')?.focus();
+    }, [isOpen]);
     // A finalizer may only release the stream and busy flag it owns.
     const submitInFlightRef = useRef<symbol | null>(null);
     const handleClose = useCallback(() => {
@@ -185,7 +192,7 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
     // ESC key handler
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape' && isOpen) {
+            if (!e.defaultPrevented && e.key === 'Escape' && isOpen) {
                 handleClose();
             }
         };
@@ -200,17 +207,10 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
         }
     }, [handleClose]);
 
-    const handleInputKeyDown = (e: React.KeyboardEvent) => {
-        if (e.key === 'Enter' && query.trim()) {
-            e.preventDefault();
-            submitQuestion(query);
-            setQuery('');
-        }
-    };
-
     // Submit question using global RAG
-    const submitQuestion = useCallback(async (question: string) => {
-        if (!question.trim() || submitInFlightRef.current) return;
+    const submitQuestion = useCallback(async (question: string, repeat = false) => {
+        if (!question.trim() || cancelling.current || submitInFlightRef.current) return;
+        lastQuestion.current = question;
         const request = Symbol();
         submitInFlightRef.current = request;
         const isCurrent = () => submitInFlightRef.current === request;
@@ -220,16 +220,12 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
             role: 'user',
             content: question
         };
-        setMessages(prev => [...prev, userMessage]);
+        if (!repeat) setMessages(prev => [...prev, userMessage]);
         setChatState('waiting_for_llm');
         setErrorMessage(null);
 
-        // Scroll to bottom when user sends message
-        setTimeout(() => {
-            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-        }, 50);
-
         const assistantMessageId = genMessageId();
+        activeAssistant.current = assistantMessageId;
 
         // Track active listener cleanups so the finally block can always
         // remove them — even if the IPC done/error events never arrive.
@@ -374,6 +370,24 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
         }
     }, []);
 
+    const busy = chatState === 'waiting_for_llm' || chatState === 'streaming_response';
+    async function stop() {
+        if (!submitInFlightRef.current || cancelling.current) return;
+        cancelling.current = true;
+        const owned = activeAssistant.current;
+        submitInFlightRef.current = null;
+        setMessages(items => items.flatMap(item => item.id !== owned ? [item] : item.content ? [{ ...item, isStreaming: false }] : []));
+        setErrorMessage(null);
+        try {
+            await window.electronAPI?.ragCancelQuery?.({ global: true });
+        } catch {
+            setErrorMessage('The cancellation could not be confirmed.');
+        } finally {
+            cancelling.current = false;
+            setChatState(current => current === 'error' ? current : 'idle');
+        }
+    }
+
     return (
         <AnimatePresence
             onExitComplete={() => {
@@ -394,19 +408,17 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
                 >
                     {/* Backdrop with blur */}
                     <motion.div
-                        className="absolute inset-0 bg-[#060e20]/75"
+                        className="pointer-events-none absolute inset-0 bg-[#060e20]/75"
                     />
 
                     {/* Chat Window */}
                     <motion.div
                         ref={chatWindowRef}
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "85vh", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{
-                            height: { type: "spring", stiffness: 300, damping: 30, mass: 0.8 },
-                            opacity: { duration: 0.2 }
-                        }}
+                        initial={{ opacity: 0, scale: .96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: .98, transition: { duration: .12 } }}
+                        transition={{ duration: .18 }}
+                        data-expanded={expanded || undefined}
                         className="sp-desktop-chat-panel relative mx-auto w-full border border-border-subtle shadow-2xl overflow-hidden flex flex-col"
                         role="dialog" aria-modal="true" aria-label="Ask AI"
                         onClick={(e) => e.stopPropagation()}
@@ -416,64 +428,33 @@ const GlobalChatOverlay: React.FC<GlobalChatOverlayProps> = ({
                                 <img src={sneakPeekIcon} className="w-3.5 h-3.5 opacity-50" alt="logo" />
                                 <span className="text-[13px] font-medium">Search all meetings</span>
                             </div>
+                            <div className="sp-chat-header-actions">
+                            <button type="button" className="sp-secondary" aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>{expanded ? 'Restore size' : 'Expand'}</button>
                             <button
-                                onClick={handleClose}
+                                onClick={handleClose} aria-label="Close chat"
                                 className="p-2 transition-colors group"
                             >
                                 <X size={16} className="text-text-tertiary group-hover:text-red-500 group-hover:drop-shadow-[0_0_8px_rgba(239,68,68,0.5)] transition-all duration-300" />
                             </button>
-                        </div>
-
-                        {/* Messages area - scrollable */}
-                        <div className="flex-1 overflow-y-auto px-6 py-4 pb-32 custom-scrollbar">
-                            {messages.map((msg) => (
-                                msg.role === 'user'
-                                    ? <UserMessage key={msg.id} content={msg.content} />
-                                    : <AssistantMessage key={msg.id} content={msg.content} isStreaming={msg.isStreaming} />
-                            ))}
-
-                            {chatState === 'waiting_for_llm' && <TypingIndicator />}
-
-                            {errorMessage && (
-                                <motion.div
-                                    initial={{ opacity: 0, y: 4 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    className="text-[#FF6B6B] text-[13px] py-2"
-                                >
-                                    {errorMessage}
-                                </motion.div>
-                            )}
-
-                            <div ref={messagesEndRef} />
-                        </div>
-
-                        {/* Floating Footer (Ask Bar) */}
-                        <div className="absolute bottom-0 left-0 right-0 p-6 flex justify-center z-50 pointer-events-none">
-                            <div className="w-full max-w-[620px] flex items-center gap-2 group pointer-events-auto">
-                                {/* Dark Glass Effect Input */}
-                                <input
-                                    type="text"
-                                    value={query}
-                                    onChange={(e) => setQuery(e.target.value)}
-                                    onKeyDown={handleInputKeyDown}
-                                    placeholder="Search saved meetings..."
-                                    className="min-w-0 flex-1 pl-5 pr-3 py-3 bg-bg-elevated shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-border-muted rounded-full text-sm text-text-primary placeholder-text-tertiary/70 focus:outline-none transition-all"
-                                />
-                                <MeetingModelSelector />{answeringBinding&&<span className="max-w-40 truncate text-[10px] text-text-secondary" title={answeringBinding}>Last answer: {answeringBinding}</span>}
-                                <button
-                                    onClick={() => {
-                                        if (query.trim()) {
-                                            submitQuestion(query);
-                                            setQuery('');
-                                        }
-                                    }}
-                                    className={`p-2 shrink-0 rounded-full transition-all duration-200 border border-white/5 ${query.trim() ? 'bg-text-primary text-bg-primary hover:scale-105' : 'bg-bg-item-active text-text-primary hover:bg-bg-item-hover'
-                                        }`}
-                                >
-                                    <ArrowUp size={16} className="transform rotate-45" />
-                                </button>
                             </div>
                         </div>
+
+                        <ChatViewport>
+                            {messages.map(msg => msg.role === 'user'
+                                ? <UserMessage key={msg.id} content={msg.content} />
+                                : <AssistantMessage key={msg.id} content={msg.content} isStreaming={msg.isStreaming} />)}
+                            {chatState === 'waiting_for_llm' && <TypingIndicator />}
+                            {errorMessage && <div className="sp-chat-error" role="alert">
+                                <p>{errorMessage}</p>
+                                {lastQuestion.current && <button type="button" className="sp-secondary" disabled={busy}
+                                    onClick={() => void submitQuestion(lastQuestion.current, true)}>Retry</button>}
+                                <small>Use the model selector below to switch providers before retrying.</small>
+                            </div>}
+                            {!busy && !errorMessage && messages.at(-1)?.role === 'assistant' && <button type="button" className="sp-secondary"
+                                onClick={() => void submitQuestion(lastQuestion.current, true)}>Regenerate</button>}
+                        </ChatViewport>
+                        <DesktopChatComposer label="Ask about saved meetings" value={query} change={setQuery} busy={busy} model={answeringBinding}
+                            send={() => { if (!submitInFlightRef.current) { void submitQuestion(query); setQuery(''); } }} stop={() => void stop()} />
                     </motion.div>
                 </motion.div>
             )}

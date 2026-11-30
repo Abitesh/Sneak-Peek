@@ -1167,6 +1167,7 @@ callback: (dom: string, meta?: DomCaptureMeta, envelope?: unknown) => void,
 // Skills  types live in the interface so the IPC contract is type-checked
 // at preload-build time. The actual upload/outcome types are mirrored
 // (structurally compatible) in src/types/electron.d.ts.
+skillsInspect: (id: string) => Promise<{ name: string; instructions: string } | null>;
 skillsRefresh: () => Promise<unknown[]>;
 skillsOpenFolder: () => Promise<{ success: boolean; path: string; error?: string }>;
 skillsDelete: (id: string) => Promise<{ success: boolean; error?: string }>;
@@ -1456,6 +1457,7 @@ ipcRenderer.removeListener('disguise-changed', subscription);
 };
 },
 // Skills  local SKILL.md instructions surfaced in Settings and the overlay.
+skillsInspect: (id: string) => ipcRenderer.invoke('skills:inspect', id),
 skillsRefresh: () => ipcRenderer.invoke('skills:list'),
 skillsOpenFolder: () => ipcRenderer.invoke('skills:open-folder'),
 // Per-skill management: hard-delete. Built-ins are refused inside the

@@ -23,7 +23,6 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import fs from 'node:fs';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
@@ -36,7 +35,6 @@ const ASSETS_PATH = path.join(repoRoot, 'dist-electron/electron/services/LocalFa
 const REGISTRY_PATH = path.join(repoRoot, 'dist-electron/electron/services/ProviderStatusRegistry.js');
 const INTENT_PATH = path.join(repoRoot, 'dist-electron/electron/llm/IntentClassifier.js');
 const EMBED_PATH = path.join(repoRoot, 'dist-electron/electron/rag/providers/LocalEmbeddingProvider.js');
-const SMOKE_PATH = path.join(repoRoot, 'scripts/smoke-packaged-local-fallback.mjs');
 
 function clearModule(p) {
   try { delete require.cache[require.resolve(p)]; } catch {}
@@ -347,16 +345,15 @@ describe('LocalAssetResolver — adversarial coverage', () => {
 });
 
 describe('smoke regex markers — adversarial coverage', () => {
-  test('E1: the smoke script log markers actually appear in the docs debug log on a packaged launch', () => {
-    // This is the critical adversarial check: does the smoke's regex
-    // markers fire on a real packaged build? We've seen it work in the
-    // previous run; this test confirms the artifacts of that are present.
-    const debugLogPath = path.join(os.homedir(), 'Documents', 'natively_debug.log');
-    if (!fs.existsSync(debugLogPath)) {
-      // Skip — no packaged run has happened in this environment yet.
+  test('E1: a captured packaged launch emits the smoke markers', t => {
+    // Accept evidence from an explicit packaged run. A shared developer
+    // debug log can contain old builds, ordinary dev launches or no startup.
+    const smokeLog = process.env.SNEAK_PEEK_PACKAGED_SMOKE_LOG;
+    if (!smokeLog) {
+      t.skip('Provide SNEAK_PEEK_PACKAGED_SMOKE_LOG from a packaged launch.');
       return;
     }
-    const log = fs.readFileSync(debugLogPath, 'utf8');
+    const log = fs.readFileSync(smokeLog, 'utf8');
     // The smoke checks for: '[LocalFallbackPreflight] started' and 'passed'.
     assert.ok(log.includes('[LocalFallbackPreflight] started'), 'preflight start marker missing');
     assert.ok(log.includes('[LocalFallbackPreflight] passed'), 'preflight passed marker missing');

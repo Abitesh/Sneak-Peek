@@ -37,6 +37,7 @@ const {
   getModelSizeBytes,
   getModelExternalDataFormat,
   getAvailableModels,
+  purgeCorruptModel,
 } = await import(pathToFileURL(modelMgrPath).href);
 
 const MODEL_ID = 'onnx-community/nemotron-3.5-asr-streaming-0.6b-onnx-int4';
@@ -117,4 +118,21 @@ test('getModelSizeBytes / getModelExternalDataFormat resolve for the nemotron id
   // repo layout, no external-data split) — undefined is the correct,
   // unchanged resolution, not a thrown error or a missing-id fallback.
   assert.equal(getModelExternalDataFormat(MODEL_ID), undefined);
+});
+
+test('a purged speech cache offers repair in Settings and clears the state after reinstall', () => {
+  fs.mkdirSync(modelDir, { recursive: true });
+  for (const file of REQUIRED_FILES) fs.writeFileSync(path.join(modelDir, file), 'x');
+  const readModel = (showRepairStatus) => getAvailableModels(showRepairStatus).find(model => model.id === MODEL_ID);
+  assert.equal(purgeCorruptModel(MODEL_ID, 'Protobuf parsing failed'), true);
+  assert.equal(isModelCached(MODEL_ID), false);
+  assert.equal(readModel(false).status, 'missing', 'download preflight does not block the repair');
+  assert.equal(readModel(true).status, 'error');
+  assert.match(readModel(true).errorMessage, /Retry to reinstall/);
+
+  fs.mkdirSync(modelDir, { recursive: true });
+  for (const file of REQUIRED_FILES) fs.writeFileSync(path.join(modelDir, file), 'x');
+  assert.equal(readModel(true).status, 'available');
+  fs.rmSync(modelDir, { recursive: true });
+  assert.equal(readModel(true).status, 'missing');
 });

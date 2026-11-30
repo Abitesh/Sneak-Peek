@@ -1,3 +1,7 @@
+import { SETTINGS_DESTINATIONS } from './desktop/settingsDestinations';
+import { ThemeCards, DesktopShortcuts } from './settings/DesktopSettingsCards';
+import { DesktopPrivacy } from './settings/DesktopPrivacy';
+import { SetupChecklist } from './settings/SetupChecklist';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { useLanguage, useT } from '../i18n';
 import packageJson from '../../package.json';
@@ -9,7 +13,6 @@ import {
     Sparkles, Pencil, Briefcase, Building2, Search, MapPin, CheckCircle, HelpCircle, Zap, SlidersHorizontal, PointerOff, Folder,
     Star, AlertCircle, Gift, Smartphone, Cpu, Shield, Code2, Headphones, FileText
 } from 'lucide-react';
-import { AutoAnswerIcon } from './AutoAnswerIcon';
 import { HiCreditCard } from 'react-icons/hi2';
 import { analytics } from '../lib/analytics/analytics.service';
 import { AboutSection } from './AboutSection';
@@ -427,6 +430,7 @@ interface SettingsOverlayProps {
     initialTab?: string;
     workspace?: boolean;
     onWorkspaceSectionChange?: (tab: string) => void;
+    onOpenFiles?: () => void;
     initialIsPremium?: boolean | null;
     initialHasSneakPeekKey?: boolean;
 }
@@ -459,6 +463,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     initialTab = 'general',
     workspace = false,
     onWorkspaceSectionChange,
+    onOpenFiles,
     initialIsPremium = null,
     initialHasSneakPeekKey = false,
 }) => {
@@ -471,6 +476,15 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
         onWorkspaceSectionChange?.(tab);
     };
     const [audioTesting, setAudioTesting] = useState(false);
+    const [audioTestError, setAudioTestError] = useState('');
+    const [playingTestSound, setPlayingTestSound] = useState(false);
+    const playingSoundRef = React.useRef<AudioContext | undefined>(undefined);
+    useEffect(() => {
+        if (!isOpen || activeTab !== 'audio') {
+            setAudioTesting(false);
+            void playingSoundRef.current?.close().catch(() => {});
+        }
+    }, [isOpen, activeTab]);
     const [desktopReduced, setDesktopReduced] = useState(() => localStorage.getItem('sp-desktop-reduced-motion') === 'true');
     useEffect(() => {
         if (activeTab !== 'audio' || !isOpen) setAudioTesting(false);
@@ -594,7 +608,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
     const [verboseLogging, setVerboseLogging] = useState(false);
     const [ambientChatEnabled, setAmbientChatEnabled] = useState(false);
-    const [autoAnswerEnabled, setAutoAnswerEnabled] = useState(false);
     const [meetingRetention, setMeetingRetention] = useState<'forever' | '7d' | '30d' | 'never'>('forever');
     const [showVerboseToast, setShowVerboseToast] = useState(false);
     const [codeVerification, setCodeVerification] = useState(false);
@@ -613,7 +626,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
             window.electronAPI?.getDisguise?.().then(setDisguiseMode).catch(() => { });
             window.electronAPI?.getVerboseLogging?.().then(setVerboseLogging).catch(() => { });
             window.electronAPI?.getAmbientChatEnabled?.().then(setAmbientChatEnabled).catch(() => { });
-            window.electronAPI?.getAutoAnswerEnabled?.().then(setAutoAnswerEnabled).catch(() => { });
             window.electronAPI?.getCodeVerification?.().then((v) => setCodeVerification(v === true)).catch(() => { });
             window.electronAPI?.getMeetingRetention?.().then(setMeetingRetention).catch(() => { });
         }
@@ -1755,17 +1767,10 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
     }, []);
 
     // Use the native mic test path so device IDs stay consistent with the meeting runtime.
-    // Guard: only start when selectedInput is populated (loadDevices sets it after device enum).
-    //
-    // Mic-indicator discipline: the user expects the orange macOS menu-bar mic
-    // indicator to be OFF outside an active meeting OR an explicit Settings >
-    // Audio session. The cleanup below guarantees that ANY transition out of
-    // the audio-test state (tab switch, settings close, device list cleared,
-    // selectedInput flipping to empty during a device-list refresh) tears the
-    // native capture down — never leaving a dangling mic-test capture that
-    // would keep the indicator lit after the user thinks they left the panel.
+    // Capture begins only after Test audio is pressed. Switching tabs, closing
+    // Settings or changing devices tears down the previously owned test.
     useEffect(() => {
-        const shouldRun = isOpen && activeTab === 'audio' && !!selectedInput && (!workspace || audioTesting);
+        const shouldRun = isOpen && activeTab === 'audio' && audioTesting;
 
         if (shouldRun) {
             const unsubscribe = window.electronAPI?.onAudioTestLevel?.((level) => {
@@ -1788,12 +1793,16 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
             });
 
             const outputDeviceId = isMac && useExperimentalSck ? 'sck' : selectedOutput;
-            window.electronAPI?.startAudioTest(selectedInput, outputDeviceId).catch((error) => {
-                console.error("Error starting native microphone test:", error);
+            let current = true;
+            window.electronAPI?.startAudioTest(selectedInput || undefined, outputDeviceId).catch((error) => {
+                if (!current) return;
+                setAudioTestError(error instanceof Error ? error.message.replace(/^Error invoking remote method[^:]+:\s*/, '') : 'Could not start the audio test.');
+                setAudioTesting(false);
                 setMicLevel(0);
             });
 
             return () => {
+                current = false;
                 unsubscribe?.();
                 unsubscribeSystemLevel?.();
                 unsubscribeSystemError?.();
@@ -1821,7 +1830,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
         // stale level/error from a previous test survives a tab switch.
         setSystemAudioLevel(0);
         setSystemAudioError(null);
-    }, [isOpen, activeTab, selectedInput, selectedOutput, isMac, useExperimentalSck, workspace, audioTesting]);
+    }, [isOpen, activeTab, selectedInput, selectedOutput, isMac, useExperimentalSck, audioTesting]);
 
     return (
         <AnimatePresence>
@@ -1870,11 +1879,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                         {/* Sidebar */}
                         {workspace ? <nav className="sp-workspace-nav" aria-label="Settings">
                             <div className="sp-list-caption">Settings</div>
-                            {[
-                                ['general', 'General'], ['appearance', 'Appearance'], ['ai-providers', 'AI Providers'], ['audio', 'Audio'],
-                                ['privacy', 'Privacy & Storage'], ['intelligence', 'Intelligence'], ['skills', 'Skills'], ['calendar', 'Calendar'],
-                                ['keybinds', 'Keyboard Shortcuts'], ['phone-mirror', 'Devices & Integrations'], ['help', 'Setup & Help'], ['about', 'About & Updates'],
-                            ].map(([id, label]) => <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={activeTab === id ? 'page' : undefined}>{t(label)}</button>)}
+                            {SETTINGS_DESTINATIONS.map(([id, label]) => <button key={id} type="button" onClick={() => setActiveTab(id)} aria-current={activeTab === id ? 'page' : undefined}>{activeTab === id && <motion.span className="sp-settings-highlight" layoutId="settings-active-row" transition={{ duration: reduceMotion || desktopReduced ? 0 : .16 }} />}<span>{t(label)}</span></button>)}
                         </nav> : (
                         <div className="w-64 bg-bg-sidebar flex flex-col border-r border-border-subtle">
                             <button
@@ -2028,7 +2033,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                     ? { duration: 0 }
                                     : { duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
                             >
-                            {(activeTab === 'general' || activeTab === 'appearance' || activeTab === 'privacy') && (
+                            {(activeTab === 'general' || activeTab === 'appearance' || !workspace && activeTab === 'privacy') && (
                                 <div className="space-y-6 animated fadeIn" data-settings-section={workspace ? activeTab : undefined}>
                                     <div className="space-y-3.5">
                                         <div data-settings-stagger>
@@ -2127,53 +2132,6 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                     />
                                                 </div>
 
-                                                {/* Auto Answer */}
-                                                <div className="flex items-center justify-between px-4 py-3">
-                                                    <div className="flex items-center gap-4">
-                                                        <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
-                                                            <AutoAnswerIcon size={20} />
-                                                        </div>
-                                                        <div>
-                                                            <div className="flex items-center gap-2">
-                                                                <h3 className="text-sm font-bold text-text-primary">{t('Auto Answer')}</h3>
-                                                                {/* Solid yellow, Apple style — no border, no tint. The colours
-                                                                    are tokens because systemYellow differs per appearance. */}
-                                                                <span
-                                                                    className="text-[10px] font-semibold uppercase tracking-wide leading-none px-1.5 py-0.5 rounded-full shrink-0"
-                                                                    style={{
-                                                                        color: 'var(--badge-beta-fg)',
-                                                                        backgroundColor: 'var(--badge-beta-bg)',
-                                                                    }}
-                                                                >
-                                                                    {t('Beta')}
-                                                                </span>
-                                                            </div>
-                                                            <p className="text-xs text-text-secondary mt-0.5">{t('Answers appear as soon as the interviewer finishes a question')}</p>
-                                                        </div>
-                                                    </div>
-                                                    <SettingsToggle
-                                                        checked={autoAnswerEnabled}
-                                                        label={t('Auto Answer')}
-                                                        onChange={async () => {
-                                                            const previous = autoAnswerEnabled;
-                                                            const newState = !previous;
-                                                            setAutoAnswerEnabled(newState); // Optimistic update
-                                                            try {
-                                                                const result = await window.electronAPI?.setAutoAnswerEnabled?.(newState);
-                                                                if (result && !result.success) {
-                                                                    // Rollback on explicit failure (settings store degraded)
-                                                                    setAutoAnswerEnabled(previous);
-                                                                    console.error('[Settings] Failed to set Auto Answer:', result.error);
-                                                                }
-                                                            } catch (err) {
-                                                                setAutoAnswerEnabled(previous);
-                                                                console.error('[Settings] Exception setting Auto Answer:', err);
-                                                            }
-                                                        }}
-                                                        className={autoAnswerEnabled ? 'bg-accent-primary border border-transparent' : 'bg-bg-toggle-switch border border-border-muted'}
-                                                    />
-                                                </div>
-
                                                 {/* Meeting Retention */}
                                                 <div data-sp-group="privacy" className="flex items-start justify-between px-4 py-3 gap-4">
                                                     <div className="flex items-start gap-4">
@@ -2198,7 +2156,8 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 </div>
 
                                                 {/* Theme */}
-                                                <div data-sp-group="appearance" className="flex items-center justify-between px-4 py-3">
+                                                {workspace && activeTab === 'appearance' && <ThemeCards value={themeMode} change={mode => void handleSetTheme(mode)} />}
+                                                {!workspace && <div data-sp-group="appearance" className="flex items-center justify-between px-4 py-3">
                                                     <div className="flex items-center gap-4">
                                                         <div className="w-10 h-10 bg-bg-item-surface rounded-lg border border-border-subtle text-text-primary flex items-center justify-center shrink-0">
                                                             <Palette size={20} />
@@ -2248,7 +2207,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                             </div>
                                                         )}
                                                     </div>
-                                                </div>
+                                                </div>}
 
                                                 {/* Meeting Interface Style */}
                                                 <div data-sp-group="appearance" className="flex items-center justify-between px-4 py-3">
@@ -2589,7 +2548,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                     <div className="flex items-center justify-between mb-3">
                                                         <label className="flex items-center gap-2 text-xs font-medium text-text-secondary uppercase tracking-wide">
                                                             <Eye size={13} className="text-text-secondary" />
-                                                            {t('Interface Opacity')}
+                                                            Meeting overlay opacity
                                                         </label>
                                                         {/*
                                                          * Render previewOverlayOpacity (live drag value), NOT
@@ -2628,7 +2587,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                     />
 
                                                     <div className="flex justify-between mt-1.5">
-                                                        <span className="text-[10px] text-text-tertiary">{t('More Stealth')}</span>
+                                                        <span className="text-[10px] text-text-tertiary">More transparent</span>
                                                         <span className="text-[10px] text-text-tertiary">{t('Fully Visible')}</span>
                                                     </div>
 
@@ -2654,8 +2613,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                             window.dispatchEvent(new Event('sp-desktop-motion-changed'));
                                         }} />
                                     </label>}
-                                    {workspace && activeTab === 'privacy' && <button className="sp-secondary" onClick={() => setActiveTab('help')}>Manage permissions</button>}
-                                    {/* Process Disguise */}
+
                                     {/* Process Disguise */}
                                     <div data-sp-group="privacy" className={`${isLight ? 'bg-bg-card' : 'bg-bg-item-surface'} rounded-xl p-5 border border-border-subtle`}>
                                         <div className="flex flex-col gap-1 mb-3">
@@ -2736,7 +2694,8 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             {(activeTab === 'plans' || activeTab === 'natively-api' || activeTab === 'natively-pro') && (
                                 <PlansSettings initialIsPremium={initialIsPremium} initialHasSneakPeekKey={hasSneakPeekKey} />
                             )}
-                            {activeTab === 'keybinds' && (
+                            {workspace && activeTab === 'privacy' && <DesktopPrivacy navigate={setActiveTab} openFiles={onOpenFiles} />}
+                            {activeTab === 'keybinds' && (workspace ? <DesktopShortcuts /> :
                                 <div className="space-y-5 animated fadeIn select-text pb-4">
                                     <div className="flex items-start justify-between">
                                         <div>
@@ -3082,6 +3041,8 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                             )}
 
                                             {/* Google Cloud Service Account */}
+                                            {workspace && !['local-whisper', 'natively', 'none'].includes(sttProvider) &&
+                                                <h4 className="text-sm font-semibold text-text-primary">{t('Credentials')}</h4>}
                                             {sttProvider === 'google' && (
                                                 <div className="bg-bg-card rounded-xl border border-border-subtle p-4">
                                                     <label className="text-xs font-medium text-text-secondary mb-2 block">{t('Service Account JSON')}</label>
@@ -3466,44 +3427,20 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                 placeholder={t("Default Microphone")}
                                             />
 
-                                            <div>
-                                                <div className="flex justify-between text-xs text-text-secondary mb-2 px-1">
-                                                    <span>{t('Input Level')}</span>
-                                                    {workspace && <button className="sp-secondary" type="button" disabled={!selectedInput}
-                                                        onClick={() => setAudioTesting(value => !value)}>{audioTesting ? 'Stop test' : 'Test audio'}</button>}
+                                            <section className="sp-audio-test sp-card sp-settings-card">
+                                                <div className="sp-section-heading">
+                                                    <h3>Audio test</h3>
+                                                    <button className="sp-secondary" type="button" onClick={() => { setAudioTestError(''); setAudioTesting(value => !value); }}>
+                                                        {audioTesting ? 'Stop test' : 'Test audio'}
+                                                    </button>
                                                 </div>
-                                                <div className="h-1.5 bg-bg-input rounded-full overflow-hidden">
-                                                    <div
-                                                        className="h-full bg-green-500 transition-all duration-100 ease-out"
-                                                        style={{ width: `${micLevel}%` }}
-                                                    />
-                                                </div>
-                                            </div>
-
-                                            {/* System-audio meter, parallel to the mic meter above. Both run off
-                                                the same audio test; this one answers "will the app hear the person
-                                                I am talking to", which the mic meter cannot. */}
-                                            <div>
-                                                <div className="flex justify-between text-xs text-text-secondary mb-2 px-1">
-                                                    <span>{t('System Audio Level')}</span>
-                                                    {systemAudioError && (
-                                                        <span className="text-red-500" title={systemAudioError}>
-                                                            {t('Unavailable')}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                                <div className="h-1.5 bg-bg-input rounded-full overflow-hidden"
-                                                    role="meter" aria-label={t('System Audio Level')}
-                                                    aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(systemAudioLevel)}>
-                                                    <div
-                                                        className="h-full bg-green-500 transition-all duration-100 ease-out"
-                                                        style={{ width: `${systemAudioLevel}%` }}
-                                                    />
-                                                </div>
-                                                {systemAudioError && (
-                                                    <p className="text-xs text-red-500 mt-1 px-1">{systemAudioError}</p>
-                                                )}
-                                            </div>
+                                                {audioTestError && <p className="sp-error" role="alert">{audioTestError}</p>}
+                                                {audioTesting && <>
+                                                    <label>Microphone level <meter min={0} max={100} value={micLevel} aria-label="Microphone level" /></label>
+                                                    <label>System audio level <meter min={0} max={100} value={systemAudioLevel} aria-label="System Audio Level" /></label>
+                                                    {systemAudioError && <p className="sp-error" role="status">{systemAudioError}</p>}
+                                                </>}
+                                            </section>
 
                                             <div className="h-px bg-border-subtle my-2" />
 
@@ -3531,11 +3468,16 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 
                                             <div className="flex justify-end">
                                                 <button
+                                                    disabled={playingTestSound}
                                                     onClick={async () => {
+                                                        if (playingSoundRef.current) return;
+                                                        setPlayingTestSound(true);
                                                         setTestSoundError(null);
                                                         let ctx: AudioContext | undefined;
                                                         try {
                                                             ctx = new AudioContext();
+                                                            playingSoundRef.current = ctx;
+                                                            if (ctx.state === 'suspended') await ctx.resume();
                                                             if (selectedOutput && selectedOutput !== 'default' && selectedOutput !== defaultOutputId) {
                                                                 const label = outputDevices.find(device => device.deviceId === selectedOutput)?.label;
                                                                 const sinks = (await navigator.mediaDevices.enumerateDevices())
@@ -3544,6 +3486,8 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                                 const sinkContext = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
                                                                 if (sinks.length !== 1 || !sinkContext.setSinkId) {
                                                                     await ctx.close();
+                                                                    playingSoundRef.current = undefined;
+                                                                    setPlayingTestSound(false);
                                                                     setTestSoundError('Test Sound cannot address that device. Play audio from the call app on the selected output instead.');
                                                                     return;
                                                                 }
@@ -3556,18 +3500,24 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                                             oscillator.connect(gain).connect(ctx.destination);
                                                             oscillator.frequency.value = 523.25;
                                                             gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                                                            gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1);
-                                                            oscillator.onended = () => { void ctx?.close().catch(() => {}); };
+                                                            gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.5);
+                                                            oscillator.onended = () => {
+                                                                void ctx?.close().catch(() => {});
+                                                                if (playingSoundRef.current === ctx) playingSoundRef.current = undefined;
+                                                                setPlayingTestSound(false);
+                                                            };
                                                             oscillator.start();
-                                                            oscillator.stop(ctx.currentTime + 1);
+                                                            oscillator.stop(ctx.currentTime + 2.5);
                                                         } catch {
                                                             await ctx?.close().catch(() => {});
+                                                            playingSoundRef.current = undefined;
+                                                            setPlayingTestSound(false);
                                                             setTestSoundError('Test Sound could not play on the selected output.');
                                                         }
                                                     }}
                                                     className="text-xs bg-bg-input hover:bg-bg-elevated text-text-primary px-3 py-1.5 rounded-md transition-colors flex items-center gap-2"
                                                 >
-                                                    <Speaker size={12} /> {t('Test Sound')}
+                                                    <Speaker size={12} /> {playingTestSound ? 'Playing…' : t('Test Sound')}
                                                 </button>
                                             </div>
 
@@ -3882,11 +3832,11 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             )}
 
                             {activeTab === 'intelligence' && (
-                                <IntelligenceSettings />
+                                <IntelligenceSettings workspace={workspace} />
                             )}
 
                             {activeTab === 'help' && (
-                                <HelpSettings onNavigate={setActiveTab} />
+                                <>{workspace && <SetupChecklist navigate={setActiveTab} />}<HelpSettings onNavigate={setActiveTab} /></>
                             )}
 
                             {activeTab === 'about' && (

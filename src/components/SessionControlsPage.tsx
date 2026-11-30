@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
+import { motion } from 'framer-motion';
 import { CODE_LANGUAGES, type SessionPreferences } from '../../electron/session/SessionPreferences';
 import { PREVIEW_QUESTION_TYPES, sessionAnswerPreview } from '../lib/sessionAnswerPreview';
 import { favoriteModelChoices, loadConfiguredModels, type ConfiguredModel } from '../utils/configuredModels';
@@ -147,7 +148,11 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, activ
 
     function segments<K extends 'format' | 'length' | 'tone'>(label: string, key: K, options: Array<[SessionPreferences[K], string]>) {
         return <div className="sp-pref-row"><span>{label}</span><div role="group" aria-label={label} className="sp-segments">
-            {options.map(([id, title]) => <button key={id} type="button" aria-pressed={preferences[key] === id} onClick={() => presentation(key, id)}>{title}</button>)}
+            {options.map(([id, title]) => <button key={id} type="button" aria-pressed={preferences[key] === id} onClick={() => presentation(key, id)}>
+                {preferences[key] === id && <motion.span className="sp-segment-active" aria-hidden="true"
+                    layoutId={'session-preference-' + key} transition={{ duration: 0.16 }} />}
+                <span>{title}</span>
+            </button>)}
         </div></div>;
     }
     function toggle(label: string, value: boolean, onChange: (value: boolean) => void) {
@@ -215,7 +220,7 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, activ
                 </header>
                 <div className="sp-example-question"><small>Example question</small><div>{preview.question}</div></div>
                 {preview.fictional && <p className="sp-example-note">Fictional example. Replace it with your own experience.</p>}
-                <div className="sp-example-answer"><ReactMarkdown>{preview.answer}</ReactMarkdown></div>
+                <div key={preview.answer} className="sp-example-answer"><ReactMarkdown>{preview.answer}</ReactMarkdown></div>
                 {preview.code && <pre><code>{preview.code.text}</code></pre>}
             </section>
             <footer className="sp-mode-footer">

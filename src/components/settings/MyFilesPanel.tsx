@@ -1,3 +1,4 @@
+import { SearchMatch } from '../desktop/SearchMatch';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 // src/components/settings/MyFilesPanel.tsx
@@ -113,7 +114,7 @@ export function MyFilesPanel({ initialQuery = '' }: { initialQuery?: string } = 
     }
     const [query, setQuery] = useState(initialQuery);
     const [category, setCategory] = useState<PersonalFileType | ''>('');
-    const [search, setSearch] = useState<{ query: string; files: Set<string>; error?: string }>();
+    const [search, setSearch] = useState<{ query: string; files: Map<string, string>; error?: string }>();
     const [searchRetry, setSearchRetry] = useState(0);
     const needle = query.trim();
     useEffect(() => { setQuery(initialQuery); setCategory(''); }, [initialQuery]);
@@ -124,9 +125,15 @@ export function MyFilesPanel({ initialQuery = '' }: { initialQuery?: string } = 
             try {
                 const result = await window.electronAPI.personalFilesSearch?.(needle, false);
                 if (!result?.success) throw new Error(result?.error || 'Could not search file contents.');
-                if (current) setSearch({ query: needle, files: new Set(result.results?.map(hit => hit.fileId)) });
+                const excerpts = new Map<string, string>();
+                for (const hit of result.results ?? []) {
+                    if (excerpts.has(hit.fileId)) continue;
+                    const start = Math.max(0, hit.text.toLowerCase().indexOf(needle.toLowerCase()) - 35);
+                    excerpts.set(hit.fileId, hit.text.slice(start, start + 150));
+                }
+                if (current) setSearch({ query: needle, files: excerpts });
             } catch (error) {
-                if (current) setSearch({ query: needle, files: new Set(), error: error instanceof Error ? error.message : 'Could not search file contents.' });
+                if (current) setSearch({ query: needle, files: new Map(), error: error instanceof Error ? error.message : 'Could not search file contents.' });
             }
         }, 160);
         return () => { current = false; window.clearTimeout(timer); };
@@ -315,7 +322,8 @@ export function MyFilesPanel({ initialQuery = '' }: { initialQuery?: string } = 
                     >
                         <FileText size={14} style={{ opacity: 0.65 }} />
                         <div style={{ minWidth: 0 }}>
-                            <button type="button" className="sp-file-name" onClick={() => void openPreview(file)}>{file.fileName}</button>
+                            <button type="button" className="sp-file-name" onClick={() => void openPreview(file)}><SearchMatch text={file.fileName} query={needle} /></button>
+                            {match?.files.get(file.id) && <p className="sp-document-excerpt"><SearchMatch text={match.files.get(file.id) || ''} query={needle} /></p>}
                             <div style={{ fontSize: 10, opacity: 0.75, marginTop: 2 }}>
                                 {formatBytes(file.sizeBytes)} · {file.chunkCount} indexed chunks
                                 {file.ragIndexStatus && file.ragIndexStatus !== 'NOT_INDEXED' && file.ragIndexStatus !== 'FAILED' && (

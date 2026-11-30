@@ -1,3 +1,4 @@
+import { RoleInsightState } from '../components/desktop/RoleInsightState';
 /**
  * Premium Module Loader
  *
@@ -117,4 +118,4 @@ export const ModesSettings: React.FC<any> =
   get(_modesSettings, 'default', NullComponent);
 
 export const RoleInsightPanel: React.FC<any> =
-  get(_roleInsight, 'RoleInsightPanel', NullComponent);
+  get(_roleInsight, 'RoleInsightPanel', RoleInsightState);

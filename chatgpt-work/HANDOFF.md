@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0099 — Desktop UI 3.0 (2026-11-30)
+
+The macOS desktop smoke uses disposable sessions and documents. It exercises search, saved-session details, chat recovery and STOP, provider settings, themes, shortcuts, retention and audio test controls. The installed Moonshine Base model transcribed a supplied speech fixture. An installed Tiny English encoder failed to parse in a disposable copy. Audio settings now present a Retry state for the invalidated cache. Role analysis requires a build that ships the implementation. V2-03 remains **In progress** pending wider runtime and platform acceptance. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).
+
 ## WORK-0098 — Desktop follow-up and macOS CI repair (2026-11-29)
 
 Screenshot and navigation fixes, transcript and document search, explicit session retention, persistent drafts and shared format targets are implemented. Local disposable macOS checks exercised the revised launcher, saved meeting, settings persistence and local Ollama indexing and retrieval. Hosted macOS needs a fresh run after the owner publishes the fixes. V2-03 remains **In progress**. [WORK-0098 report](../scripts/audit/work-0098-desktop-follow-up.md). Local evidence is under `/Users/abitesh/Downloads/sneak-peek-work-0098`.

@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Check } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 
 interface KeyRecorderProps {
     currentKeys: string[];
     onSave: (keys: string[]) => void;
     className?: string;
+    label?: string;
 }
 
-export const KeyRecorder: React.FC<KeyRecorderProps> = ({ currentKeys, onSave, className }) => {
+export const KeyRecorder: React.FC<KeyRecorderProps> = ({ currentKeys, onSave, className, label = 'Edit shortcut' }) => {
     const [isRecording, setIsRecording] = useState(false);
     const [recordedKeys, setRecordedKeys] = useState<string[]>([]);
     const inputRef = useRef<HTMLDivElement>(null);
@@ -24,6 +25,7 @@ export const KeyRecorder: React.FC<KeyRecorderProps> = ({ currentKeys, onSave, c
         e.stopPropagation();
 
         const key = e.key;
+        if (key === 'Escape') { setIsRecording(false); return; }
         const code = e.code;
         const meta = e.metaKey;
         const ctrl = e.ctrlKey;
@@ -61,7 +63,6 @@ export const KeyRecorder: React.FC<KeyRecorderProps> = ({ currentKeys, onSave, c
     return (
         <div
             className={`relative flex items-center gap-1.5 group ${className || ''}`}
-            onClick={() => setIsRecording(true)}
         >
             {isRecording ? (
                 <div
@@ -74,7 +75,7 @@ export const KeyRecorder: React.FC<KeyRecorderProps> = ({ currentKeys, onSave, c
                     {recordedKeys.length > 0 ? recordedKeys.join(' + ') : 'Press keys...'}
                 </div>
             ) : (
-                <div className="flex items-center gap-1">
+                <button type="button" aria-label={label} className="flex items-center gap-1" onClick={() => { setRecordedKeys([]); setIsRecording(true); }}>
                     {currentKeys.map((k, i) => {
                         let displayKey = k;
                         if (k === 'ArrowUp') displayKey = '↑';
@@ -88,7 +89,8 @@ export const KeyRecorder: React.FC<KeyRecorderProps> = ({ currentKeys, onSave, c
                             </span>
                         );
                     })}
-                </div>
+                <Pencil size={15} aria-hidden="true" />
+                </button>
             )}
         </div>
     );

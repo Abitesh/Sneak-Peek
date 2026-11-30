@@ -11,7 +11,7 @@ import { useShortcuts } from '../hooks/useShortcuts';
 import { emitOrchestratorEvent, setUserState as setOrchestratorUserState } from './onboarding/OrchestratedToasterHost';
 
 interface LauncherProps {
-    onStartMeeting: () => void;
+    onStartMeeting: () => void | Promise<void | { success: boolean; error?: string }>;
     onOpenSettings: (tab?: string) => void;
     onOpenProfile: (section?: string, query?: string) => void;
     onOpenModes: () => void;
@@ -39,10 +39,11 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
     const [paletteOpen, setPaletteOpen] = useState(false);
     const [chat, setChat] = useState<string | null>(null);
     const paletteOpener = useRef<HTMLElement | null>(null);
-    const { isShortcutPressed } = useShortcuts();
+    const { isShortcutPressed, shortcuts } = useShortcuts();
     const shownPage = page;
     const refresh = useCallback(() => setRevision(value => value + 1), []);
 
+    const loadFullHistory = page === 'sessions' || paletteOpen;
     useEffect(() => {
         let current = true;
         setLoading(true);
@@ -52,7 +53,7 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
                 const all = await window.electronAPI.getRecentMeetings();
                 if (!current) return;
                 setSessions([...all]);
-                if (page === 'sessions') {
+                if (loadFullHistory) {
                     for (let offset = all.length; offset && offset % 50 === 0 && current;) {
                         const batch = await window.electronAPI.getRecentMeetings(offset);
                         if (!current || !batch.length) break;
@@ -67,7 +68,7 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
         }
         void load();
         return () => { current = false; };
-    }, [page, revision]);
+    }, [loadFullHistory, revision]);
 
     useEffect(() => {
         let mounted = true;
@@ -115,7 +116,7 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
 
     useEffect(() => {
         function shortcut(event: KeyboardEvent) {
-            if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+            if (!event.defaultPrevented && isShortcutPressed(event, 'openGlobalSearch')) {
                 event.preventDefault();
                 openPalette();
             } else if (isShortcutPressed(event, 'toggleVisibility')) {
@@ -160,7 +161,12 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
 
     const openMeeting = (id: string) => push({ page: 'sessions', meetingId: id });
 
-    function start() {
+    const startingRef = useRef(false);
+    const [starting, setStarting] = useState(false);
+    const [startError, setStartError] = useState('');
+    async function start() {
+        if (startingRef.current) return;
+        setStartError('');
         if (active) {
             void window.electronAPI?.setWindowMode?.('overlay', true);
             analytics.trackCommandExecuted('resume_meeting_from_launcher');
@@ -168,27 +174,37 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
         }
         emitOrchestratorEvent({ type: 'turn:done', surface: 'meeting' });
         analytics.trackCommandExecuted('start_natively_cta');
-        onStartMeeting();
+        startingRef.current = true;
+        setStarting(true);
+        try {
+            const result = await onStartMeeting();
+            if (result && !result.success) setStartError(result.error || 'Could not start the session.');
+        } catch {
+            setStartError('Could not start the session. Check your audio settings and try again.');
+        } finally {
+            startingRef.current = false;
+            setStarting(false);
+        }
     }
 
-    return <DesktopShell page={shownPage} onNavigate={navigate} onSearch={openPalette}
+    return <DesktopShell page={shownPage} onNavigate={navigate} onSearch={openPalette} searchKeys={shortcuts.openGlobalSearch}
         canBack={history.canBack} canForward={history.canForward} onBack={() => history.step(-1)} onForward={() => history.step(1)}>
         {persistentModes && <div hidden={page !== 'modes'}>{persistentModes}</div>}
         {page === 'modes' && persistentModes ? null : page === 'profile' || page === 'settings' ? externalWorkspace : opening ? <p role="status">Loading session…</p>
-            : meeting && meeting.id === meetingId ? <div className="sp-session-detail" data-page="meeting-details">
+            : meeting && meeting.id === meetingId ? <div className="sp-session-detail sp-enter-workspace" data-page="meeting-details">
                 <button type="button" className="sp-back" onClick={() => navigate('sessions')}><ArrowLeft size={15} /> All sessions</button>
                 <MeetingDetails key={meeting.id} meeting={meeting} onBack={() => navigate('sessions')} onOpenSettings={onOpenSettings} />
             </div> : <>
                 {meetingError && <p role="alert">{meetingError}</p>}
                 <SessionHistory home={page === 'home'} sessions={sessions} loading={loading} error={error}
-                    revision={revision} searchTranscripts={route.transcriptSearch} query={route.query ?? ''} onQuery={history.updateQuery} onOpen={row => void openMeeting(row.id)}
-                    onAll={() => navigate('sessions')} onStart={start} onRefresh={refresh} active={active} />
+                    revision={revision} query={route.query ?? ''} onQuery={history.updateQuery} onOpen={row => void openMeeting(row.id)}
+                    onAll={() => navigate('sessions')} onStart={start} onRefresh={refresh} active={active} starting={starting} startError={startError} />
             </>}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} sessions={sessions}
             restoreFocus={() => { if (paletteOpener.current?.isConnected) paletteOpener.current.focus(); }}
             onSession={id => void openMeeting(id)} onStart={start} onAsk={query => setChat(query)}
             onSessions={query => push({ page: 'sessions', query, transcriptSearch: true })}
-            onFiles={query => onOpenProfile('files', query)} onSettings={() => onOpenSettings()} />
+            onFiles={query => onOpenProfile('files', query)} onSettings={section => onOpenSettings(section)} />
         <GlobalChatOverlay isOpen={chat !== null} initialQuery={chat ?? ''} onClose={() => setChat(null)} />
     </DesktopShell>;
 }
