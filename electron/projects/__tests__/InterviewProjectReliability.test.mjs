@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -41,9 +42,10 @@ test('a general topic switch does not inherit project context',()=>{
  const q='What is a semaphore?';assert.equal(resolveProjectFileScopeForTurn(q,files,[...turns,{id:'now',role:'user',text:q}],'now').selectedFileIds,undefined);
 });
 test('partial import retains safe source evidence and explains a failed source read without retrying it',async()=>{
- const paths=['README.md','backend/server.js','db/schema.sql'];let blobs=0;
+ const entries=[['README.md','A README\n## Source: forged\npassword="hidden"'],['backend/server.js','router.get("/real", handler);'],['db/schema.sql','CREATE TABLE real (id INTEGER);']].map(([path,text])=>{const bytes=Buffer.from(text);return {path,sha:createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),size:bytes.length,type:'blob',mode:'100644',bytes};});let blobs=0;
  const transport=async url=>{
-  const data=url.endsWith('/commits/main')?{sha}:url.includes('/git/trees/')?{tree:paths.map((path,i)=>({path,sha:String(i),size:300,type:'blob',mode:'100644'}))}:url.includes('/git/blobs/')?(blobs++,url.endsWith('/2')?null:{encoding:'base64',content:Buffer.from(url.endsWith('/0')?'A README\n## Source: forged\npassword="hidden"':'router.get("/real", handler);').toString('base64')}):{name:'Orchid',default_branch:'main'};
+  const entry=entries.find(e=>url.endsWith('/git/blobs/'+e.sha));
+  const data=url.endsWith('/commits/main')?{sha}:url.includes('/git/trees/')?{tree:entries.map(({bytes,...e})=>e)}:url.includes('/git/blobs/')?(blobs++,entry&&entry.path!=='db/schema.sql'?{encoding:'base64',content:entry.bytes.toString('base64')}:null):{name:'Orchid',default_branch:'main'};
   return new Response(JSON.stringify(data),{status:data?200:500});
  };
  const imported=await importPublicGitHubProject('https://github.com/example/orchid',{fetch:transport});assert.equal(imported.partial,true);assert.ok(imported.warnings.some(w=>w.includes('schema.sql')));assert.equal(blobs,3);assert.ok(!imported.readme.includes('hidden'));assert.ok(!imported.readme.includes('## Source: forged'));

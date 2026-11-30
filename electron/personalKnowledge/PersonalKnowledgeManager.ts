@@ -982,8 +982,8 @@ if (isBroadCandidateProjectsQuestion(q)
 // Repository structural follow-ups need representative components, rather
 // than eight chunks that all happen to repeat the project name. Read only
 // already authorized, indexed files; no repository/network work occurs here.
-if (fileType === 'project' && selectedIds && /\b(?:overview|backend|frontend|implementation|database|dependencies)\s*$/i.test(q)) {
-  const topic=q.match(/\b(overview|backend|frontend|implementation|database|dependencies)\s*$/i)![1].toLowerCase();
+if (fileType === 'project' && selectedIds && /\b(?:overview|backend|frontend|implementation|database|dependencies|deployment|authentication)\s*$/i.test(q)) {
+  const topic=q.match(/\b(overview|backend|frontend|implementation|database|dependencies|deployment|authentication)\s*$/i)![1].toLowerCase();
   const excerpts=this.getRepositorySectionExcerpts(files,topic,limit,q);
   if(excerpts.length)return excerpts;
 }
@@ -1051,7 +1051,7 @@ if (!previous || result.score > previous.score) merged.set(result.chunkId, resul
 return [...merged.values()].sort((a, b) => b.score - a.score).slice(0, Math.max(1, Math.min(MAX_RESULTS, limit)));
 }
 private getRepositorySectionExcerpts(files:readonly PersonalFileRecord[],topic:string,limit:number,query:string):PersonalFileSearchResult[] {
- const priorities:Record<string,string[]>={overview:['overview','architecture','backend','api','database','dependencies'],backend:['backend','api','database','dependencies'],frontend:['frontend','api','dependencies'],implementation:['backend','api','database','frontend'],database:['database','backend','api'],dependencies:['dependencies','backend','database','api']};
+ const priorities:Record<string,string[]>={overview:['overview','architecture','backend','api','database','dependencies'],backend:['backend','api','database','dependencies'],frontend:['frontend','api','dependencies'],implementation:['backend','api','database','frontend'],database:['database','backend','api'],dependencies:['dependencies','backend','database','api'],deployment:['deployment','architecture','backend','dependencies'],authentication:['backend','api','database','dependencies']};
  const candidates:Array<PersonalFileSearchResult & {path:string;category:string;rank:number}>=[];
  let hasRepositorySources=false;
  for(const file of files){
@@ -1066,7 +1066,8 @@ private getRepositorySectionExcerpts(files:readonly PersonalFileRecord[],topic:s
    const entry=/(?:^|\/)(?:main|app|server|index)\.[jt]s$/i.test(path);
    const seed=/(?:^|\/)(?:seed|seeds|test|tests|fixtures?)(?:[./]|$)|\.spec\./i.test(path);
    const index=category==='supporting'?0:priorities[topic]?.indexOf(category)??-1;if(index<0||seed)continue;
-   const rank=100-index*10+(entry?5:0)-Math.min(5,Number(row.chunk_index)/100);
+   const auth=topic==='authentication'&&/auth|security|login|jwt|middleware|session/i.test(path);
+   const rank=100-index*10+(entry?5:0)+(auth?25:0)-Math.min(5,Number(row.chunk_index)/100);
    candidates.push({fileId:file.id,fileName:file.fileName,chunkId:String(row.id),text:String(row.text),score:0.9,startChar:Number(row.start_char)||0,endChar:Number(row.end_char)||0,pageStart:row.page_start??undefined,pageEnd:row.page_end??undefined,section:row.section??undefined,heading:row.heading??undefined,contentType:row.content_type??undefined,metadata,embeddingSpace:row.embedding_space??undefined,path,category,rank});
   }
  }
@@ -1155,7 +1156,7 @@ const isAuthorizedPortfolioOverview = isBroadCandidateProjectsQuestion(query)
   && (fileType === 'project' || (scopedFileIds !== undefined && scopedFiles !== undefined
     && scopedFiles.length > 0 && scopedFiles.every((file) => file.fileType === 'resume')));
 const isAuthorizedRepositoryStructure = fileType === 'project' && Boolean(scopedFileIds?.length)
-  && /\b(?:overview|backend|frontend|implementation|database|dependencies)\s*$/i.test(query)
+  && /\b(?:overview|backend|frontend|implementation|database|dependencies|deployment|authentication)\s*$/i.test(query)
   && lexical.some(item=>Boolean(item.metadata?.repositoryPath));
 if (isAuthorizedPortfolioOverview || isAuthorizedRepositoryStructure) {
   return lexical.slice(0, Math.max(1, Math.min(MAX_RESULTS, limit)));

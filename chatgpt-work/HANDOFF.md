@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0104 — A2 repository understanding checkpoint (2026-11-30)
+
+Reconstructed uploaded WORK-0099 source with accepted WORK-0100–0103 patches. Owner supplied successful WORK-0103 Mac logs. WORK-0104 439 selected passes, one new native SQLite case unrun. Apply single patch; run full Mac verification and refresh test with authorized public sources. Do not close A2: secure private auth, persistent per-file revision indexing and production acceptance remain open. Keep A3.2/A3.3 and Phase 1 real-model acceptance open. [Report](../scripts/audit/work-0104-repository-understanding.md).
+
 ## WORK-0103 — Adaptive response checkpoint (2026-11-30)
 
 Based on uploaded WORK-0099 plus accepted WORK-0100/0101/0102 patches. Owner confirms WORK-0102 committed and reports successful Mac regression. WORK-0103 404 focused passes (25 new, baseline 4/25); six synthetic plan comparisons preserve sources/evidence. Apply single patch, run full Mac verification, keep A1/6.1/6.2/6.8 and Phase 1 real-model acceptance open. [Report](../scripts/audit/work-0103-adaptive-response.md).

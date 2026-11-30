@@ -185,7 +185,9 @@ export function createCanonicalRagRetrievalCapability(options: CanonicalRagRetri
 
 export function projectEvidenceQuery(query: string, projectName?: string): string {
   if (!projectName?.trim()) return query;
-  const topic = /\bbackend\b/i.test(query) ? 'backend'
+  const topic = /^(?:how\b|explain\b|describe\b|(?:and|also)\b|what about\b|tell me about\b)[\s\S]*\b(?:deployment|deploy(?:ed|s|ing)?|CI\/CD)\b/i.test(query) ? 'deployment'
+    : /^(?:how\b|explain\b|describe\b|(?:and|also)\b|what about\b|tell me about\b)[\s\S]*\b(?:authentication|authorization|login flow)\b/i.test(query) ? 'authentication'
+    : /\bbackend\b/i.test(query) ? 'backend'
     : /\bfrontend\b/i.test(query) ? 'frontend'
     : /\b(?:database|schema|SQL|postgres|mongodb)\b/i.test(query) ? 'database'
     : /\b(?:complete flow|end.to.end|request flow|implementation flow)\b/i.test(query) ? 'implementation'

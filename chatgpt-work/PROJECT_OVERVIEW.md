@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0104 — Source-backed repository relationships (2026-11-30)
+
+The existing public importer validates Git blob bytes before source admission, balances deployment and implementation coverage and reuses bounded complete public blobs after fresh repository/tree reads. The project outline and evidence map now include same-revision static module/route relationships with both source locations; the canonical authorized project read handles deployment/authentication topics. No persistent graph store, private import or file-level embedding reuse yet. [Report](../scripts/audit/work-0104-repository-understanding.md).
+
 ## WORK-0099 — Desktop UI 3.0 (2026-11-30)
 
 The desktop shell shares navy color and motion tokens. The palette combines local session, document and settings results. Saved sessions expose Summary, Transcript and AI History. Meeting-specific and all-meeting chat share the composer and keep their existing scoped retrieval and STOP paths. Settings reads provider, retention and shortcut state from existing services. Audio cache recovery is recorded beside the affected cached model. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).

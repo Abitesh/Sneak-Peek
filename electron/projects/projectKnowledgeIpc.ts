@@ -4,7 +4,7 @@ import path from 'node:path';
 import { dialog, nativeImage } from 'electron';
 import { getPersonalKnowledgeManager } from '../personalKnowledge';
 import { getProjectKnowledgeManager, type ProjectInput } from './ProjectKnowledgeManager';
-import { importPublicGitHubProject, parseGitHubRepository } from './GitHubProjectImporter';
+import { clearPublicRepositoryBlobCache, importPublicGitHubProject, parseGitHubRepository } from './GitHubProjectImporter';
 const pendingDocuments=new Map<string,{path:string;expires:number}>();
 const DOCUMENT_EXTENSIONS=['pdf','docx','txt','md','markdown','json','csv','html','xml','ts','tsx','js','jsx','py','java','sql','go','rs','c','cpp','yaml','yml','toml'];
 type Register=(channel:string,handler:(event:any,...args:any[])=>any)=>void;
@@ -40,12 +40,19 @@ export function registerProjectKnowledgeIpc(register:Register, analyzeDiagram?:(
   if(!Array.isArray(tokens)||tokens.length>12||tokens.some(t=>typeof t!=='string'||!pendingDocuments.has(t)||pendingDocuments.get(t)!.expires<Date.now()))throw new Error('Upload selection expired. Choose the files again.');
   const paths=[...new Set(tokens)].map(t=>pendingDocuments.get(t)!.path);
   const projects=getProjectKnowledgeManager();
+  const prior=input.id?projects.get(input.id):undefined;
   let ready={...input};
   if(input.repositoryUrl&&(input.refreshRepository===true||!input.readme?.includes(`Repository: ${parseGitHubRepository(input.repositoryUrl).url}\n`)||!input.readme?.includes('Commit: ')||!input.readme.includes('## Source: '))){
    const imported=await importPublicGitHubProject(input.repositoryUrl);
+   // A slow network refresh must not overwrite a newer edit, disable or deletion.
+   if(input.id&&(!prior||projects.get(input.id)?.revision!==prior.revision)){
+    clearPublicRepositoryBlobCache(input.repositoryUrl);
+    throw new Error('Project changed during GitHub import. Reopen the project and refresh again.');
+   }
    ready={...input,name:input.name||imported.name,description:imported.description,readme:imported.readme};
   }
   const saved=await projects.save(ready);
+  if(prior?.repositoryUrl && prior.repositoryUrl!==saved.repositoryUrl)clearPublicRepositoryBlobCache(prior.repositoryUrl);
   const files=getPersonalKnowledgeManager();
   try {for(let i=0;i<paths.length;i++){
    const previous=new Set(files.listFiles().map((file:{id:string})=>file.id));
@@ -60,7 +67,7 @@ export function registerProjectKnowledgeIpc(register:Register, analyzeDiagram?:(
  }));
  register('projects:import-github',guard((url:string)=>{if(typeof url!=='string')throw new Error('Repository URL required.');return importPublicGitHubProject(url);}));
  register('projects:set-enabled',guard((id:string,enabled:boolean)=>{if(typeof enabled!=='boolean')throw new Error('Invalid selection.');return getProjectKnowledgeManager().setEnabled(id,enabled);}));
- register('projects:delete',guard((id:string)=>getProjectKnowledgeManager().remove(id)));
+ register('projects:delete',guard((id:string)=>{const manager=getProjectKnowledgeManager();const url=manager.get(id)?.repositoryUrl; if(url)clearPublicRepositoryBlobCache(url);return manager.remove(id);}));
  register('projects:reindex',guard((id:string)=>getProjectKnowledgeManager().reindex(id)));
  register('projects:pick-file',guard(async (id:string)=>{
   const projects=getProjectKnowledgeManager();if(!projects.get(id))throw new Error('Project not found.');

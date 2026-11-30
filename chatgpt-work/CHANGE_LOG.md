@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0104 / TASK-0013 — Repository understanding checkpoint 1 (2026-11-30)
+
+Improved public import coverage, raw Git blob validation, bounded public blob transfer reuse, same-revision source relationships, deployment/authentication retrieval and stale refresh rejection. 439 selected tests passed (20 new executed; one additional native SQLite test pending). A2 remains In progress. [Report](../scripts/audit/work-0104-repository-understanding.md).
+
 ## WORK-0103 / TASK-0017 — Adaptive response generation (2026-11-30)
 
 Unified current-question and saved presentation precedence, minimal greeting, architecture reasoning hint, explicit duration distinction, coding-problem and explicit coding-format validation. 404 focused passes (25 new), six matched budget fixtures preserve required sources/evidence counts. Full Mac and actual model acceptance open. [Report](../scripts/audit/work-0103-adaptive-response.md).

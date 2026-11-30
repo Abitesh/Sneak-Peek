@@ -191,6 +191,8 @@ Also test "Explain the flow", "How does the database work?", "What alternatives 
 
 ## A2 — Project Intelligence needs further improvement (P0/P1, TASK-0013 / 6.3)
 
+WORK-0104 **In progress** checkpoint: verified public blob identity, deployment-aware bounded selection, public in-process unchanged-blob transfer reuse, same-revision static relationships and scoped deployment/authentication queries. 439 selected passes; full Mac, private authorization, persistent per-file incremental indexing, deeper architecture/call graph and production acceptance remain open. [Report](scripts/audit/work-0104-repository-understanding.md).
+
 App path: **Profile Intelligence → Projects** (and authorized session source selection; My Files for supporting documents). Runtime path: project import/save → canonical personal-file ingestion/index → exact project resolution → authorized retrieval → canonical generation. GitHub URL is an actual knowledge source, not merely an optional label or hyperlink. Adding a URL automatically imports and analyzes evidence asynchronously, before interview-time answering. A project name, alias or relevant follow-up must route to that project's current authorized evidence without making GitHub requests at answer time.
 
 | Feature | Current limitation | Improvement |

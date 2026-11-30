@@ -1,5 +1,21 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-171 — Missing repository deployment/entrypoint coverage (WORK-0104)
+
+Controlled baseline selects none of four deployment configs; patched selection admits all four within existing 40-file limit. Regular executable source eligibility, category coverage, secret path/manifest exclusions and bounded priority.
+
+## ERR-172 — Unchecked Git blob identity and repeated refresh transfers (WORK-0104)
+
+Controlled baseline admits altered bytes; patched raw Git object SHA/size check rejects them. Fresh public tree validation before bounded in-memory reuse; changed/removed sources excluded. Not persistent incremental indexing or A3.2 provenance resolution.
+
+## ERR-173 — Unresolved static component references (WORK-0104)
+
+Source-level baseline has import strings but no target resolution. Add bounded unique same-revision import, route-handler and literal request/route links plus deployment/security/technology declarations. No proof of runtime flow.
+
+## ERR-174 — Stale repository refresh ownership (WORK-0104)
+
+Static race risk: project can change while network import awaits. Recheck revision before save; actual IPC/SQLite concurrent refresh acceptance open. [Report](../scripts/audit/work-0104-repository-understanding.md).
+
 ## ERR-168 — Saved presentation precedence and contradictory prompt targets (WORK-0103)
 
 Synthetic fixtures reproduce explicit bullet/word/sentence requests overridden or contradicted by saved format/length. Resolve once in ResponsePlanner; full/compact prompt consume the same constraints. Explicit action/draft and code format preserved. Narrow regression evidence only.

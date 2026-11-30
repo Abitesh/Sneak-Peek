@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0104 / TASK-0013 — Repository understanding checkpoint 1 (2026-11-30)
+
+**In progress.** Owner reported successful WORK-0103 Mac regression. WORK-0104 expands bounded repository selection and source observations, verifies raw blob identity, reuses complete public blobs after fresh tree authorization, adds scoped structural topics and stale refresh guard. 404 prior engine + 20 new + 15 existing selected project tests passed; native SQLite integration/full Mac, private authorization, persistent changed-file indexing, deeper call graph and live acceptance remain open. [Report](../scripts/audit/work-0104-repository-understanding.md).
+
 ## WORK-0103 / TASK-0017 — Adaptive response generation (6.2, 2026-11-30)
 
 **In progress.** Owner reports committed WORK-0102 with Mac builds/typecheck, 2,325 intelligence/9,050 Electron/46 Projects & Practice passes. WORK-0103 implements unified presentation precedence, minimal greeting, adaptive architecture reasoning, duration and coding contract repairs. 404 focused passes (25 new; baseline 4/25), narrow SessionPreferences strict check passed. Six matched synthetic plans preserve required sources/evidence counts. Full Mac regression, provider compatibility and real-model quality/latency acceptance remain open. [Report](../scripts/audit/work-0103-adaptive-response.md).

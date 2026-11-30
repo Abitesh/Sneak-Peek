@@ -1,18 +1,20 @@
+import { repositoryCodeLines, repositoryRelationships } from './RepositoryRelationships';
 import { buildDocumentChunks, type DocumentMapChunk } from '../services/modes/DocumentMap';
 
-export type RepositoryCategory = 'overview' | 'dependencies' | 'backend' | 'frontend' | 'api' | 'database' | 'architecture' | 'implementation';
+export type RepositoryCategory = 'overview' | 'dependencies' | 'backend' | 'frontend' | 'api' | 'database' | 'architecture' | 'implementation' | 'deployment';
 export interface RepositorySource {
   path: string; sha: string; commit: string; text: string; category: RepositoryCategory;
   truncated?: boolean;
 }
 
 export function repositoryCategory(file: string): RepositoryCategory {
+  if (/(?:^|\/)(?:Dockerfile(?:\.[^/]+)?|(?:docker-)?compose(?:\.[^/]+)?\.ya?ml|Procfile)$|(?:^|\/)(?:k8s|kubernetes|helm|deploy(?:ment)?s?)\/[^\n]+\.ya?ml$|^\.github\/workflows\/[^/]+\.ya?ml$/i.test(file)) return 'deployment';
   if (/(?:^|\/)readme(?:\.|$)/i.test(file)) return 'overview';
   if (/(?:package\.json|pom\.xml|pyproject\.toml|requirements[^/]*\.txt|Cargo\.toml|go\.mod|build\.gradle)$/i.test(file)) return 'dependencies';
-  if (/schema|migration|(?:^|\/)(?:entities|prisma|database|db)(?:\/|\.)|\.sql$/i.test(file)) return 'database';
+  if (/schema|migration|(?:^|\/)(?:entities|prisma|database|db|repositories)(?:\/|\.)|\.sql$/i.test(file)) return 'database';
   if (/\.(?:tsx|jsx|vue|svelte|html|pug|ejs)$/i.test(file)) return 'frontend';
-  if (/\.service\.[jt]s$|(?:^|\/)middleware\//i.test(file)) return 'backend';
-  if (/openapi|swagger|(?:^|\/)(?:api|routes?|controllers?)(?:\/|\.)/i.test(file)) return 'api';
+  if (/(?:Service|SecurityConfig|AuthenticationFilter)\.java$|\.service\.[jt]s$|(?:^|\/)middleware\//i.test(file)) return 'backend';
+  if (/Controller\.java$|openapi|swagger|(?:^|\/)(?:api|routes?|controllers?)(?:\/|\.)/i.test(file)) return 'api';
   if (/architecture|(?:^|\/)docs\//i.test(file)) return 'architecture';
   if (/\.(?:tsx|jsx|vue|svelte|html|pug|ejs)$|(?:^|\/)(?:client|frontend|components?|pages?|views?)(?:\/|\.)/i.test(file)) return 'frontend';
   if (/(?:^|\/)(?:server|backend|services?|middleware|auth)(?:\/|\.)|(?:app|server|index|main)\.(?:ts|js|py|java|go)$/i.test(file)) return 'backend';
@@ -30,31 +32,63 @@ export function parseRepositorySources(text: string): RepositorySource[] {
 }
 
 export interface ImplementationSignal {
-  kind: 'route' | 'request' | 'import' | 'schema' | 'symbol';
+  kind: 'route' | 'request' | 'import' | 'schema' | 'symbol' | 'technology-import' | 'security-declaration' | 'deployment-declaration';
   text: string;
   source: { path: string; commit: string; blobSha: string; line: number };
 }
 
+/** Ignore pattern-like strings when looking for declarations or call expressions. */
+function codePosition(line: string, index: number): boolean {
+  let quote = '';
+  for(let i=0;i<index;i++) {
+    const ch=line[i];
+    if(quote){if(ch==='\\'){i++;continue;}if(ch===quote)quote='';}
+    else if(ch==='"'||ch==="'"||ch==='`')quote=ch;
+  }
+  return !quote;
+}
+
 /** Syntax observations only: these are not runtime guarantees or authorship. */
 export function implementationSignals(sources: readonly RepositorySource[]): ImplementationSignal[] {
-  const signals: ImplementationSignal[] = [];
+  const groups: ImplementationSignal[][] = [];
   for (const source of sources) {
-    if (/\.(?:md|markdown|txt)$/i.test(source.path)) continue;
-    for (const [index, line] of source.text.split('\n').entries()) {
+    if (/\.(?:md|markdown|txt)$/i.test(source.path) || source.category==='dependencies') continue;
+    const fileSignals: ImplementationSignal[]=[];
+    const byKind=new Map<ImplementationSignal['kind'],number>();
+    for (const {line: lineNumber, code: line} of repositoryCodeLines(source.text)) {
       const add = (kind: ImplementationSignal['kind'], text: string) => {
-        if (signals.length < 180) signals.push({kind, text: text.slice(0, 240),
-          source: {path: source.path, commit: source.commit, blobSha: source.sha, line: index + 1}});
+        if((byKind.get(kind)??0)>=12)return;
+        byKind.set(kind,(byKind.get(kind)??0)+1);
+        fileSignals.push({kind, text: text.slice(0, 240),
+          source: {path: source.path, commit: source.commit, blobSha: source.sha, line: lineNumber}});
       };
+      if (source.category === 'deployment') {
+        if (/^(?:FROM|EXPOSE|ENTRYPOINT|CMD|WORKDIR)\s+|^(?:image|ports|services|kind|replicas|uses|web|worker):/i.test(line)) add('deployment-declaration', line);
+        continue;
+      }
+      const external = line.match(/^import\s+(?:.+?\s+from\s*)?['"]([^.'"][^'"]*)['"]/)
+        ?? line.match(/^import\s+([\w.]+)\s*;$/)
+        ?? line.match(/^(?:from\s+([\w.]+)\s+import|import\s+([\w.]+)(?:\s+as\s+\w+)?$)/);
+      if (external) add('technology-import', external[1] ?? external[2]);
+      if (/^@(?:PreAuthorize|Secured|RolesAllowed|PermitAll|DenyAll|login_required)\b|^(?:app|router)\.use\(\s*[\w$.]*(?:auth|security|jwt)[\w$.]*\s*\)/i.test(line)) add('security-declaration', line);
       const route = line.match(/\b(?:router|app|route)\.(get|post|put|patch|delete|use)\s*\(\s*['"`]([^'"`]+)['"`]/i)
         ?? line.match(/@(Get|Post|Put|Patch|Delete)Mapping\s*\(\s*(?:value\s*=\s*)?["']([^"']+)["']/);
-      if (route) add('route', `${route[1].toUpperCase()} ${route[2]}`);
+      if (route && codePosition(line, route.index ?? 0)) add('route', `${route[1].toUpperCase()} ${route[2]}`);
       const request = line.match(/\b(?:fetch|axios\.(?:get|post|put|delete|patch))\s*\(\s*['"`]([^'"`]+)['"`]/);
-      if (request) add('request', request[1]);
-      for (const match of line.matchAll(/(?:from\s*['"]|require\s*\(\s*['"])(\.[^'"]+)['"]/g)) add('import', match[1]);
-      if (/\b(?:CREATE\s+TABLE|new\s+(?:mongoose\.)?Schema|@Entity|model\s+\w+\s*\{)/i.test(line)) add('schema', line.trim());
+      if (request && codePosition(line, request.index ?? 0)) add('request', request[1]);
+      for (const match of line.matchAll(/(?:from\s*['"]|require\s*\(\s*['"])(\.[^'"]+)['"]/g)) if(codePosition(line, match.index ?? 0)) add('import', match[1]);
+      if (!/^--/.test(line) && /\b(?:CREATE\s+TABLE|new\s+(?:mongoose\.)?Schema|@Entity|model\s+\w+\s*\{)/i.test(line)) add('schema', line.trim());
       const symbol = line.match(/\b(?:class|function|interface|def)\s+(\w+)|\b(?:export\s+)?(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?\(/);
-      if (symbol) add('symbol', symbol[1] ?? symbol[2]);
+      if (symbol && codePosition(line, symbol.index ?? 0)) add('symbol', symbol[1] ?? symbol[2]);
     }
+    const priority:ImplementationSignal['kind'][]=['route','security-declaration','schema','deployment-declaration','request','import','technology-import','symbol'];
+    groups.push(fileSignals.sort((a,b)=>priority.indexOf(a.kind)-priority.indexOf(b.kind)||a.source.line-b.source.line).slice(0,24));
+  }
+  const signals:ImplementationSignal[]=[];
+  // Balance observations across imported files; a large entrypoint cannot consume all slots.
+  for(let round=0;round<24&&signals.length<180;round++)for(const group of groups){
+    if(group[round])signals.push(group[round]);
+    if(signals.length>=180)break;
   }
   return signals;
 }
@@ -102,8 +136,10 @@ export function repositoryEvidenceMap(text: string): string {
   const sources = parseRepositorySources(text);
   if (!sources.length) return '';
   const signals = implementationSignals(sources);
+  const relationships = repositoryRelationships(sources);
   return ['## Source-derived implementation map (not proof of personal contribution)',
     ...sources.map(source => `- ${source.category}: ${source.path} @ ${source.sha}`),
     ...signals.filter(s => s.kind !== 'symbol').slice(0, 45).map(s => `- ${s.kind}: ${s.text} [${s.source.path}:${s.source.line} @ ${s.source.blobSha}]`),
-    'Imports show declared module relationships. Routes show declarations, not proof of deployed behavior. README claims and code observations may conflict. Undocumented technology-choice rationales are unknown.'].join('\n');
+    ...relationships.slice(0, 35).map(r => `- ${r.kind}: ${r.detail} [${r.from.path}:${r.from.line} @ ${r.from.blobSha}] → [${r.to.path}:${r.to.line} @ ${r.to.blobSha}]`),
+    'Relationships are bounded static observations, not proof of runtime calls, authentication enforcement or deployment. Imports show declared module relationships. Routes show declarations, not proof of deployed behavior. README claims and code observations may conflict. Undocumented technology-choice rationales are unknown.'].join('\n');
 }
