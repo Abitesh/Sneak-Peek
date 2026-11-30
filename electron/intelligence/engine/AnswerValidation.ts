@@ -48,8 +48,11 @@ export function validateCanonicalAnswer(request: SneakPeekIntelligenceRequest, r
   // Promotion changes the answer's format, not its validation authority.
   // Preserve explicit user format constraints; screenshot text is not an instruction.
   const effectiveType = promotedScreenCoding && !coding ? 'dsa_question_answer' : plan.answerType;
-  const explicitContract = promotedScreenCoding
-    ? detectExplicitCodingContract(request.manualQuestion ?? request.userMessage ?? plan.question) : null;
+  const requestedContract = detectExplicitCodingContract(request.manualQuestion ?? request.userMessage ?? plan.question);
+  // Code-only and explanation-only are self-contained explicit constraints;
+  // other continuation formats still require the established screen promotion.
+  const explicitContract = promotedScreenCoding || (coding && (requestedContract === 'code_only' || requestedContract === 'explain_only'))
+    ? requestedContract : null;
   const structure = validateAnswerStructure(effectiveType, answer, explicitContract);
   if (!structure.ok) return { reason: isCodingAnswerType(effectiveType) ? 'coding' : 'spoken-format',
     diagnostic: structure.missingSections.join(', ') || 'Honor the requested coding format.',

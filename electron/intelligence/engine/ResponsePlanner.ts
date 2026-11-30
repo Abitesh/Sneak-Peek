@@ -9,6 +9,9 @@ import { asksForExample } from './AnswerQuality';
  * ranks, or selects evidence.
  */
 
+import { detectAnswerStyle } from '../../llm/answerStyle';
+import { detectExplicitCodingContract } from '../../llm/codingFollowup';
+import type { SessionPreferences } from '../../session/SessionPreferences';
 import { formatAnswerPlanForPrompt, type AnswerPlan, type AnswerType } from '../../llm/AnswerPlanner';
 import type { TurnUnderstanding } from '../../context-intelligence/question/question-resolver';
 
@@ -58,6 +61,7 @@ export interface ResponsePlan {
   requestedDurationSeconds?: number;
   answerType?: AnswerType;
   answerStyle?: string;
+  /** Prompt guidance only; never a hard transport or truncation limit. */
   maxTokens?: number;
   /** Provider reasoning ceiling; adapters may enforce model-specific minimums. */
   thinkingBudget?: number;
@@ -65,6 +69,15 @@ export interface ResponsePlan {
   maxSentences?: number;
   rationale: string[];
   actionInstructions?: string;
+  /** Presentation constraints, never source authority or a transport token cap. */
+  presentation?: {
+    omitSavedLength?: boolean;
+    omitSavedFormat?: boolean;
+    codeOnly?: boolean;
+    noCode?: boolean;
+    minimal?: boolean;
+    instruction?: string;
+  };
 }
 
 export interface ResponsePlannerInput {
@@ -73,6 +86,9 @@ export interface ResponsePlannerInput {
   hasNamedProjectEvidence?: boolean;
   documentDraft?: SneakPeekIntelligenceRequest['documentDraft'];
   question: string;
+  /** Unrewritten current turn; a previous question must not set this turn’s format. */
+  originalQuestion?: string;
+  sessionPreferences?: SessionPreferences;
   answerPlan?: AnswerPlan | null;
   action?: SneakPeekConversationAction;
   liveAnswer?: SneakPeekIntelligenceRequest['liveAnswer'];
@@ -99,7 +115,9 @@ function responseShapeSeed(answerType?: AnswerType): ResponseKind | undefined {
 
 function explicitDurationSeconds(question: string): number | undefined {
   const q = question.toLowerCase();
-  const match = q.match(/\b(?:in|within|for|give me|make it|answer in)?\s*(?:about\s+|roughly\s+|a\s+)?(\d+(?:\.\d+)?)\s*[- ]?\s*(seconds?|secs?|minutes?|mins?)\b/i);
+  // A technical duration (e.g. TTL of 30 seconds) is not a delivery target.
+  const match = q.match(/\b(?:in|within|for)\s+(?:about\s+|roughly\s+|a\s+)?(\d+(?:\.\d+)?)\s*[- ]?\s*(seconds?|secs?|minutes?|mins?)\s*[?!.]*$/i);
+  if (!/^(?:(?:please|can you|could you)\s+)?(?:answer|explain|describe|summari[sz]e|tell me|introduce|walk me through|give me|make it|keep it)\b|^(?:in|within)\s+\d/i.test(q)) return undefined;
   if (!match) return undefined;
   const value = Number(match[1]);
   if (!Number.isFinite(value) || value <= 0) return undefined;
@@ -152,14 +170,17 @@ function scopeModeInstructions(text: string | undefined, type: AnswerType | unde
   return selectCustomContextForAnswer(classifyCustomContext(text), type).included.map(chunk => chunk.text).join('\n');
 }
 
-export function planResponse(input: ResponsePlannerInput): ResponsePlan {
+function planResponseCore(input: ResponsePlannerInput): ResponsePlan {
   const question = (input.question || '').trim();
   if (input.answerContext) {
     const snapshot = input.answerContext;
-    const base = planResponse({ ...input, answerContext: undefined,
+    const base = planResponseCore({ ...input, answerContext: undefined,
       answerPlan: input.liveAnswer?.plan ?? snapshot.answerPlan });
     const { resolveCodingPromptSignals } = require('../../llm/codingPromptSignals') as typeof import('../../llm/codingPromptSignals');
-    const signals = resolveCodingPromptSignals({ answerType: snapshot.answerPlan?.answerType, question, surroundingText: snapshot.screenText });
+    const signals = resolveCodingPromptSignals({ answerType: snapshot.answerPlan?.answerType, question, surroundingText: snapshot.screenText,
+      codingTurnPromoted: base.kind === 'coding' });
+    const explicitCoding = detectExplicitCodingContract(input.originalQuestion ?? question);
+    if (signals.codingTask && (explicitCoding === 'code_only' || explicitCoding === 'explain_only')) signals.codingFormat = explicitCoding;
     const activeMode = input.liveAnswer?.mode ?? snapshot.mode ?? null;
     const candidateVoice = !input.action && !input.documentDraft
       && ['technical-interview', 'resume-projects', 'looking-for-work'].includes(activeMode?.templateType ?? '');
@@ -215,7 +236,7 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
   }
   if (input.liveAnswer) {
     const { plan, promptTier } = input.liveAnswer;
-    const presentation = planResponse({ question, answerPlan: plan, turnUnderstanding: input.turnUnderstanding });
+    const presentation = planResponseCore({ question, originalQuestion: input.originalQuestion, answerPlan: plan, turnUnderstanding: input.turnUnderstanding });
     const candidateVoice = ['technical-interview', 'resume-projects', 'looking-for-work'].includes(input.liveAnswer.mode?.templateType ?? '');
     const persona = resolveV2SystemPrompt({ action: 'answer', tier: v2TierForPromptTier(promptTier), activeMode: input.liveAnswer.mode ?? null });
     return {
@@ -230,7 +251,8 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
   }
   const plan = input.answerPlan ?? null;
   const understanding = input.turnUnderstanding ?? null;
-  const duration = understanding?.requestedDuration ?? explicitDurationSeconds(question);
+  const presentationQuestion = (input.originalQuestion ?? question).trim();
+  const duration = explicitDurationSeconds(presentationQuestion);
   // The canonical turn-understanding stage already classifies concise/detailed
   // response shape. Preserve that decision here unless an explicit legacy
   // AnswerPlan style overrides it. Without this bridge, phrases such as
@@ -240,10 +262,12 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
     ? 'detailed'
     : understanding?.responseShape === 'concise'
       ? 'short'
-      : understanding?.responseShape === 'code'
-        ? 'code_only'
-        : undefined;
-  const style = plan?.answerStyle ?? understandingStyle;
+      : undefined;
+  const inheritedStyle = plan?.answerStyle ?? understandingStyle;
+  const detectedStyle = detectAnswerStyle(presentationQuestion).style;
+  const style = detectedStyle !== 'default' ? detectedStyle
+    : understandingStyle ?? (input.originalQuestion === undefined || plan?.question === presentationQuestion
+      ? (inheritedStyle === 'default' ? undefined : inheritedStyle) : undefined);
 
   const answerSeed = plan?.responseShapeSeed ?? responseShapeSeed(plan?.answerType);
   const projectGrounded = Boolean(answerSeed === 'project-grounded' || understanding?.intent === 'project-question');
@@ -254,10 +278,12 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
   const scopedProjectExplanation = input.hasNamedProjectEvidence && projectGrounded
     && /\b(?:describe|explain|summari[sz]e|elaborate|walk me through)\b/i.test(question)
     && !/\b(?:write|generate|implement|show|give|provide)\b[^?!.]{0,50}\b(?:code|function|program|script|query)\b/i.test(question);
-  const coding = !scopedProjectExplanation && Boolean(answerSeed === 'coding' || understanding?.intent === 'coding-request' || understanding?.responseShape === 'code');
+  const noCode = /\b(?:without|no)\s+(?:any\s+)?code\b/i.test(presentationQuestion);
+  const explicitCodingProblem = /\bsolve\s+(?:this|the|a)\s+(?:coding|programming|dsa)\s+(?:problem|challenge)\b/i.test(presentationQuestion);
+  const coding = !noCode && !scopedProjectExplanation && Boolean(explicitCodingProblem || detectExplicitCodingContract(presentationQuestion) === 'code_only' || style === 'code_only' || answerSeed === 'coding' || understanding?.intent === 'coding-request' || understanding?.responseShape === 'code');
 
   const explicitExample = isExampleRequest(question);
-  const explicitSimplification = /\b(?:more simply|simpler|simplify|in simple terms|easier to understand)\b/i.test(question);
+  const explicitSimplification = /\b(?:more simply|simpler|simplify|in simple terms|easier to understand)\b/i.test(presentationQuestion);
   const explicitSummary = isSummaryRequest(question);
   const firstPerson = Boolean(
     plan?.voicePerspective === 'first_person_candidate'
@@ -315,9 +341,11 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
     && !/\b(?:and|or|versus|vs|with|why|how|design|architecture)\b/i.test(question);
   const multiStepRequest = /(?:^|[?.!]\s*)(?:(?:please|can you|could you|how would you)\s+)?(?:design|architect|debug|diagnose|prove)\s+/i.test(question)
     || /\b(?:trade[- ]?offs?|failure modes?|consistency guarantees)\b/i.test(question);
-  const complex = coding || troubleshooting || multiStepRequest;
+  const architectureComparison = /\b(?:compar(?:e|ing|ison)|versus|vs\.?|differences? between|weigh)\b/i.test(question)
+    && /\b(?:architectures?|distributed systems?|designs?|consistency|scalability|trade[- ]?offs?)\b/i.test(question);
+  const complex = coding || troubleshooting || multiStepRequest || architectureComparison;
   const adaptiveDetail = simpleDefinition ? 'concise' : complex ? 'detailed' : 'normal';
-  const explicitStyle = style && !['normal', 'default', 'balanced'].includes(style);
+  const explicitStyle = style && ['one_liner', 'short', 'detailed', 'exam', 'notes', 'approach_first', 'code_only'].includes(style);
   const detailLevel = explicitSimplification ? 'concise'
     : explicitStyle || duration !== undefined ? detailFromStyle(style, duration) : adaptiveDetail;
   rationale.push(simpleDefinition ? 'single definition budget' : complex ? 'multi-step reasoning budget' : 'standard answer budget');
@@ -353,6 +381,87 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
   };
 }
 
+/** Resolve saved presentation once, after classification. No output is truncated. */
+export function planResponse(input: ResponsePlannerInput): ResponsePlan {
+  const plan = planResponseCore(input);
+  // Dedicated actions and document drafts own their rendering contract.
+  if (input.action || input.documentDraft) {
+    return { ...plan, presentation: { omitSavedLength: true, omitSavedFormat: true } };
+  }
+  const question = (input.originalQuestion ?? input.question).trim();
+  const preferences = input.sessionPreferences;
+  const style = plan.answerStyle;
+  const codeOnly = detectExplicitCodingContract(question) === 'code_only' && plan.kind === 'coding';
+  const noCode = /\b(?:without|no)\s+(?:any\s+)?code\b/i.test(question);
+  const minimal = !input.liveAnswer && !input.hasImageOrScreen && !plan.projectGrounded
+    && !plan.firstPerson && plan.kind !== 'coding'
+    && /^(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening))[!.?]*$/i.test(question);
+  const oneWord = /\b(?:in|use|answer in)\s+(?:one|1|a single)\s+word\b/i.test(question);
+  const oneSentence = !oneWord && (style === 'one_liner' || /\b(?:in|use|answer in)\s+(?:a single|one|1)\s+sentence\b/i.test(question));
+  const twoSentences = /\b(?:in|use|answer in)\s+(?:two|2)\s+sentences\b/i.test(question);
+  const exactLength = /\b(?:(?:in|use|within|under|at most|at least|about|exactly|no more than)\s+\d+\s+(?:words?|sentences?|paragraphs?)|as long as|without a length limit)\b/i.test(question);
+  const requestedDetail = /\b(?:in (?:full )?detail|in[- ]depth|detailed (?:answer|explanation)|elaborate|thoroughly|comprehensively|expand on)\b/i.test(question) ? 'detailed'
+    : /\b(?:briefly|concisely|keep it short|short answer|in short)\b/i.test(question) ? 'concise' : undefined;
+  const explicitLength = Boolean(requestedDetail || plan.requestedDurationSeconds !== undefined || exactLength || oneWord || oneSentence || twoSentences
+    || ['short', 'detailed', 'exam', 'notes', 'approach_first', 'code_only'].includes(style ?? '')
+    || /\b(?:simpler|simplify|more simply|in simple terms|easier to understand|longer|shorter|expand)\b/i.test(question));
+  const prose = /\b(?:no|without)\s+bullets?\b|\b(?:as|in)\s+(?:a\s+)?(?:paragraphs?|prose)\b/i.test(question);
+  const table = /\b(?:as|in)\s+(?:a\s+)?table\b|\btabular format\b/i.test(question);
+  const bullets = !prose && !table && (style === 'bullets' || style === 'notes'
+    || /\b(?:in|as|use)\s+(?:a\s+)?bullet(?:s| points| list)\b/i.test(question));
+  const explicitFormat = Boolean(oneWord || oneSentence || twoSentences || prose || table || bullets || codeOnly
+    || ['exam', 'star', 'approach_first'].includes(style ?? ''));
+  const complex = (plan.thinkingBudget ?? 0) > 0;
+  // Medium is the adaptive default. Saved short/long affects delivery only,
+  // never reasoning effort, evidence selection or code completeness.
+  const adaptLength = minimal || (!explicitLength && preferences?.length === 'medium' && (plan.detailLevel !== 'normal' || complex));
+  if (requestedDetail && plan.requestedDurationSeconds === undefined && !codeOnly) {
+    plan.detailLevel = requestedDetail;
+    plan.maxTokens = maxTokensFor(requestedDetail, plan.kind);
+    plan.maxSentences = maxSentencesFor(requestedDetail, plan.spoken, plan.kind);
+  }
+  if (preferences && !explicitLength && !minimal && preferences.length !== 'medium') {
+    plan.detailLevel = preferences.length === 'short' ? 'concise' : 'detailed';
+    if (plan.kind !== 'coding') {
+      plan.maxTokens = maxTokensFor(plan.detailLevel, plan.kind);
+      plan.maxSentences = maxSentencesFor(plan.detailLevel, plan.spoken, plan.kind);
+    }
+  }
+  if (plan.kind !== 'coding') {
+    if (minimal || oneWord || oneSentence || twoSentences || prose) plan.format = 'prose';
+    else if (table) plan.format = 'structured';
+    else if (bullets) plan.format = 'bullets';
+    else if (!explicitFormat && preferences) plan.format = preferences.format === 'bullets' ? 'bullets' : preferences.format === 'script-bullets' ? 'structured' : 'prose';
+    if (minimal || oneWord || oneSentence || twoSentences) {
+      plan.detailLevel = 'concise';
+      plan.maxSentences = oneWord ? undefined : twoSentences ? 2 : 1;
+      plan.maxTokens = minimal || oneWord ? 80 : 160;
+      if (minimal) plan.thinkingBudget = 0;
+    } else if (exactLength && plan.requestedDurationSeconds === undefined) {
+      // A free-form explicit word/paragraph target is handled in the prompt.
+      // Do not send a contradictory inferred sentence or token target.
+      plan.maxTokens = undefined;
+      plan.maxSentences = undefined;
+    }
+  }
+  const instruction = minimal ? 'Reply naturally in one brief sentence. Do not add a script, bullets, or an unsolicited explanation.'
+    : codeOnly ? 'Return only the complete requested code, in a fenced block; no prose.'
+    : oneWord && plan.kind !== 'coding' ? 'Use exactly one word.'
+    : oneSentence && plan.kind !== 'coding' ? 'Use exactly one sentence.'
+    : twoSentences && plan.kind !== 'coding' ? 'Use exactly two sentences.'
+    : table ? 'Use a table for the requested comparison or information.'
+    : prose ? 'Use prose without bullets.'
+    : bullets ? 'Use the requested bullet format.'
+    : undefined;
+  plan.presentation = {
+    omitSavedLength: explicitLength || adaptLength || codeOnly,
+    omitSavedFormat: explicitFormat || minimal || plan.kind === 'coding',
+    codeOnly, noCode, minimal, instruction: [instruction, noCode ? 'Do not include code.' : undefined].filter(Boolean).join(' ') || undefined,
+  };
+  if (minimal) plan.rationale.push('minimal conversational delivery');
+  return plan;
+}
+
 export function formatResponsePlanForPrompt(plan: ResponsePlan): string {
   const lines = [
     '<response_plan>',
@@ -369,6 +478,7 @@ export function formatResponsePlanForPrompt(plan: ResponsePlan): string {
   }
   if (plan.maxTokens !== undefined) lines.push(`  <max_tokens>${plan.maxTokens}</max_tokens>`);
   if (plan.maxSentences !== undefined) lines.push(`  <max_sentences>${plan.maxSentences}</max_sentences>`);
+  if (plan.presentation?.instruction) lines.push(`  <presentation_instruction>${plan.presentation.instruction}</presentation_instruction>`);
   lines.push('  <instruction>Answer the resolved question using the selected context. Do not change context selection based on this plan.</instruction>');
   lines.push('</response_plan>');
   return lines.join('\n');

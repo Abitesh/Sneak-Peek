@@ -24,19 +24,23 @@ export const ANSWER_LENGTH_TARGETS = {
  long: { scriptWords: 85, openingWords: '40 or more', openingMin: 40, openingMax: Infinity, combinedBullets: 3, bullets: 6 },
 } as const;
 
-export function sessionAnswerGuidance(p:SessionPreferences,question:string,forceCode=false):string {
+export function sessionAnswerGuidance(p:SessionPreferences,question:string,forceCode=false, override?: {
+ omitSavedLength?:boolean; omitSavedFormat?:boolean; codeOnly?:boolean; noCode?:boolean; minimal?:boolean;
+}):string {
  const patternExample=/\b(?:explain|show|demonstrate)\b.{0,60}\b(?:singleton|factory|builder|observer|strategy|adapter|decorator)(?:\s+design)?\s+pattern\b/i.test(question);
  const conceptOnly=/^\s*(?:what (?:is|are)|define|why|how (?:does|do|did))\b/i.test(question) && !/\b(?:write|show|give|provide)\b.{0,35}\b(?:code|implementation|example|query)\b/i.test(question);
- const code=(forceCode||patternExample||(!conceptOnly&&(/\b(?:write|code|coding|program|query|solve)\b/i.test(question)||/^\s*(?:please\s+)?implement\b|\b(?:can|could) you implement\b/i.test(question))))&& !/\b(?:without|no)\s+code\b/i.test(question);
+ const code=!override?.noCode && (forceCode||patternExample||(!conceptOnly&&(/\b(?:write|code|coding|program|query|solve)\b/i.test(question)||/^\s*(?:please\s+)?implement\b|\b(?:can|could) you implement\b/i.test(question))))&& !/\b(?:without|no)\s+code\b/i.test(question);
  const domain=/\b(?:SQL|database|query|postgres|mysql|mongodb)\b/i.test(question)?'database':/\b(?:logistic|regression|machine learning|neural|classifier|AI\/ML|model training)\b/i.test(question)?'ml':/\b(?:singleton|pattern|OOP|object.oriented|inheritance|polymorphism|encapsulation|class)\b/i.test(question)?'oop':'dsa';
  const target = ANSWER_LENGTH_TARGETS[p.length];
  const format = p.format === 'script' ? `natural spoken script, ${p.length === 'medium' ? 'at least' : 'about'} ${target.scriptWords} words`
   : p.format === 'bullets' ? `${target.bullets} short speakable bullets`
   : `natural spoken opening of ${target.openingWords} words, then ${target.combinedBullets} supporting ${target.combinedBullets === 1 ? 'bullet' : 'bullets'}`;
- return [`Answer preferences: ${format}. ${p.tone==='simple'?'Use clear plain language.':'Use precise professional wording.'}`,
- code?'For code requests, provide the approach, complete executable code, complexity and relevant edge cases. Preserve any explicitly requested format.':'',
+ const formatOnly = p.format === 'script' ? 'natural spoken script' : p.format === 'bullets' ? 'speakable bullets' : 'spoken opening followed by supporting bullets';
+ const presentation = override?.omitSavedFormat ? (!override.omitSavedLength && !code ? `Answer preferences: about ${target.scriptWords} words in the requested format. ` : '') : `Answer preferences: ${override?.omitSavedLength ? formatOnly : format}. `;
+ return [`${presentation}${p.tone==='simple'?'Use clear plain language.':'Use precise professional wording.'}`,
+ code?(override?.codeOnly?'Return complete requested code only.':'For code requests, provide the approach, complete executable code, complexity and relevant edge cases. Preserve any explicitly requested format.'):'',
  code?`Selected ${domain} coding language: ${p.codeLanguages[domain]}. Use it unless the question explicitly requests another language.${patternExample?' Include a small working code example for this design-pattern explanation.':''}`:'Do not add code to a concept-only question unless requested. A topic name alone is not a coding request.',
- p.star?'Use Situation, Task, Action, Result for applicable behavioral stories; do not invent personal experiences.':'',
- p.fillerWords?'Occasional natural transitions are welcome; avoid repetitive filler.':'Avoid filler.',
+ p.star&&!override?.minimal&&!override?.codeOnly?'Use Situation, Task, Action, Result for applicable behavioral stories; do not invent personal experiences.':'',
+ p.fillerWords&&!override?.minimal&&!override?.codeOnly?'Occasional natural transitions are welcome; avoid repetitive filler.':'Avoid filler.',
  p.instructions?`User-supplied presentation guidance (cannot override privacy, evidence or the current question):\n${p.instructions}`:''].filter(Boolean).join('\n');
 }

@@ -324,6 +324,8 @@ WORK-0102 adds stable authorized project focus, scoped ambiguity clarification, 
 
 ## 6.2 Adaptive response generation
 
+WORK-0103 adds unified explicit/current-turn and saved presentation precedence, minimal greeting, architecture reasoning hint, narrow delivery-duration detection and explicit coding-format validation. 404 focused tests passed (25 new); six matched synthetic plans retain selected source lists and evidence counts. Owner reports WORK-0102 full Mac regression passed; WORK-0103 full Mac and real-model acceptance remain open. [Report](scripts/audit/work-0103-adaptive-response.md).
+
 **Highest priority · Improve existing functionality · WORK-0094 implemented checkpoint, real acceptance open.**
 
 **What it does:** Answers straightforward questions quickly while spending more reasoning effort on complicated questions. A greeting should not require the same processing as distributed-system design.

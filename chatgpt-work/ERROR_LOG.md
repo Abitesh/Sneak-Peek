@@ -1,5 +1,17 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-168 — Saved presentation precedence and contradictory prompt targets (WORK-0103)
+
+Synthetic fixtures reproduce explicit bullet/word/sentence requests overridden or contradicted by saved format/length. Resolve once in ResponsePlanner; full/compact prompt consume the same constraints. Explicit action/draft and code format preserved. Narrow regression evidence only.
+
+## ERR-169 — Delivery duration and architecture reasoning misclassification (WORK-0103)
+
+Synthetic baseline treats technical durations as requested response length and explicit architecture comparison as ordinary reasoning. Narrow tested duration cues and allocate existing reasoning hint independent of visible length. No live latency or provider compatibility claim.
+
+## ERR-170 — Explicit coding response shape and validator mismatch (WORK-0103)
+
+Synthetic explicit coding problem falls through to generic shape; a clean code-only DSA block is rejected for missing default sections. Narrow cue and explicit format contract reuse repair both; no coding execution or verification call added. [Report](../scripts/audit/work-0103-adaptive-response.md).
+
 ## ERR-166 — Project continuity, identity ambiguity and correction query loss (WORK-0102)
 
 Synthetic reproduction: overlapping names can select wrong/multiple identities, an unrelated generated answer can revive prior project focus, and correction/elaboration can drop requested components. Repair adds stable authorized IDs, longest complete matches, scoped ambiguity, completed-pair checks and query preservation. No live-user wrong-answer reproduction claimed.

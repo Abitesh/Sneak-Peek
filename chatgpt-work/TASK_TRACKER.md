@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0103 / TASK-0017 — Adaptive response generation (6.2, 2026-11-30)
+
+**In progress.** Owner reports committed WORK-0102 with Mac builds/typecheck, 2,325 intelligence/9,050 Electron/46 Projects & Practice passes. WORK-0103 implements unified presentation precedence, minimal greeting, adaptive architecture reasoning, duration and coding contract repairs. 404 focused passes (25 new; baseline 4/25), narrow SessionPreferences strict check passed. Six matched synthetic plans preserve required sources/evidence counts. Full Mac regression, provider compatibility and real-model quality/latency acceptance remain open. [Report](../scripts/audit/work-0103-adaptive-response.md).
+
 ## WORK-0102 / TASK-0017 — Conversation understanding (6.1, 2026-11-30)
 
 **In progress.** Stable project identity, longest complete names, ambiguity, corrections, component follow-ups, multilingual patterns and completed-turn/source checks implemented; no-private derived referents restricted. Focused 338/338 on transpiled source (21 new; baseline 1/21), narrow ProjectFileScope strict typecheck passed. Owner reported WORK-0101 macOS builds/typecheck and 2,304 intelligence / 9,050 Electron / 46 Projects & Practice passes, zero failures. WORK-0102 full build, desktop/phone/speech and real-model acceptance remain open. [Report](../scripts/audit/work-0102-conversation-understanding.md).

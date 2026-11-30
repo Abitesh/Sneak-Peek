@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0103 — Adaptive response checkpoint (2026-11-30)
+
+Based on uploaded WORK-0099 plus accepted WORK-0100/0101/0102 patches. Owner confirms WORK-0102 committed and reports successful Mac regression. WORK-0103 404 focused passes (25 new, baseline 4/25); six synthetic plan comparisons preserve sources/evidence. Apply single patch, run full Mac verification, keep A1/6.1/6.2/6.8 and Phase 1 real-model acceptance open. [Report](../scripts/audit/work-0103-adaptive-response.md).
+
 ## WORK-0102 — Conversation understanding checkpoint (2026-11-30)
 
 Based on uploaded WORK-0099 source plus accepted WORK-0100 and WORK-0101 patches. Owner confirms WORK-0101 committed; owner-provided tests passed. WORK-0102 338 focused passes, 21 new tests; matched synthetic baseline replay 1 pass/20 fail. Apply single patch, run full macOS verification, then proceed to 6.2 if no regressions. 6.1, A1 and 6.8 real-model acceptance remain open. [Report](../scripts/audit/work-0102-conversation-understanding.md).

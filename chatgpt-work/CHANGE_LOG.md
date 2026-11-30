@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0103 / TASK-0017 — Adaptive response generation (2026-11-30)
+
+Unified current-question and saved presentation precedence, minimal greeting, architecture reasoning hint, explicit duration distinction, coding-problem and explicit coding-format validation. 404 focused passes (25 new), six matched budget fixtures preserve required sources/evidence counts. Full Mac and actual model acceptance open. [Report](../scripts/audit/work-0103-adaptive-response.md).
+
 ## WORK-0102 / TASK-0017 — Scoped conversation understanding (2026-11-30)
 
 Resolved overlapping project names and aliases, corrections, stable focus and scoped clarification; retained component queries and restricted derived referents to eligible completed turns and mode. 338 focused passes (21 new); no added verification/model-classifier calls. [Report](../scripts/audit/work-0102-conversation-understanding.md).

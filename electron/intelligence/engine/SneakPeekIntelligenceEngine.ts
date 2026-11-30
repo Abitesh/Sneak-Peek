@@ -383,6 +383,8 @@ export class SneakPeekIntelligenceEngine {
     });
     const responsePlan = request.repair?.responsePlan ?? planResponse({
       question: turnUnderstanding.question || resolvedQuestion,
+      originalQuestion: request.manualQuestion ?? request.userMessage,
+      sessionPreferences: request.activeContext?.sessionPreferences,
       turnUnderstanding,
       action: request.action,
       documentDraft: request.documentDraft,
@@ -391,14 +393,6 @@ export class SneakPeekIntelligenceEngine {
       hasImageOrScreen: Boolean(request.imageAnalysis || request.screenContext),
       hasNamedProjectEvidence: Boolean(request.activeContext?.projectName && evidencePack.items.some(item => item.canonicalSource === 'project_knowledge')),
     });
-    const preferences=request.activeContext?.sessionPreferences;
-    if(preferences&&!request.repair&&!request.documentDraft){
-      const explicitDetail=/\b(?:in detail|detailed|briefly|brief|concise|short|one sentence|two sentences|elaborate)\b/i.test(turnUnderstanding.question);
-      if(!explicitDetail && responsePlan.requestedDurationSeconds === undefined && preferences.length !== 'medium'){responsePlan.detailLevel=preferences.length==='short'?'concise':preferences.length==='long'?'detailed':'normal';
-        responsePlan.maxSentences=responsePlan.kind==='coding'?undefined:preferences.length==='short'?4:preferences.length==='long'?14:8;
-        responsePlan.maxTokens=responsePlan.kind==='coding'?1800:preferences.length==='short'?350:preferences.length==='long'?1100:650;}
-      if(responsePlan.kind!=='coding')responsePlan.format=preferences.format==='bullets'?'bullets':preferences.format==='script-bullets'?'structured':'prose';
-    }
     const intent = this.mapIntent(turnUnderstanding.intent);
     const responseType = responsePlan.kind === 'coding' ? 'coding-answer' : this.resolveResponseType(request, intent);
 

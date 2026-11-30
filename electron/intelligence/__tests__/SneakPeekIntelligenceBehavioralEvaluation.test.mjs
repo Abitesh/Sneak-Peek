@@ -284,7 +284,9 @@ test('M — explicit concise request stays concise', async () => {
     assertResult: ({ result }) => {
       assert.equal(result.turnUnderstanding.responseShape, 'concise');
       assert.equal(result.responsePlan.detailLevel, 'concise');
-      assert.match(result.prompt.finalPrompt, /<max_sentences>4<\/max_sentences>/);
+      assert.equal(result.responsePlan.maxSentences, 1);
+      assert.match(result.prompt.finalPrompt, /<max_sentences>1<\/max_sentences>/);
+      assert.match(result.prompt.finalPrompt, /Use exactly one sentence/);
     },
   });
 });
