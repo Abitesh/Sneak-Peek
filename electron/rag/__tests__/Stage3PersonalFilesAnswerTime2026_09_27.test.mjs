@@ -47,6 +47,11 @@ async function makeChatSearchManager({ personalHits = [], modeHits = [] } = {}) 
   const personalCalls = [];
   const modeCalls = [];
   const manager = Object.create(RAGManager.prototype);
+  // This fixture has no project links; the availability probe must still run.
+  manager.db = { prepare(sql) {
+    assert.match(sql, /sqlite_master.*project_knowledge_sources/);
+    return { get: () => undefined };
+  } };
   manager.queryPlanner = new RagQueryPlanner();
   manager.getSourceManagers = () => ({
     modesManager: {

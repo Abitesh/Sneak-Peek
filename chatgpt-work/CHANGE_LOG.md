@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0106 / TASK-0013 — A2 availability regression correction (2026-11-30)
+
+Scope project authority to actual personal candidates, preserve nonpersonal retrieval on authority failure, retain strict failure and pre/post-rerank gates. Correct fixture schema and source-contract assertions; five new safety regressions. Matched replay 0/12 to 12/12; 503 distinct selected passes. Native rerun pending. [Report](../scripts/audit/work-0106-project-availability-regression.md).
+
 ## WORK-0105 / TASK-0013 — Repository indexing and authorization
 
 One-shot authorized private import, managed per-file revision snapshots, availability gates, independent-file ownership and bounded expanded selection; static middleware relationships. 449 selected passes; native integration pending. [Report](../scripts/audit/work-0105-repository-indexing.md).

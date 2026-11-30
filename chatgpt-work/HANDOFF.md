@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0106 — A2 regression correction (2026-11-30)
+
+Apply only this corrective patch to the already applied WORK-0105 tree (do not reverse or reapply WORK-0105). Run focused affected tests using the normal Electron build, then full Mac verification including Projects & Practice, which was not reached in the owner log. Do not advance A3 or close A2 until remaining evidence is reviewed. [Report](../scripts/audit/work-0106-project-availability-regression.md).
+
 ## WORK-0105 — A2 checkpoint 2 (2026-11-30)
 
 Apply one patch, no duplicate source files. Run full Mac verification (12 new project tests), then verify real authorized private import and unchanged-file indexing across relaunch. Do not expose PATs. No persistent credential store; restricted offline snapshots retained until local revocation/deletion. A2, A3.2/A3.3 and Phase 1 production acceptance remain open. [Report](../scripts/audit/work-0105-repository-indexing.md).

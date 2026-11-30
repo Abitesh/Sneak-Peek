@@ -191,6 +191,8 @@ Also test "Explain the flow", "How does the database work?", "What alternatives 
 
 ## A2 — Project Intelligence needs further improvement (P0/P1, TASK-0013 / 6.3)
 
+WORK-0106 **In progress** corrective checkpoint: WORK-0105 owner Mac 12 Electron failures reproduced and repaired in controlled replay. Project authority remains fail-closed for personal evidence; unrelated sources are not blocked by irrelevant project lookups. 69 affected RAG, 404 engine and 30 repository selected passes. Full Mac rerun and A2 live acceptance pending. [Report](scripts/audit/work-0106-project-availability-regression.md).
+
 WORK-0105 **In progress** checkpoint: one-shot private GitHub import with copy/provider consent, persisted per-file snapshot identity, unchanged source reuse and changed-source retirement, local availability/ownership gates, optional 80-file bound and static middleware links. 449 selected passes; controlled SQLite reopen passed. Native integration, live private import/revocation, actual embedding reuse, deeper dynamic relationships and large-repo coverage remain open. [Report](scripts/audit/work-0105-repository-indexing.md).
 
 WORK-0104 **In progress** checkpoint: verified public blob identity, deployment-aware bounded selection, public in-process unchanged-blob transfer reuse, same-revision static relationships and scoped deployment/authentication queries. 439 selected passes; full Mac, private authorization, persistent per-file incremental indexing, deeper architecture/call graph and production acceptance remain open. [Report](scripts/audit/work-0104-repository-understanding.md).

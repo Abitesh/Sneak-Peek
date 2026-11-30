@@ -1,5 +1,9 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-177 — Project availability lookup breaks RAG regression harnesses (WORK-0106)
+
+Owner Mac WORK-0105 Electron suite: 12 failures (10 availability lookup failures, 2 outdated source assertions). Scoped correction skips irrelevant database reads, fails closed for unverifiable personal results, preserves nonpersonal results and final relevance gate. 12/12 owner-reported cases replayed green, 5/5 new safety cases; full native rerun pending. [Report](../scripts/audit/work-0106-project-availability-regression.md).
+
 ## ERR-175 — Repository aggregate revision invalidation / authorization (WORK-0105)
 
 Implemented per-file source identity and trusted persisted snapshot metadata, authenticated import and unavailable-source filters. Controlled SQLite reopen and importer regressions passed; actual native RAG/credentialed acceptance pending.

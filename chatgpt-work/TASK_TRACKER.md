@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0106 / TASK-0013 — A2 availability regression correction (2026-11-30)
+
+**In progress.** Owner WORK-0105 builds/typecheck and intelligence passed; Electron 12 failed; Projects & Practice not reached. Corrective checkpoint 69 affected RAG + 404 engine + 30 repository selected passes, controlled SQL fixture. Full Mac rerun, live private import and real embedding reuse still required. [Report](../scripts/audit/work-0106-project-availability-regression.md).
+
 ## WORK-0105 / TASK-0013 — A2 checkpoint 2 (2026-11-30)
 
 **In progress.** WORK-0104 owner Mac verification passed. Implemented private import and persistent revision identity/reuse, with explicit authorization and local storage/provider consent. 449 selected passes, controlled SQLite reopen passed, native integration and live acceptance pending. [Report](../scripts/audit/work-0105-repository-indexing.md).

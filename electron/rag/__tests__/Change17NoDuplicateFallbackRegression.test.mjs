@@ -92,6 +92,11 @@ test('CHG-17 engine evidence adapter rejects a non-project even if its source ID
 
 test('CHG-17 planned project fallback enforces both project type and selected file IDs', async () => {
   const manager = Object.create(RAGManager.prototype);
+  // This fixture has no project links; the availability probe must still run.
+  manager.db = { prepare(sql) {
+    assert.match(sql, /sqlite_master.*project_knowledge_sources/);
+    return { get: () => undefined };
+  } };
   manager.getConversationForRetrieval = () => undefined;
   manager.rerankCanonicalResults = async (_query, results) => results;
   manager.gateCanonicalResults = (results) => results;

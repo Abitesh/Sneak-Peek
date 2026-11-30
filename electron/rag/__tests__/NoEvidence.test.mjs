@@ -54,7 +54,7 @@ test('Change 16: unified manager gates canonical results before returning them',
   assert.match(source, /private gateCanonicalResults\(\s*results: RagSearchResult\[\],\s*query: string,/);
   assert.match(source, /evaluateRagRelevanceGate\(/);
   assert.match(source, /hasQuestionSpecificRelevance\(/);
-  assert.match(source, /const finalResults = this\.gateCanonicalResults\(results\.slice\(0, topK\), normalizedQuery/);
+  assert.match(source, /results\.splice\(0, results\.length, \.\.\.this\.filterAvailablePersonalResults\(results, options\.failOnSourceError === true\)\);\s*const finalResults = this\.gateCanonicalResults\(results\.slice\(0, topK\), normalizedQuery/);
   assert.match(source, /toRagSearchResponse\(/);
   assert.match(source, /status: 'no_relevant_evidence'/);
 });

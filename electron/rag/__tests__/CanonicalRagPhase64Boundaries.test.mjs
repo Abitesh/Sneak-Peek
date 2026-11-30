@@ -100,7 +100,11 @@ describe('Change 25 Phase 6.4 canonical shadow boundaries', () => {
     assert.match(prompt, /manager\.searchRelevantAsync\(question, 6\)/);
 
     assert.match(ipc, /personal-files:search/);
-    assert.match(ipc, /const results = getPersonalKnowledgeManager\(\)\.search\(query\)/);
+    const search = ipc.slice(ipc.indexOf("safeHandle('personal-files:search'"));
+    assert.match(search, /const managed\s*=\s*getProjectKnowledgeManager\(\)\.managedRepositorySourceIds\(\)/);
+    assert.match(search, /const independent\s*=.*\.filter\(.*!managed\.has\(file\.id\)\).*\.map\(.*file\.id\)/);
+    assert.match(search, /const results = getPersonalKnowledgeManager\(\)\.search\(query,\s*undefined,\s*independent\)/);
+    assert.ok(search.indexOf('.search(query,') < search.indexOf('observeCanonicalRagShadowIfEnabled(query'));
     assert.match(ipc, /observeCanonicalRagShadowIfEnabled\(query/);
   });
 

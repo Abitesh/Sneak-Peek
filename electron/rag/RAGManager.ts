@@ -751,6 +751,18 @@ console.warn('[RAGManager] Conversation context unavailable; continuing without 
 return undefined;
 }
 }
+/** Project authority applies only to personal evidence. A failed authority
+ * read must never admit personal results, but must not break unrelated sources. */
+private filterAvailablePersonalResults(results: RagSearchResult[], failOnSourceError = true): RagSearchResult[] {
+  if (!results.some(result => result.source?.sourceType === 'personal')) return results;
+  try {
+    const blocked = unavailableProjectSourceIds(this.db);
+    return results.filter(result => result.source?.sourceType !== 'personal' || !blocked.has(String(result.source.id)));
+  } catch {
+    if (failOnSourceError) throw new Error('Personal source availability could not be verified.');
+    return results.filter(result => result.source?.sourceType !== 'personal');
+  }
+}
 private gateCanonicalResults(
 results: RagSearchResult[],
 query: string,
@@ -838,7 +850,7 @@ if (input.projectFilesOnly && input.projectFileIds?.length === 0) {
 
 const query = String(input.query ?? '').trim();
 if (!query) return cancelled();
-const available=(results:RagSearchResult[])=>{if(input.sourceType!=='personal')return results;const blocked=unavailableProjectSourceIds(this.db);return results.filter(r=>!blocked.has(String(r.source?.id??'')));};
+const available = (results: RagSearchResult[]) => this.filterAvailablePersonalResults(results);
 const cacheIds = input.sourceType === 'personal' && input.projectFilesOnly && input.projectFileIds?.length ? [...new Set(input.projectFileIds)].sort() : undefined;
 let cacheSpace: string | undefined;
 try {cacheSpace = this.embeddingPipeline?.getActiveSpaceKey?.();} catch { /* cold embedder: cache key remains local and bounded */ }
@@ -1361,7 +1373,7 @@ void observeCanonicalRagShadowIfEnabled(normalizedQuery, {
 // Final common-layer fusion boundary: source adapters provide candidates,
 // then cross-source union-by-chunk-id, then the shared BGE reranker, then
 // the public top-K / relevance gate.
-{const blocked=unavailableProjectSourceIds(this.db);results.splice(0, results.length, ...dedupeRagSearchResults(results.filter(r=>r.source?.sourceType!=='personal'||!blocked.has(String(r.source.id)))));}
+results.splice(0, results.length, ...dedupeRagSearchResults(this.filterAvailablePersonalResults(results, options.failOnSourceError === true)));
 if (options.allowRerank !== false) {
 try {
 const reranked = await this.rerankCanonicalResults(
@@ -1389,7 +1401,7 @@ if (canonicalReadEnabled && canonicalReadFallbacks.length > 0) {
       );
     }
   }
-  {const blocked=unavailableProjectSourceIds(this.db);results.splice(0, results.length, ...dedupeRagSearchResults(results.filter(r=>r.source?.sourceType!=='personal'||!blocked.has(String(r.source.id)))));}
+  results.splice(0, results.length, ...dedupeRagSearchResults(this.filterAvailablePersonalResults(results, options.failOnSourceError === true)));
 } else {
   console.warn('[RAGManager] Canonical rerank failure without canonical fallback source:', error);
 }
@@ -1398,8 +1410,9 @@ if (canonicalReadEnabled && canonicalReadFallbacks.length > 0) {
 results.sort((a, b) => b.score - a.score);
 let spaceKey: string | null = null;
 try { spaceKey = this.embeddingPipeline?.getActiveSpaceKey?.() ?? null; } catch { spaceKey = null; }
-const blocked=unavailableProjectSourceIds(this.db);
-const finalResults = this.gateCanonicalResults(results.filter(r=>r.source?.sourceType!=='personal'||!blocked.has(String(r.source.id))).slice(0, topK), normalizedQuery, spaceKey);
+// Recheck after asynchronous reranking, before top-K selection and evidence release.
+results.splice(0, results.length, ...this.filterAvailablePersonalResults(results, options.failOnSourceError === true));
+const finalResults = this.gateCanonicalResults(results.slice(0, topK), normalizedQuery, spaceKey);
 if (finalResults.length === 0) {
 return finishSearch({
 originalQuery,
