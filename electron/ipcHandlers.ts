@@ -27,6 +27,7 @@ import { toChatAnswerContract, chatAnswerIpcFields } from './rag/chatAnswerContr
 import { ProviderStatusRegistry } from './services/ProviderStatusRegistry';
 import { SkillsManager } from './services/SkillsManager';
 import { SAFE_DOCUMENT_EXTENSIONS } from './services/SafeDocumentTextExtractor';
+import { requestLocalDocumentOcr } from './services/DocumentOcrConsent';
 import { DEFAULT_BUILTIN_SKILL_IDS, type SkillUploadPayload } from './services/skills/SkillValidator';
 import { TRIAL_SENTINEL_KEY, DOM_CONTEXT_MAX_CHARS } from './config/constants';
 import { AI_RESPONSE_LANGUAGES, RECOGNITION_LANGUAGES } from './config/languages';
@@ -11718,7 +11719,7 @@ error: 'Profile Intelligence is not available in this build. The required Knowle
 };
 }
 const { DocType } = require('../premium/electron/knowledge/types');
-const result = await orchestrator.ingestDocument(resolvedPath, DocType.RESUME);
+const result = await orchestrator.ingestDocument(resolvedPath, DocType.RESUME, requestLocalDocumentOcr);
 if (!result?.success && path.extname(resolvedPath).toLowerCase() === '.doc') {
 return { success: false, error: 'Legacy Word .doc files are not supported. Save the file as .docx and upload it again.' };
 }
@@ -11916,7 +11917,7 @@ error: 'Profile Intelligence is not available in this build. The required Knowle
 };
 }
 const { DocType } = require('../premium/electron/knowledge/types');
-const result = await orchestrator.ingestDocument(resolvedPath, DocType.JD);
+const result = await orchestrator.ingestDocument(resolvedPath, DocType.JD, requestLocalDocumentOcr);
 if (!result?.success && path.extname(resolvedPath).toLowerCase() === '.doc') {
 return { success: false, error: 'Legacy Word .doc files are not supported. Save the file as .docx and upload it again.' };
 }

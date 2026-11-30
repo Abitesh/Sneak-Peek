@@ -16,6 +16,7 @@ import * as path from 'path';
 import { randomUUID } from 'node:crypto';
 import type { DatabaseManager } from '../../../electron/db/DatabaseManager';
 import { extractSafeDocumentText } from '../../../electron/services/SafeDocumentTextExtractor';
+import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../../../electron/services/DocumentExtractionCoverage';
 import { isIntelligenceFlagEnabled } from '../../../electron/intelligence/intelligenceFlags';
 import { planAnswer } from '../../../electron/llm/AnswerPlanner';
 import { isLayerAllowed } from '../../../electron/llm/contextRoute';
@@ -323,10 +324,10 @@ export class KnowledgeOrchestrator {
     return (this.ingestPending.get(docType) ?? 0) > 0;
   }
 
-  async ingestDocument(filePath: string, docType: DocType): Promise<DocumentIngestResult> {
+  async ingestDocument(filePath: string, docType: DocType, requestPdfOcr?: () => Promise<boolean>): Promise<DocumentIngestResult> {
     this.ingestPending.set(docType, (this.ingestPending.get(docType) ?? 0) + 1);
     const preceding = this.ingestChains.get(docType) ?? Promise.resolve();
-    const running = preceding.catch(() => {}).then(() => this.ingestDocumentCore(filePath, docType));
+    const running = preceding.catch(() => {}).then(() => this.ingestDocumentCore(filePath, docType, requestPdfOcr));
     // A rejected ingest must not poison the queue or leave the panel busy.
     const settled = running.then(() => {}, () => {});
     this.ingestChains.set(docType, settled);
@@ -342,7 +343,7 @@ export class KnowledgeOrchestrator {
     }
   }
 
-  private async ingestDocumentCore(filePath: string, docType: DocType): Promise<DocumentIngestResult> {
+  private async ingestDocumentCore(filePath: string, docType: DocType, requestPdfOcr?: () => Promise<boolean>): Promise<DocumentIngestResult> {
     try {
       if (!fs.existsSync(filePath)) {
         return {
@@ -356,7 +357,7 @@ export class KnowledgeOrchestrator {
       // or throws an error on failure
       let extraction: any;
       try {
-        extraction = await extractSafeDocumentText(filePath);
+        extraction = await (requestPdfOcr ? extractSafeDocumentText(filePath,{requestPdfOcr}) : extractSafeDocumentText(filePath));
       } catch (err: any) {
         return {
           success: false,
@@ -365,6 +366,7 @@ export class KnowledgeOrchestrator {
       }
 
       const rawText = extraction.content || '';
+      if(extractionNeedsOcr(rawText,extraction.pageCount,extraction.extractedPageCount))return {success:false,error:INCOMPLETE_EXTRACTION_MESSAGE};
 
       // Parse based on document type using LLM if available
       let parsedData: any = {};
@@ -390,7 +392,7 @@ export class KnowledgeOrchestrator {
           }
           parsedData = this.normalizedResume(parsedData);
           parsedData._extraction_mode = usedLLM ? 'llm' : 'heuristic';
-          this.activeResume = { raw_text: rawText, structured_data: parsedData };
+          if (!extraction.usedLocalOcr) this.activeResume = { raw_text: rawText, structured_data: parsedData };
           documentId = `resume-${randomUUID()}`;
           break;
         }
@@ -411,13 +413,13 @@ export class KnowledgeOrchestrator {
             parsedData = heuristicJDExtract(rawText);
           }
           parsedData._extraction_mode = usedLLM ? 'llm' : 'heuristic';
-          this.activeJD = { raw_text: rawText, structured_data: parsedData };
+          if (!extraction.usedLocalOcr) this.activeJD = { raw_text: rawText, structured_data: parsedData };
           documentId = `jd-${randomUUID()}`;
           break;
         }
         case DocType.COMPANY:
           parsedData = { raw_text: rawText };
-          this.activeCompany = { raw_text: rawText, structured_data: parsedData };
+          if (!extraction.usedLocalOcr) this.activeCompany = { raw_text: rawText, structured_data: parsedData };
           documentId = `company-${randomUUID()}`;
           break;
         default:
@@ -435,6 +437,7 @@ export class KnowledgeOrchestrator {
           // This is a real DatabaseManager
           if (!(this.db as any).isAvailable()) {
             console.warn('[KnowledgeOrchestrator] Database not available for storage');
+            if (extraction.usedLocalOcr) return { success: false, error: 'OCR text could not be saved. Try again when local storage is available.' };
             return {
               success: true,
               documentId,
@@ -459,12 +462,20 @@ export class KnowledgeOrchestrator {
               usedLLM ? 'llm' : 'heuristic', now, now);
           });
           replaceProfile();
+          if (extraction.usedLocalOcr) {
+            const active = { raw_text: rawText, structured_data: parsedData };
+            if (docType === DocType.RESUME) this.activeResume = active;
+            else if (docType === DocType.JD) this.activeJD = active;
+            else this.activeCompany = active;
+          }
           console.log(`[KnowledgeOrchestrator] Stored ${docType} document in database (${rawText.length} chars)`);
         } else {
           console.warn('[KnowledgeOrchestrator] Database not available for storage');
+          if (extraction.usedLocalOcr) return { success: false, error: 'OCR text could not be saved. Try again when local storage is available.' };
         }
       } catch (dbError) {
         console.error('[KnowledgeOrchestrator] Database storage failed:', dbError);
+        if (extraction.usedLocalOcr) return { success: false, error: 'OCR text could not be saved. Try again when local storage is available.' };
         // Don't fail the ingest on DB error — the in-memory object is still valid for this session
       }
 

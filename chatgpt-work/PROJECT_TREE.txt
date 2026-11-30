@@ -105421,3 +105421,10 @@ WORK-0109 additions:
   electron/services/LocalDocumentOcr.ts
   electron/services/__tests__/LocalDocumentOcr109.test.mjs
   scripts/audit/work-0109-document-ocr-provenance.md
+
+WORK-0110 additions:
+  electron/services/DocumentOcrConsent.ts
+  electron/services/__tests__/DocumentOcrSurface110.test.mjs
+  electron/personalKnowledge/__tests__/PersistedDocumentOcr110.test.mjs
+  electron/intelligence/engine/__tests__/CompactLocalEvidence110.test.mjs
+  scripts/audit/work-0110-persistent-ocr-context.md

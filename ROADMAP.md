@@ -224,6 +224,8 @@ App path: **Profile Intelligence → Projects** (and authorized session source s
 
 ### A3.1 Canonical RAG improvement (quality + speed)
 
+WORK-0110 **In progress**: owner WORK-0109 native 2,350 intelligence / 9,069 Electron / 87 project tests and 38 focused checks passed. Extend opt-in local PDF OCR to My Files, project attachments and premium profile, persist byte-bound recognized text, use actual ingestion ownership outcomes and retire failed partial indexes, compact local evidence diagnostics. 620 selected passes; native PDF case and two baseline-identical compiler-string failures disclosed. Matched 12-document compact prompt 18,667→16,087 bytes, estimated window 12,288→8,192; no live-model claim. Native verification, physical history deletion and production acceptance remain open. [Report](scripts/audit/work-0110-persistent-ocr-context.md).
+
 **In progress.** Owner WORK-0108 native builds/typecheck and 2,350 intelligence / 9,065 Electron / 84 projects passed. Opt-in bounded local Modes PDF OCR, persisted import-authority locators, unverified legacy metadata constraints, and repeated-attachment ownership preservation. 596 selected passes across controlled/source checks, seven new tests, actual synthetic raster OCR helper tested. Two BLOB assertions fail identically on baseline and candidate with substitute SQLite; native full verification pending. Other document surfaces, Windows/images, historical deletion, A3.4 and live acceptance remain open. [Report](scripts/audit/work-0109-document-ocr-provenance.md).
 
 WORK-0108 **In progress**: correct WORK-0107 ordinary variable over-fragmentation. Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. Native rerun pending; this does not complete A3. [Report](scripts/audit/work-0108-repository-chunk-regression.md).
@@ -266,6 +268,8 @@ WORK-0109 checkpoint constrains repository citations to persisted verified impor
 
 ### A3.3 Project deletion and document ownership — prior static finding, verify current source
 
+WORK-0110 serializes personal upload creation outcomes, protects independent ownership and revokes partial failed-index evidence; My Files removes the app copy on explicit delete. Native verification, crash recovery and physical historical deletion remain open.
+
 WORK-0109 preserves existing ownership/kind on repeated attachment. Concurrent ingestion, crash recovery and physical historical deletion acceptance remain open.
 
 `electron/projects/ProjectKnowledgeManager.ts` sources include `owned`, but deletion at baseline removes an indexed file if no other project references it, without consulting `owned`. Existing tests preserve the original external file and shared project source; independent My Files ownership needs a separate contract. Avoid unintended deletion of separately managed knowledge.
@@ -275,6 +279,8 @@ WORK-0109 preserves existing ownership/kind on repeated attachment. Concurrent i
 **Expected outcome:** project deletion removes its knowledge and links, but does not delete independently managed knowledge or external originals; no stale authorized answer after revocation.
 
 ### A3.4 Local-model context allocation
+
+WORK-0110 compacts diagnostic metadata for existing tiny local text mode without dropping evidence. Synthetic matched 12-document estimated context reduction only; real model measurements remain open.
 
 `electron/llm/ollamaContext.ts` prevents previous silent prompt truncation via a conservative character/UTF-8 estimate and bounded windows up to 16,384/32,768 tokens. Larger allocations may increase KV cache and memory pressure. Exact tokenization is model-specific.
 

@@ -324,6 +324,8 @@ private ensureDocumentMetadataColumns(): void {
     };
     addFileColumn('page_count', 'INTEGER');
     addFileColumn('extracted_page_count', 'INTEGER');
+    // Persist only completed, explicitly authorized OCR. content_hash binds it to the PDF bytes.
+    addFileColumn('local_ocr_text', 'TEXT');
 
     const chunkColumns = this.db.prepare(`PRAGMA table_info(personal_file_chunks)`).all() as Array<{ name: string }>;
     const addChunkColumn = (name: string, definition: string): void => {
@@ -445,7 +447,18 @@ error: error instanceof Error ? error.message : String(error),
 }
 }
 
-async ingestFile(filePath: string, fileType: PersonalFileType = 'general'): Promise<PersonalFileRecord> {
+private ingestTail: Promise<void> = Promise.resolve();
+async ingestFile(filePath: string, fileType: PersonalFileType = 'general', requestPdfOcr?: () => Promise<boolean>): Promise<PersonalFileRecord> {
+  return (await this.ingestFileWithOwnership(filePath,fileType,requestPdfOcr)).file;
+}
+/** Serializes duplicate detection through persistence. A caller receives the
+ * exact creation outcome, not a racy before/after list comparison. */
+ingestFileWithOwnership(filePath: string, fileType: PersonalFileType = 'general', requestPdfOcr?: () => Promise<boolean>): Promise<{file: PersonalFileRecord; created: boolean}> {
+  const run=this.ingestTail.then(()=>this.ingestFileCore(filePath,fileType,requestPdfOcr));
+  this.ingestTail=run.then(()=>{},()=>{});
+  return run;
+}
+private async ingestFileCore(filePath: string, fileType: PersonalFileType, requestPdfOcr?: () => Promise<boolean>): Promise<{file: PersonalFileRecord; created: boolean}> {
 const resolved = path.resolve(filePath);
 const stat = await fs.promises.lstat(resolved);
 if (!stat.isFile()) throw new Error('Selected path is not a file.');
@@ -457,11 +470,15 @@ if (!SUPPORTED_EXTENSIONS.has(ext)) {
 throw new Error(`Unsupported file type "${ext || 'unknown'}". Supported: PDF, DOCX, TXT/MD, CSV/JSON/XML/HTML and common source-code files.`);
 }
 const buffer = await fs.promises.readFile(resolved);
+if (buffer.length > MAX_FILE_BYTES) throw new Error('File exceeds 25 MB limit.');
 const contentHash = crypto.createHash('sha256').update(buffer).digest('hex');
 const existing = this.db.prepare(
 `SELECT id FROM personal_files WHERE content_hash = ?`
 ).get(contentHash) as { id?: string } | undefined;
 if (existing?.id) {
+  const existingFile=this.getFile(existing.id);
+  if(!existingFile)throw new Error('Document was removed during upload. Retry.');
+  this.readStoredOcr(existing.id,existingFile.filePath);
   // A duplicate-content upload must still repair a missing/incomplete canonical
   // projection while dual-write is active. Phase 9 skips this when canonical
   // reads are authoritative because indexDocument already wrote canonical
@@ -473,14 +490,18 @@ if (existing?.id) {
       console.warn('[PersonalKnowledgeManager] Canonical personal RAG repair failed for existing file; legacy file remains valid:', error instanceof Error ? error.message : String(error));
     }
   }
-  return this.getFile(existing.id)!;
+  const currentFile=this.getFile(existing.id);
+  if(!currentFile)throw new Error('Document was removed during upload. Retry.');
+  return {file:currentFile,created:false};
 }
-const id = makeId('pfile', `${contentHash}:${resolved}`);
+// A new import gets a new identity; never overwrite a retired or racing copy.
+const id = makeId('pfile', `${contentHash}:${crypto.randomUUID()}`);
 this.ragManager?.setIndexStatus('personal', id, 'QUEUED');
 this.ragManager?.setIndexStatus('personal', id, 'EXTRACTING');
 let extracted: Awaited<ReturnType<typeof extractSafeDocumentText>>;
 try {
-extracted = await extractSafeDocumentText(resolved, {allowSourceText: true});
+extracted = await extractSafeDocumentText(resolved, {allowSourceText: true, requestPdfOcr});
+if (extracted.binarySha256 !== contentHash) throw new Error('Selected document changed during extraction. Select it again.');
 } catch (error) {
 this.ragManager?.setIndexStatus('personal', id, 'FAILED', { errorCode: 'EXTRACTION_FAILED', errorMessage: error instanceof Error ? error.message : String(error) });
 try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* best effort */ }
@@ -509,12 +530,13 @@ const extractedPageCount = extracted.extractedPageCount ?? null;
 const mimeType = this.guessMimeType(ext);
 await fs.promises.mkdir(this.storageRoot, { recursive: true });
 const storedPath = path.join(this.storageRoot, `${id}${ext}`);
-await fs.promises.copyFile(resolved, storedPath);
+// Store the exact byte snapshot whose digest the extractor verified.
+await fs.promises.writeFile(storedPath, buffer, {flag:'wx',mode:0o600});
 const safeFileType: PersonalFileType = PERSONAL_FILE_TYPES.has(fileType) ? fileType : 'general';
 const insertFile = this.db.prepare(`
 INSERT INTO personal_files
-(id, file_name, file_path, mime_type, size_bytes, content_hash, created_at, updated_at, file_type, page_count, extracted_page_count)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+(id, file_name, file_path, mime_type, size_bytes, content_hash, created_at, updated_at, file_type, page_count, extracted_page_count, local_ocr_text)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `);
 const tx = this.db.transaction(() => {
 insertFile.run(
@@ -522,13 +544,14 @@ id,
 path.basename(resolved),
 storedPath,
 mimeType,
-stat.size,
+buffer.length,
 contentHash,
 now,
 now,
 safeFileType,
 pageCount,
 extractedPageCount,
+extracted.usedLocalOcr ? text : null,
 );
 if (!this.ragManager) {
 const chunks = chunkDocument(text);
@@ -562,7 +585,7 @@ try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catc
 const winner = this.db.prepare(
 `SELECT id FROM personal_files WHERE content_hash = ?`
 ).get(contentHash) as { id?: string } | undefined;
-if (winner?.id) return this.getFile(winner.id)!;
+if (winner?.id) return {file:this.getFile(winner.id)!,created:false};
 throw error;
 }
 if (this.ragManager) {
@@ -581,10 +604,10 @@ metadata: { fileType: safeFileType, mimeType },
 });
 } catch (error) {
 console.warn('[PersonalKnowledgeManager] Unified RAG indexing failed; removing incomplete file record:', error instanceof Error ? error.message : String(error));
-try { this.db.prepare('DELETE FROM personal_file_chunks WHERE file_id = ?').run(id); } catch { /* best effort */ }
-try { this.db.prepare('DELETE FROM personal_files WHERE id = ?').run(id); } catch { /* best effort */ }
-try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* best effort */ }
-try { await fs.promises.unlink(storedPath); } catch { /* best effort */ }
+// Revoke both canonical and legacy evidence in the normal deletion transaction.
+try { this.deleteFile(id, true); } catch (cleanup) {
+  throw new Error('Document indexing failed and cleanup could not finish: '+(cleanup instanceof Error?cleanup.message:String(cleanup)), {cause:error});
+}
 throw error;
 }
 try {
@@ -594,11 +617,12 @@ await this.ragManager.projectPersonalFileCanonical(id);
 } catch (error) {
 console.warn('[PersonalKnowledgeManager] Canonical personal RAG projection failed; legacy ingestion remains successful:', error instanceof Error ? error.message : String(error));
 }
-return this.getFile(id)!;
+const indexedFile=this.getFile(id);if(!indexedFile)throw new Error('Document was removed during indexing.');
+return {file:indexedFile,created:true};
 }
 const record = this.getFile(id)!;
 void this.embedFileInBackground(id);
-return record;
+return {file:record,created:true};
 }
 private repairStoredPaths(): void {
 try {
@@ -672,14 +696,40 @@ if (!isCurrent()) throw new Error('Project changed during indexing.');
 return this.getFile(id)!;
 }
 getStoredFilePreview(id: string): string | null {
-const file = this.db.prepare('SELECT id FROM personal_files WHERE id = ?').get(id);
+const file = this.db.prepare('SELECT id, file_path FROM personal_files WHERE id = ?').get(id) as {id:string;file_path:string}|undefined;
 if (!file) return null;
+const ocr = this.readStoredOcr(id,file.file_path);
+if (ocr) return ocr.content.slice(0,12000);
 const chunks = this.db.prepare(`
 SELECT substr(text, 1, 2000) AS text
 FROM personal_file_chunks WHERE file_id = ?
 ORDER BY chunk_index ASC LIMIT 12
 `).all(id) as Array<{ text: string }>;
 return chunks.map(chunk => chunk.text).join('\n\n').slice(0, 12000);
+}
+/** OCR is derived from the original PDF, not an editable Markdown envelope. */
+private readStoredOcr(id: string, filePath: string): {content:string;pageCount:number;extractedPageCount:number}|undefined {
+  const row=this.db.prepare('SELECT local_ocr_text, content_hash, page_count, extracted_page_count FROM personal_files WHERE id=?').get(id) as {local_ocr_text?:string|null;content_hash:string;page_count:number;extracted_page_count:number}|undefined;
+  if(!row?.local_ocr_text)return;
+  try {
+    const stat=fs.lstatSync(filePath);
+    if(!stat.isFile()||stat.size>MAX_FILE_BYTES||path.extname(filePath).toLowerCase()!=='.pdf')throw new Error('Invalid stored PDF');
+    const bytes=fs.readFileSync(filePath);
+    if(bytes.length>MAX_FILE_BYTES||crypto.createHash('sha256').update(bytes).digest('hex')!==row.content_hash)throw new Error('PDF digest changed');
+    if(!Number.isInteger(row.page_count)||row.page_count<1||row.page_count!==row.extracted_page_count||row.local_ocr_text.length>MAX_EXTRACTED_CHARS||extractionNeedsOcr(row.local_ocr_text,row.page_count,row.extracted_page_count))throw new Error('Incomplete persisted OCR');
+    return {content:row.local_ocr_text,pageCount:row.page_count,extractedPageCount:row.extracted_page_count};
+  }catch {
+    // Do not reuse text from a different byte snapshot; retire searchable
+    // evidence but retain history and the original for explicit user repair.
+    invalidateIndexAttempt('personal',id);noteSourceChange();
+    this.db.transaction(()=>{
+      revokeCanonicalSources(this.db,'personal',[id]);
+      if(this.vectorStore)this.vectorStore.deletePersonalEmbeddingsForFile(id);
+      this.db.prepare('DELETE FROM personal_file_chunks WHERE file_id=?').run(id);
+    })();
+    this.ragManager?.setIndexStatus('personal',id,'FAILED',{errorCode:'OCR_SOURCE_CHANGED',errorMessage:'Stored PDF changed or is unavailable. Remove and re-upload the document.'});
+    throw new Error('Stored PDF changed or is unavailable. Remove and re-upload the document.');
+  }
 }
 async reindexStoredFile(id: string): Promise<void> {
 const file=this.getFile(id);if(!file)throw new Error('Source not found.');
@@ -694,13 +744,14 @@ if (provenance) {
  // treating a mutable on-disk envelope as authority on reindex.
  if (!provenance.entry.bodyHash || provenance.entry.bodyHash!==repositoryBodyHash(repositoryContent)) throw new Error('Refresh GitHub before reindexing this repository source.');
 }
-const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,filePath:file.filePath,content:repositoryContent,fileName:file.fileName,metadata:{fileType:file.fileType,mimeType:file.mimeType},repositoryProvenance:provenance});
+const ocr=this.readStoredOcr(id,file.filePath);
+const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,filePath:file.filePath,content:ocr?.content??repositoryContent,fileName:file.fileName,pageCount:ocr?.pageCount,extractedPageCount:ocr?.extractedPageCount,metadata:{fileType:file.fileType,mimeType:file.mimeType},repositoryProvenance:provenance});
 if(result.status!=='ready')throw new Error('Source needs readable text or an available indexing service.');
 }
 listFiles(): PersonalFileRecord[] {
 const rows = this.db.prepare(`
 SELECT
-pf.*,
+pf.id, pf.file_name, pf.file_path, pf.mime_type, pf.size_bytes, pf.created_at, pf.updated_at, pf.file_type, pf.page_count, pf.extracted_page_count,
 COUNT(pc.id) AS chunk_count
 FROM personal_files pf
 LEFT JOIN personal_file_chunks pc ON pc.file_id = pf.id
@@ -724,7 +775,7 @@ return rows.map(row => row.id);
 getFile(id: string): PersonalFileRecord | null {
 const row = this.db.prepare(`
 SELECT
-pf.*,
+pf.id, pf.file_name, pf.file_path, pf.mime_type, pf.size_bytes, pf.created_at, pf.updated_at, pf.file_type, pf.page_count, pf.extracted_page_count,
 COUNT(pc.id) AS chunk_count
 FROM personal_files pf
 LEFT JOIN personal_file_chunks pc ON pc.file_id = pf.id
@@ -1251,7 +1302,7 @@ for (const row of rows) {
 if (this.repairedFileIds.has(`legacy:${row.id}`)) continue;
 this.repairedFileIds.add(`legacy:${row.id}`);
 try {
-const extracted = await extractSafeDocumentText(row.file_path, {allowSourceText: true});
+const extracted = this.readStoredOcr(row.id,row.file_path) ?? await extractSafeDocumentText(row.file_path, {allowSourceText: true});
 let text = normalizeWhitespace(extracted.content);
 if (!text || extractionNeedsOcr(text, extracted.pageCount, extracted.extractedPageCount)) continue;
 if (text.length > MAX_EXTRACTED_CHARS) throw new Error('Extracted text exceeds 1.5 million characters. Split the document into smaller files; no partial index was saved.');
@@ -1317,7 +1368,7 @@ for (const row of rows) {
 if (this.repairedFileIds.has(row.id)) continue;
 this.repairedFileIds.add(row.id);
 try {
-const extracted = await extractSafeDocumentText(row.file_path, {allowSourceText: true});
+const extracted = this.readStoredOcr(row.id,row.file_path) ?? await extractSafeDocumentText(row.file_path, {allowSourceText: true});
 const text = normalizeWhitespace(extracted.content);
 if (!text || extractionNeedsOcr(text, extracted.pageCount, extracted.extractedPageCount)) continue;
 const chunks = chunkDocument(text);

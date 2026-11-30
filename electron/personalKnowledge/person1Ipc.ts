@@ -6,6 +6,7 @@
 // small, auditable change.
 
 import { dialog } from 'electron';
+import { requestLocalDocumentOcr } from '../services/DocumentOcrConsent';
 import path from 'path';
 import { getPersonalKnowledgeManager } from './index';
 import { getProjectKnowledgeManager } from '../projects/ProjectKnowledgeManager';
@@ -42,7 +43,7 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
             }
 
             const filePath = path.resolve(picked.filePaths[0]);
-            const file = await getPersonalKnowledgeManager().ingestFile(filePath);
+            const file = await getPersonalKnowledgeManager().ingestFile(filePath,'general',requestLocalDocumentOcr);
             return { success: true, file };
         } catch (error) {
             return { success: false, error: errorMessage(error, 'File indexing failed.') };
@@ -99,7 +100,7 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
         }
         try {
             requireIndependentSource(fileId);
-            const deleted = getPersonalKnowledgeManager().deleteFile(fileId);
+            const deleted = getPersonalKnowledgeManager().deleteFile(fileId,true);
             return deleted ? { success: true } : { success: false, error: 'File not found.' };
         } catch (error) {
             return { success: false, error: errorMessage(error, 'Could not delete file.') };

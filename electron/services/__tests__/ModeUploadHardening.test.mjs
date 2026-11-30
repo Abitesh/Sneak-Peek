@@ -46,7 +46,7 @@ describe('FIX-009: shared document upload hardening', () => {
     // Parse timeout scales by file size (2026-07-28 fix) rather than a flat
     // 30s for every file, so both branches now pass a computed timeoutMs.
     assert.match(EXTRACTOR_SOURCE, /withTimeout<any>\(\s*parser\.getText\(\),\s*'PDF parse',\s*parseTimeoutMs,/);
-    assert.match(EXTRACTOR_SOURCE, /withTimeout<any>\(\s*mammoth\.extractRawText\(\{ path: filePath \}\),\s*'DOCX parse',\s*parseTimeoutMs,/);
+    assert.match(EXTRACTOR_SOURCE, /withTimeout<any>\(\s*mammoth\.extractRawText\(\{ buffer: binary \}\),\s*'DOCX parse',\s*parseTimeoutMs,/);
     assert.match(EXTRACTOR_SOURCE, /file parsed to empty text/);
   });
 

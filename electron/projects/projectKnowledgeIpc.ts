@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { dialog, nativeImage } from 'electron';
+import { requestLocalDocumentOcr } from '../services/DocumentOcrConsent';
 import { getPersonalKnowledgeManager } from '../personalKnowledge';
 import { getProjectKnowledgeManager, type ProjectInput } from './ProjectKnowledgeManager';
 import { clearPublicRepositoryBlobCache, importPublicGitHubProject, importAuthorizedGitHubProject, parseGitHubRepository, validateGitHubImportAuthorization } from './GitHubProjectImporter';
@@ -70,11 +71,10 @@ export function registerProjectKnowledgeIpc(register:Register, analyzeDiagram?:(
   if(prior?.repositoryUrl && prior.repositoryUrl!==saved.repositoryUrl)clearPublicRepositoryBlobCache(prior.repositoryUrl);
   const files=getPersonalKnowledgeManager();
   try {for(let i=0;i<paths.length;i++){
-   const previous=new Set(files.listFiles().map((file:{id:string})=>file.id));
    const stat=fs.lstatSync(paths[i]);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>20*1024*1024)throw new Error('Selected document changed. Choose it again.');
-   const file=await files.ingestFile(paths[i],'project');
-   if(!projects.get(saved.id)){if(!previous.has(file.id))files.deleteFile(file.id,true);throw new Error('Project removed during upload.');}
-   projects.attach(saved.id,file.id,!previous.has(file.id));
+   const {file,created}=await files.ingestFileWithOwnership(paths[i],'project',requestLocalDocumentOcr);
+   if(!projects.get(saved.id)){if(created)files.deleteFile(file.id,true);throw new Error('Project removed during upload.');}
+   projects.attach(saved.id,file.id,created);
   }
   }catch(error){projects.markIndexFailed(saved.id);throw new Error(`${saved.name} was saved, but a document could not be indexed. Reopen the project and retry: ${error instanceof Error?error.message:'Document import failed.'}`);}
   tokens.forEach(t=>pendingDocuments.delete(t));
@@ -88,10 +88,10 @@ export function registerProjectKnowledgeIpc(register:Register, analyzeDiagram?:(
   const projects=getProjectKnowledgeManager();if(!projects.get(id))throw new Error('Project not found.');
   const selected=await dialog.showOpenDialog({properties:['openFile'],filters:[{name:'Project documentation',extensions:['pdf','docx','txt','md','markdown','json','csv','html','xml','ts','tsx','js','jsx','py','java','sql','go','rs','c','cpp','yaml','yml','toml']}]});
   if(selected.canceled||!selected.filePaths[0])return {cancelled:true};
-  const files=getPersonalKnowledgeManager(), previous=new Set(files.listFiles().map((file:{id:string})=>file.id));
+  const files=getPersonalKnowledgeManager();
   if(!projects.get(id))throw new Error('Project was removed.');
-  const file=await files.ingestFile(selected.filePaths[0],'project');
-  if(!projects.get(id)){if(!previous.has(file.id))files.deleteFile(file.id,true);throw new Error('Project was removed during import.');}
-  return projects.attach(id,file.id,!previous.has(file.id));
+  const {file,created}=await files.ingestFileWithOwnership(selected.filePaths[0],'project',requestLocalDocumentOcr);
+  if(!projects.get(id)){if(created)files.deleteFile(file.id,true);throw new Error('Project was removed during import.');}
+  return projects.attach(id,file.id,created);
  }));
 }

@@ -196,7 +196,7 @@ function renderConversation(
   return `<conversation_context>\n${body}\n</conversation_context>`;
 }
 
-function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean): {
+function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean, compactLocal = false): {
   block: string | null;
   ids: string[];
   hasGroundingEvidence: boolean;
@@ -249,16 +249,16 @@ function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean): {
       `  <item id="${escapeXml(item.evidenceId)}" source="${escapeXml(source)}" source_id="${escapeXml(item.sourceId)}">`,
       item.revisionId ? `    <source_revision>${escapeXml(item.revisionId)}</source_revision>` : '',
       scope && !compactMeeting ? `    <scope>${escapeXml(scope)}</scope>` : '',
-      !compactMeeting && !project ? `    <relevance>${item.relevance ?? item.score.final ?? 0}</relevance>` : '',
-      !compactMeeting && !project ? `    <confidence>${item.confidence ?? item.score.final ?? 0}</confidence>` : '',
-      !compactMeeting && !project ? `    <authority>${escapeXml(item.authority)}</authority>` : '',
+      !compactMeeting && !project && !compactLocal ? `    <relevance>${item.relevance ?? item.score.final ?? 0}</relevance>` : '',
+      !compactMeeting && !project && !compactLocal ? `    <confidence>${item.confidence ?? item.score.final ?? 0}</confidence>` : '',
+      !compactMeeting && !project && !compactLocal ? `    <authority>${escapeXml(item.authority)}</authority>` : '',
       title ? `    <meeting_title>${escapeXml(title)}</meeting_title>` : '',
       speaker ? `    <speaker>${escapeXml(speaker)}</speaker>` : '',
       provenance ? `    <provenance>${escapeXml(provenance)}</provenance>` : '',
       item.provenance?.repositoryOrigin === 'user-supplied-or-unverified'
         ? '    <provenance_limit>Unverified user-supplied repository text: cite only the local document; do not present paths, commits or line numbers in its text as verified GitHub locations.</provenance_limit>' : '',
       citation ? `    <citation>${escapeXml(citation)}</citation>` : '',
-      !compactMeeting && !project ? `    <reason>${escapeXml(item.reasonIncluded)}</reason>` : '',
+      !compactMeeting && !project && !compactLocal ? `    <reason>${escapeXml(item.reasonIncluded)}</reason>` : '',
       `    <text>${escapeXml(item.text)}</text>`,
       '  </item>',
     ].filter(Boolean).join('\n');
@@ -295,7 +295,7 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
   const selectedSections: string[] = [];
   const sectionNames: string[] = [];
 
-  const evidence = renderEvidence(input.evidencePack, input.request.retrievalScope?.kind === 'global-meetings');
+  const evidence = renderEvidence(input.evidencePack, input.request.retrievalScope?.kind === 'global-meetings', Boolean(input.responsePlan?.compactLocalText));
   const meetingDraftDetails = input.request.documentDraft?.kind === 'follow-up-email'
     && isSelected(input.contextPlan, 'meeting_transcript')
     ? renderOptionalContext('meeting_details_for_draft', input.request.documentDraft.meetingDetails)

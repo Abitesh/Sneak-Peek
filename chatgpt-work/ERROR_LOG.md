@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-184 — Persisted OCR lost when original is reparsed (WORK-0110)
+
+Bind completed OCR to source bytes, preserve page coverage and reject changed copies before reuse. Native parser and application acceptance pending.
+
+## ERR-185 — Duplicate attachment ownership and partial failed indexing (WORK-0110)
+
+Use serialized creation outcome, avoid retired ID reuse and revoke partial canonical evidence with app-copy cleanup. Controlled regressions pass; historical physical deletion remains open.
+
 ## ERR-182 — Untrusted text can acquire imported repository locators (WORK-0109)
 
 Static finding in WORK-0108: generic project notes and user uploads flow through the same envelope parser as verified imported per-file sources. A pasted Commit/Source marker can therefore be promoted to structured provenance. Reproduce on disposable fixture; preserve unverified searchable notes.

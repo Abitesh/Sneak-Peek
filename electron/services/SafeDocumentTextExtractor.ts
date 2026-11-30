@@ -160,6 +160,7 @@ export interface SafeDocumentTextExtractResult {
   extension: string;
   content: string;
   binarySha256: string;
+  usedLocalOcr?: boolean;
   pageCount?: number;
   extractedPageCount?: number;
 }
@@ -188,11 +189,13 @@ export const extractSafeDocumentText = async (
   if (stats.size > SAFE_DOCUMENT_MAX_BYTES) throw new Error('file exceeds 50 MB limit');
 
   const binary = await fs.promises.readFile(filePath);
+  if (binary.length > SAFE_DOCUMENT_MAX_BYTES) throw new Error('file exceeds 50 MB limit');
   const binarySha256 = crypto.createHash('sha256').update(binary).digest('hex');
   const parseTimeoutMs = computeParseTimeoutMs(stats.size);
   let content = '';
   let pageCount: number | undefined;
   let extractedPageCount: number | undefined;
+  let usedLocalOcr = false;
 
   if (extension === '.pdf') {
     await pinPdfjsWorkerSrcOnce();
@@ -225,7 +228,9 @@ export const extractSafeDocumentText = async (
       // background repair and test-only ingress never start OCR implicitly.
       if (pageCount && Array.isArray(data?.pages) && (extractedPageCount ?? 0) < pageCount
         && options.requestPdfOcr && await options.requestPdfOcr()) {
+        const before = extractedPageCount ?? 0;
         ({content,extractedPageCount}=await recoverLocalPdfPages(binary,data.pages,pageCount));
+        usedLocalOcr = extractedPageCount > before;
       }
     } finally {
       await parser.destroy().catch(() => {});
@@ -236,7 +241,7 @@ export const extractSafeDocumentText = async (
     // give up waiting on it. Accepted asymmetry, not a gap in this fix.
     const mammoth = require('mammoth');
     const data: any = await withTimeout<any>(
-      mammoth.extractRawText({ path: filePath }),
+      mammoth.extractRawText({ buffer: binary }),
       'DOCX parse',
       parseTimeoutMs,
     );
@@ -253,6 +258,7 @@ export const extractSafeDocumentText = async (
     extension,
     content,
     binarySha256,
+    usedLocalOcr,
     pageCount,
     extractedPageCount,
   };
