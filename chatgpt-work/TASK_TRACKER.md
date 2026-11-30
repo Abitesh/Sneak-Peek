@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0101 / TASK-0018 — Answer verification checkpoint (2026-11-30)
+
+**In progress.** Exact historical decision and attribution matching, metric/direction scope, admitted citation IDs, missing-project policy, factual-authority filtering and explicit project selection guard. Eight targeted cases reproduced on WORK-0100; 221 engine + 17 controlled coding tests passed after repair (16 new tests included). Full macOS regression, real-model rubric and latency acceptance remain open. [Report](../scripts/audit/work-0101-answer-verification.md).
+
 ## WORK-0100 / TASK-0012 — A1 preparation checkpoint (2026-11-30)
 
 **In progress.** Existing canonical engine optimized for conversation referents, bounded windows and exact duplicate current-question text. Focused 123/123 passing, 9 new tests; matched synthetic 500-turn engine preparation median 2.537 → 0.178 ms. Full build/CI and real-model quality/latency remain open. [Verification](../scripts/audit/work-0100-a1-preparation.md).

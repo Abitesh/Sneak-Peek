@@ -1,11 +1,11 @@
 import { detectExplicitCodingContract } from '../../llm/codingFollowup';
 import { isCodingAnswerType } from '../../llm/AnswerPlanner';
 import { isPromotedScreenCodingTurn } from '../../llm/codingPromptSignals';
-import { validateAnswerStructure } from '../../llm/AnswerValidator';
+import { validateAnswerStructure, isScaffoldRegenerationEligible, hasUnrecoveredScaffoldContamination } from '../../llm/AnswerValidator';
 import { validateDocumentGroundedAnswer } from '../../llm/documentGroundedPrompt';
 import { validateProfileEvidence } from '../../llm/profileEvidenceValidator';
 import { assessAnswerCoverage, shouldAttemptClauseRepair } from '../../llm/answerCoverage';
-import { isScaffoldRegenerationEligible, hasUnrecoveredScaffoldContamination, isLeakedAnswerArtifact, isProviderTransportError } from '../../llm';
+import { isLeakedAnswerArtifact, isProviderTransportError } from '../../llm/answerPolish';
 import type { SneakPeekIntelligenceRequest, SneakPeekIntelligenceResult } from './types';
 
 export interface AnswerValidationIssue {
@@ -31,7 +31,7 @@ export function validateCanonicalAnswer(request: SneakPeekIntelligenceRequest, r
   }
   if (!plan || request.action) return null;
   const included = new Set(result.prompt.includedEvidenceIds ?? []);
-  const evidence = result.evidencePack.items.filter(item => included.has(item.evidenceId)).map(item => item.text).join('\n\n');
+  const evidence = result.evidencePack.items.filter(item => item.authority === 'evidence' && included.has(item.evidenceId)).map(item => item.text).join('\n\n');
   if (result.contextPlan.requiredSources.includes('mode_documents')) {
     const checked = validateDocumentGroundedAnswer({ question: result.resolvedQuestion, answer,
       retrievedBlock: evidence, answerType: plan.answerType });

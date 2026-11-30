@@ -214,7 +214,8 @@ export class RetrievalCoordinator {
       // invoke a capability when the request explicitly denies that source.
       // This is deliberately defensive because capabilities may be backed by
       // mature legacy stores that cannot safely re-decide source authority.
-      const permitted = sourcePermissionAllowed(input, source);
+      const permitted = sourcePermissionAllowed(input, source)
+        && !(source === 'project_knowledge' && contextPlan.sourceIds?.project_knowledge?.length === 0);
       if (!permitted) {
         trace.skippedSources.push(source);
         trace.sourceOutcomes.push({ source, status: 'denied', itemCount: 0 });

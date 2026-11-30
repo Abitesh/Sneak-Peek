@@ -171,6 +171,10 @@ export class SneakPeekIntelligenceEngine {
         const completed = lifecycle.state === 'COMPLETED';
         const qualityEvidence = completed && grounded ? result.evidencePack.items.filter(item =>
           item.authority === 'evidence' && result.prompt.includedEvidenceIds?.includes(item.evidenceId)) : [];
+        const projectEvidence = qualityEvidence.filter(item => item.canonicalSource === 'project_knowledge'
+          || (item.canonicalSource === 'profile' && request.activeContext?.profileProjectName)).map(item => item.text);
+        const namedProject = Boolean(request.activeContext?.projectName
+          && request.activeContext.projectSourceIds !== undefined);
         const findings = completed && result.responsePlan.kind !== 'coding' && !request.action && !request.documentDraft
           ? inspectAnswerQuality({
               question: result.resolvedQuestion, answer: text, grounded,
@@ -178,6 +182,14 @@ export class SneakPeekIntelligenceEngine {
               sourceTitles: qualityEvidence.flatMap(item => [item.documentName, item.citation?.documentName]
                 .filter((title): title is string => Boolean(title))),
               evidence: qualityEvidence.map(item => item.text),
+              // A résumé or another context layer cannot authenticate a reason
+              // for the named project's technology choice. Match the same
+              // project/profile selection used by PromptAssembler.
+              ...(result.prompt.includedSections?.includes('project_decision_policy') ? {
+                decisionEvidence: projectEvidence,
+              } : {}),
+              ...(namedProject ? { metricEvidence: projectEvidence } : {}),
+              citationIds: qualityEvidence.flatMap(item => item.citation?.citationId ? [item.citation.citationId] : []),
             })
           : [];
         if (reviewBeforeDisplay && findings.some(isBlockingQualityFinding)) {

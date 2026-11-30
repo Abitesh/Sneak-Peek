@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0101 — Answer verification checkpoint (2026-11-30)
+
+Source patch based on uploaded WORK-0099 plus WORK-0100. Owner reported macOS WORK-0100 builds, typecheck and both test suites passed (2,288 intelligence, 9,050 Electron). WORK-0101: 221 focused engine and 17 controlled coding checks passed on Linux; eight targeted cases reproduced on pre-patch baseline. Apply once, run full macOS tests and matched real-model acceptance; 6.8 and A1 remain **In progress**. No duplicate manual file placement. [Report](../scripts/audit/work-0101-answer-verification.md).
+
 ## WORK-0100 — A1 preparation checkpoint (2026-11-30)
 
 Patch prepared against owner-uploaded WORK-0099 source. 123 focused tests passed; synthetic CPU preparation improved; full production build and actual desktop/model acceptance not run. A1 remains **In progress**. Next: apply/check exact patch, run full project tests and matched renderer/model benchmark before optimizing inference further. [Report](../scripts/audit/work-0100-a1-preparation.md).

@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-164 — Unsupported historical rationale, metric and citation acceptance (WORK-0101)
+
+Reproduced with synthetic fixtures: the former verifier accepts an invented motive for a documented choice, transfers attribution, accepts an unrelated matching percentage and does not check explicit stable citation IDs against admitted metadata. Repair uses narrow deterministic matching and scoped evidence; no semantic-entailment guarantee. Held sensitive answers reject blocking findings; alternatives remain advisory.
+
+## ERR-165 — Explicit project scope without optional context snapshot (WORK-0101)
+
+Defensive coordinator regression reproduced with a deliberately faulty capability: mismatched project result admitted without the optional snapshot, and empty selection could invoke a read. Existing canonical adapter already has its own scope checks; this is not evidence of an observed production disclosure. Planner/coordinator now enforce explicit selection. Eight targeted baseline failures and passing repaired cases are recorded in the [report](../scripts/audit/work-0101-answer-verification.md).
+
 ## ERR-163 — A1 redundant conversation preparation and prompt duplication (WORK-0100)
 
 Static findings: the bounded transcript context clones the complete canonical state just to count omitted turns; the engine also constructs this window before replacing it with pinned request history. A current manual question can be serialized both as the current question and as a historical turn. Investigate with matched synthetic fixtures; these findings are not evidence of the multi-second model bottleneck.

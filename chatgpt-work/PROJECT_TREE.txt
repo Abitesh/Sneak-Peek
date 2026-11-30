@@ -1,3 +1,6 @@
+WORK-0101 source inventory update (2026-11-30)
+Added electron/intelligence/engine/__tests__/AnswerVerificationScope.test.mjs and scripts/audit/work-0101-answer-verification.md.
+
 WORK-0100 source inventory update (2026-11-30)
 Added electron/intelligence/engine/__tests__/A1PreparationPerformance.test.mjs, scripts/audit/benchmark-a1-preparation.mjs and scripts/audit/work-0100-a1-preparation.md.
 

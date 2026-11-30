@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0101 / TASK-0018 — Scoped answer verification (2026-11-30)
+
+Tightened deterministic historical choice and percentage claim matching, admitted citation verification, missing-project guidance, explicit project-source boundaries and final evidence authority. Alternatives detection is advisory. Preserved ordinary streaming and selected model; no new verification model calls. 238 focused passes; eight targeted baseline failures reproduced. [Report](../scripts/audit/work-0101-answer-verification.md).
+
 ## WORK-0100 / TASK-0012 — A1 preparation (2026-11-30)
 
 Removed redundant conversation cloning/window work and eligible duplicate current question serialization. Nine new regressions, provider-free matched benchmark, 123 focused tests passed and narrow strict typecheck passed. No provider/model or UI changes. Real inference and full platform acceptance remain open. [Report](../scripts/audit/work-0100-a1-preparation.md).

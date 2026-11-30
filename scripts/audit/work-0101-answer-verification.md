@@ -1,0 +1,25 @@
+# WORK-0101 — Answer verification checkpoint (6.8)
+
+Date: 2026-11-30. TASK-0018, ERR-164/165. Status: implemented checkpoint; milestone In progress.
+
+## Baseline
+Owner-uploaded Sneak-Peek(4).zip (WORK-0099, sampled against 044d8769) plus the accepted WORK-0100 patch, reapplied in a disposable source tree. Owner's WORK-0100 terminal report shows successful macOS builds/typecheck, 2,288 intelligence passes / 9 TODO, 9,050 Electron passes / 88 skipped, zero failures. The 500-turn current-only preparation p50 was 0.150 ms. No current real-model acceptance evidence. No owner repository or index modified.
+
+## Implementation
+- AnswerQuality: bind narrow explicit historical decisions to subject, actor and complete normalized reason. Do not transfer team attribution to the individual; preserve meaningful technology punctuation. Bind supported percentage achievement patterns to actor, metric, direction and amount; exclude hypothetical/target evidence. Existing fallback checks remain for unparsed shapes. Check explicit stable `[cite_...]` identifiers against admitted metadata. Explicitly requested alternatives detection is advisory.
+- PromptAssembler: distinguish documented rationale, verified role with plausible engineering fit, and no authorized project evidence. No actual role or reason asserted when project evidence is missing. Preserve original routing question.
+- SneakPeekIntelligenceEngine: verify included evidence authority, use the project evidence ceiling for historical choice/metric checks, provide admitted citation IDs. Existing held-sensitive-answer policy blocks recognized unsupported claims before display. Ordinary technical streaming remains incremental; no extra verifier call.
+- ContextPlanner / RetrievalCoordinator: respect explicit project-source IDs without optional answer-context snapshot; empty selection makes no project read. Faulty test capability demonstrates defense in depth, not a confirmed production leak.
+- AnswerValidation: final profile/document checks use included factual-authority evidence, not referents. Import existing pure validation helpers directly rather than loading unrelated LLM barrel dependencies.
+- AnswerVerificationScope: 16 new regression tests, including controlled stream, ordinary streaming, missing and decoy evidence, citation and actor checks.
+
+## Reproduction and verification
+Linux x64, Node v22.16.0, TypeScript 5.8.3. Eight selected new tests ran on the exact WORK-0100 reconstruction: 0 pass / 8 fail, showing original behavior gaps; all eight pass in the final run. Final targeted engine suite: 221 pass / 0 fail / 0 skip / 0 TODO. Controlled coding Orchestrator verdict, skip and verification-spec tests: 17 pass / 0 fail. Total 238 passes, includes 16 new tests. No actual local-runner code execution or provider calls. Strict isolated `tsc --noEmit --strict --target ES2022 --skipLibCheck electron/intelligence/engine/AnswerQuality.ts` passed; other relevant modules transpiled with TypeScript `--noCheck` for Node tests. This is not a full project typecheck or production build.
+
+Intermediate evidence: first focused run 96 pass / 1 fail exposed explicit scope regression; second expanded run 157 pass / 5 fail due to missing emitted test dependencies; after completing compilation 210 pass. Initial final-validation test was blocked by native DB dependency via barrel import; direct pure imports resolved it. Initial narrow typecheck flagged a union type, corrected before final passing check. Final logs are supplied in delivery evidence. No test weakened to obtain passing results.
+
+## Limits / acceptance
+Lexical checks are narrow, English-pattern-based, not general factual entailment. Valid paraphrases may be rejected and unrecognized claims may pass. Explicit stable citation IDs checked against metadata; broader semantic citation accuracy and source provenance/revision integrity not certified. Alternatives advisory, not full completeness validation. Ordinary unheld streaming may expose text before final checks. Existing coding structure and controlled verifier tested; safe executable verification and confidence indicators not expanded. No model/provider switching, extra inference, UI or schema changes. Missing installed dependencies/native runtime prevented full Electron build, full tests and macOS runtime verification here. Independent factual rubric >=90%, first useful p95 <=2 s, short <=3 s, longer <=6 s, real coding execution and actual provider/desktop acceptance remain open. Do not declare 6.8 or A1 fully verified.
+
+## Owner verification
+Apply the single patch after WORK-0100; run builds, full typecheck, intelligence, Electron and Projects/Practice suites sequentially. Optional real-model quality runner `node scripts/audit/run-real-world-v205.mjs --quality` uses a macOS sandbox and a loopback Ollama endpoint at localhost:11436; inspect its existing fixture/setup, and only use an already installed, approved model. Retain per-answer rubric and timing results including misses. Do not install models, enable paid calls or expose private project data merely to run acceptance.

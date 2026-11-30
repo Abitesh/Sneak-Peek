@@ -330,9 +330,11 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
   const projects = reviewableText ? input.evidencePack.items.filter(item => item.authority === 'evidence'
     && (item.canonicalSource === 'project_knowledge' || (item.canonicalSource === 'profile' && input.request.activeContext?.profileProjectName))
     && evidence.ids.includes(item.evidenceId)) : [];
-  const decision = projects.length > 0 && asksForDecision(input.question);
+  const namedProjectRead = Boolean(input.request.activeContext?.projectName && input.contextPlan.requiredSources.includes('project_knowledge'))
+    || Boolean(input.request.activeContext?.profileProjectName && input.contextPlan.requiredSources.includes('profile'));
+  const decision = Boolean(reviewableText && (projects.length > 0 || input.contextPlan.missingNamedProject || namedProjectRead) && asksForDecision(input.question));
   const documented = decision && documentedChoice(input.question, projects.map(item => item.text));
-  const subject = decision && !documented ? decisionSubject(input.question) : undefined;
+  const subject = decision && projects.length > 0 && !documented ? decisionSubject(input.question) : undefined;
   // Answer the same question as an engineering comparison when its historical
   // premise is missing. Keep the original request for routing and validation.
   const modelQuestion = subject
@@ -463,8 +465,10 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
     }
     if (decision) {
       const policy = documented
-        ? 'State the documented decision and reason. Label other tradeoffs as possibilities.'
-        : 'Describe the technology’s verified role, then why it fits as an engineering assessment. Name plausible alternatives when asked. Use present or conditional language. Omit claims about past selection reasons or comparisons.';
+        ? 'Use the documented decision and its exact stated reason; do not add a reason, claim personal authorship, or change who made the decision. Label other tradeoffs as possibilities.'
+        : projects.length === 0
+          ? 'No authorized project evidence was retrieved for this question. State that the actual technology choice, role and reason are unknown; answer any general comparison as hypothetical only.'
+          : 'Describe the technology’s verified role, then why it fits as an engineering assessment. Name plausible alternatives when asked. Use present or conditional language. Omit claims about past selection reasons or comparisons. State when the historical reason is not documented.';
       selectedSections.push(`<project_decision_policy>${policy}</project_decision_policy>`);
       sectionNames.push('project_decision_policy');
     }

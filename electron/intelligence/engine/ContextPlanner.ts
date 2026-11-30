@@ -353,6 +353,11 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
 
   let sourceDecision: ContextPlan['sourceDecision'];
   const sourceIds: NonNullable<ContextPlan['sourceIds']> = {};
+  // An explicit project selection is authoritative even for a request with
+  // no optional answer-context snapshot. In particular [] is not unscoped.
+  if (request.activeContext?.projectSourceIds !== undefined) {
+    sourceIds.project_knowledge = request.activeContext.projectSourceIds;
+  }
   if (request.answerContext && !request.retrievalScope && !request.documentDraft) {
     const snapshot = request.answerContext;
     const active = request.activeContext;
