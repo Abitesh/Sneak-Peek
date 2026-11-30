@@ -97,10 +97,12 @@ test('stored repository locators require current persisted import membership bef
     CREATE TABLE project_repository_snapshots(project_id TEXT PRIMARY KEY, manifest_json TEXT);
     UPDATE project_knowledge_sources SET kind='repository', owned=1 WHERE file_id='ready';`);
   const url='https://github.com/example/authority',commit='a'.repeat(40),blob='b'.repeat(40),sourcePath='backend/auth.ts';
-  const snapshot={url,commit,restricted:false,entries:[{path:sourcePath,blob,anchorCommit:commit,sourceId:'ready',excerptHash:'c'.repeat(64)}]};
-  db.prepare('INSERT INTO project_repository_snapshots VALUES (?,?)').run('active',JSON.stringify(snapshot));
   const metadata={repositoryPath:sourcePath,repositoryCommit:commit,repositoryBlob:blob,lineStart:1,lineEnd:3,sourceLocator:`${url}/blob/${commit}/${sourcePath}#L1-L3`};
   const real=hit('ready'),forged=hit('independent');real.chunk.metadata={...metadata};forged.chunk.metadata={...metadata};
+  const {repositoryChunkProof}=await import('../../../dist-electron/electron/projects/RepositoryProvenance.js');
+  db.exec("CREATE TABLE personal_files(id TEXT PRIMARY KEY, content_hash TEXT, updated_at TEXT); INSERT INTO personal_files VALUES ('ready','fixture-hash','now'),('independent','independent-hash','now')");
+  const snapshot={url,commit,restricted:false,entries:[{path:sourcePath,blob,anchorCommit:commit,sourceId:'ready',excerptHash:'c'.repeat(64),indexedContentHash:'fixture-hash',chunkProofs:[repositoryChunkProof(real.chunk.text,metadata)]}]};
+  db.prepare('INSERT INTO project_repository_snapshots VALUES (?,?)').run('active',JSON.stringify(snapshot));
   const m=manager(db,[real,forged]);
   const output=await search(m);
   assert.equal(output.results.length,2);
@@ -109,4 +111,20 @@ test('stored repository locators require current persisted import membership bef
   assert.equal(selected.repositoryOrigin,'verified-import');assert.equal(selected.sourceLocator,metadata.sourceLocator);
   assert.equal(unverified.repositoryOrigin,'user-supplied-or-unverified');assert.equal(unverified.repositoryCommit,undefined);assert.equal(unverified.sourceLocator,undefined);
   assert.deepEqual(forged.chunk.metadata,metadata,'do not mutate shared storage/cached result');
+});
+
+test('deleted or modified personal rows cannot release a previously obtained result after rerank', async t => {
+  const db=makeDb(t);
+  db.exec("CREATE TABLE personal_files(id TEXT PRIMARY KEY, content_hash TEXT, updated_at TEXT); INSERT INTO personal_files VALUES ('ready','old','now'),('shared','old','now')");
+  const modified=hit('ready'),deleted=hit('shared');for(const h of [modified,deleted])h.source.metadata.contentHash='old';
+  const m=manager(db,[modified,deleted],[hit('meeting','meeting')]);
+  m.rerankCanonicalResults=async(_q,results)=>{db.prepare("UPDATE personal_files SET content_hash='new' WHERE id='ready'").run();db.prepare("DELETE FROM personal_files WHERE id='shared'").run();return results;};
+  assert.deepEqual(ids(await search(m,{allowRerank:true})),['meeting']);
+});
+
+test('source-change epoch rejects a non-cached planned read parked across a source mutation', async t => {
+  const {noteSourceChange}=await import('../../../dist-electron/electron/personalKnowledge/SourceChangeEpoch.js');
+  const db=makeDb(t),m=manager(db,[hit('ready')]);
+  m.rerankCanonicalResults=async(_q,results)=>{noteSourceChange();return results;};
+  await assert.rejects(m.readPlannedCanonicalSource({query:'project update',sourceType:'personal'}),/source changed during retrieval/);
 });

@@ -33,6 +33,9 @@ export class ProjectRetrievalCache<T> {
         const linked = availability.filter(row => row.file_id === id);
         if (linked.length && !linked.some(row => row.enabled && row.index_state === 'Ready')) return undefined;
       }
+      const hasSnapshots=this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='project_repository_snapshots'").get();
+      const parents=[...new Set(availability.map(row=>row.id).filter(Boolean))];
+      const snapshots=hasSnapshots&&parents.length?this.db.prepare(`SELECT project_id,manifest_json FROM project_repository_snapshots WHERE project_id IN (${parents.map(()=>'?').join(',')}) ORDER BY project_id`).all(...parents).map((row:any)=>[row.project_id,createHash('sha256').update(row.manifest_json).digest('hex')]):[];
       const hasCanonical = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='rag_documents'").get();
       const revisions = hasCanonical ? this.db.prepare(`SELECT d.source_id,d.current_revision_id,d.deleted_at,d.content_hash,d.updated_at,
         s.status,s.chunk_count,s.embedded_chunk_count,s.updated_at AS status_updated_at
@@ -40,7 +43,7 @@ export class ProjectRetrievalCache<T> {
         WHERE d.source_type='personal' AND d.source_id IN (${ids.map(() => '?').join(',')}) ORDER BY d.source_id`).all(...ids) : [];
       const hasIndexStatus = this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='rag_index_status'").get();
       const indexStatus = hasIndexStatus ? this.db.prepare(`SELECT * FROM rag_index_status WHERE source_type='personal' AND document_id IN (${ids.map(() => '?').join(',')}) ORDER BY document_id`).all(...ids) : [];
-      return createHash('sha256').update(JSON.stringify([sourceChangeEpoch(), requestKey, files, availability, revisions, indexStatus])).digest('hex');
+      return createHash('sha256').update(JSON.stringify([sourceChangeEpoch(), requestKey, files, availability, snapshots, revisions, indexStatus])).digest('hex');
     } catch {return undefined;} // Incomplete startup inventories are never cached.
   }
   get(key: string | undefined): T | undefined {

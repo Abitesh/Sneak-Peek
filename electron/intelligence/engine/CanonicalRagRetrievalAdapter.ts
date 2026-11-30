@@ -10,6 +10,7 @@
  * dependencies currently live, without making the Intelligence Engine depend
  * on Electron or the concrete RAGManager implementation.
  */
+import { explicitProjectFlowTarget } from '../../projects/ProjectFlowTarget';
 import type { ContextSource } from './ContextTypes';
 import type { SneakPeekEvidenceItem } from './types';
 import type { RagSearchResult } from '../../rag/storage/RagStorageTypes';
@@ -19,6 +20,7 @@ export type CanonicalRagSource = 'meeting' | 'mode' | 'personal';
 
 export interface CanonicalRagReadInput {
   projectFlow?: boolean;
+  projectFlowTarget?: string;
   query: string;
   sourceType: CanonicalRagSource;
   sourceId?: string;
@@ -137,12 +139,13 @@ export function createCanonicalRagRetrievalCapability(options: CanonicalRagRetri
         || (scopedIds !== undefined && scopedIds.length === 0)) {
         return { items: [], metadata: { scopeDenied: true, resultCount: 0 } };
       }
+      const flowTarget=options.source==='project_knowledge'?explicitProjectFlowTarget(input.query):undefined;
       const result = await options.read({
         // Short follow-ups contain conversational words absent from source
         // files. Resolve the saved project first, then search its indexed
         // section vocabulary. This cannot expand the ID authorization below.
         query: options.source === 'project_knowledge'
-          ? projectEvidenceQuery(input.query, input.request.activeContext?.projectName)
+          ? (flowTarget?input.query:projectEvidenceQuery(input.query, input.request.activeContext?.projectName))
           : input.query,
         sourceType: options.sourceType,
         sourceId: scope.sourceId,
@@ -151,7 +154,7 @@ export function createCanonicalRagRetrievalCapability(options: CanonicalRagRetri
         limit: Math.max(1, Math.min(50, Math.floor(options.limit ?? 8))),
         tokenBudget: Math.max(1, Math.floor(options.tokenBudget ?? 1800)),
         projectFilesOnly: scope.projectFilesOnly,
-        ...(options.source === 'project_knowledge' && isExplicitProjectFlow(input.query) ? { projectFlow: true } : {}),
+        ...(options.source === 'project_knowledge' && (isExplicitProjectFlow(input.query)||flowTarget) ? { projectFlow: true, ...(flowTarget?{projectFlowTarget:flowTarget}:{}) } : {}),
         projectFileIds: scopedIds,
         ownerId: scope.ownerId,
         signal: input.signal,

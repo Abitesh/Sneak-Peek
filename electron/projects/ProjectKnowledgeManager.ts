@@ -7,6 +7,7 @@ import { buildProjectKnowledgeOutline, deriveProjectMetadata } from './ProjectKn
 import type Database from 'better-sqlite3';
 import { randomUUID, createHash } from 'node:crypto';
 import type { PersonalKnowledgeManager } from '../personalKnowledge/PersonalKnowledgeManager';
+import { CanonicalRagStorage } from '../rag/canonical/CanonicalRagStorage';
 import { noteSourceChange } from '../personalKnowledge/SourceChangeEpoch';
 
 import type { ProjectRecord, ProjectInput } from '../../src/types/projects';
@@ -28,9 +29,15 @@ export class ProjectKnowledgeManager {
     project_id TEXT NOT NULL REFERENCES project_knowledge(id) ON DELETE CASCADE,
     file_id TEXT NOT NULL, kind TEXT NOT NULL, owned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(project_id,file_id));`);
   db.exec('CREATE TABLE IF NOT EXISTS project_repository_snapshots (project_id TEXT PRIMARY KEY REFERENCES project_knowledge(id) ON DELETE CASCADE, manifest_json TEXT NOT NULL)');
+  db.exec('CREATE TABLE IF NOT EXISTS project_retired_repository_sources(project_id TEXT NOT NULL, file_id TEXT NOT NULL, PRIMARY KEY(project_id,file_id))');
+  db.exec('CREATE TABLE IF NOT EXISTS project_pending_cleanup(project_id TEXT NOT NULL, path TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(project_id,path))');
   db.exec('CREATE TABLE IF NOT EXISTS project_knowledge_images(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,mime TEXT NOT NULL)');
   if (!(db.prepare('PRAGMA table_info(project_knowledge)').all() as any[]).some(row=>row.name==='analysis_json')) db.exec("ALTER TABLE project_knowledge ADD COLUMN analysis_json TEXT NOT NULL DEFAULT ''");
   if (!(db.prepare('PRAGMA table_info(project_knowledge)').all() as any[]).some(row=>row.name==='index_state')) db.exec("ALTER TABLE project_knowledge ADD COLUMN index_state TEXT NOT NULL DEFAULT 'Ready'");
+  // Durable retry of previously authorized cleanup, never a fresh deletion.
+  for(const row of db.prepare('SELECT DISTINCT project_id FROM project_pending_cleanup').all() as Array<{project_id:string}>){
+   try{this.cleanupProjectCopies(row.project_id);}catch{console.warn('[ProjectKnowledgeManager] Previously authorized copy cleanup remains pending.');}
+  }
  }
  list(): ProjectRecord[] {
   return (this.db.prepare('SELECT * FROM project_knowledge ORDER BY updated_at DESC').all() as any[]).map(row=>({
@@ -58,16 +65,22 @@ export class ProjectKnowledgeManager {
   if(!this.linkedToProject(projectId,sourceId))return;
   // Imported files belong to exactly one project; never delete an unrelated link.
   if(this.db.prepare('SELECT 1 FROM project_knowledge_sources WHERE file_id=? AND project_id<>?').get(sourceId,projectId))throw new Error('Repository source has an unexpected shared link.');
-  this.files.deleteFile(sourceId,true);
-  this.db.prepare('DELETE FROM project_knowledge_sources WHERE project_id=? AND file_id=?').run(projectId,sourceId);
+  const file=this.files.getFile(sourceId);
+  this.db.transaction(()=>{
+   this.files.deleteFile(sourceId);
+   this.db.prepare('INSERT OR IGNORE INTO project_retired_repository_sources VALUES (?,?)').run(projectId,sourceId);
+   if(file)this.db.prepare("INSERT OR IGNORE INTO project_pending_cleanup VALUES (?,?,'file')").run(projectId,file.filePath);
+   this.db.prepare('DELETE FROM project_knowledge_sources WHERE project_id=? AND file_id=?').run(projectId,sourceId);
+  })();
+  this.cleanupProjectCopies(projectId);
  }
 
- catalogVersion() {return createHash('sha256').update(JSON.stringify(this.db.prepare('SELECT id,enabled,revision FROM project_knowledge ORDER BY id').all())).digest('hex');}
+ catalogVersion() {return createHash('sha256').update(JSON.stringify(this.db.prepare('SELECT id,enabled,revision,index_state FROM project_knowledge ORDER BY id').all())).digest('hex');}
  isProjectNameAvailable(name:string) {const normalized=name.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();const known=this.list().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===normalized));return !known.length||known.some(p=>p.enabled&&p.indexState==='Ready');}
  linkedSourceIds() {return new Set((this.db.prepare('SELECT DISTINCT file_id FROM project_knowledge_sources').all() as Array<{file_id:string}>).map(row=>row.file_id));}
  isSourceAvailable(id:string) {
-  const linked=this.db.prepare('SELECT p.enabled,p.index_state FROM project_knowledge p JOIN project_knowledge_sources s ON s.project_id=p.id WHERE s.file_id=?').all(id) as any[];
-  return linked.length===0 || linked.some(row=>row.enabled&&row.index_state==='Ready') && this.files.getFile(id)?.indexStatus==='done';
+  const linked=this.db.prepare('SELECT p.enabled,p.index_state FROM project_knowledge_sources s LEFT JOIN project_knowledge p ON s.project_id=p.id WHERE s.file_id=?').all(id) as any[];
+  const file=this.files.getFile(id);return Boolean(file&&(linked.length===0||linked.some(row=>row.enabled&&row.index_state==='Ready')&&file.indexStatus==='done'));
  }
  descriptors() {return this.list().filter(p=>p.enabled&&p.indexState==='Ready').flatMap(p=>[p.name,...p.aliases].flatMap(name=>p.sources.filter(s=>s.status==='Ready'||s.status==='Partially extracted').map(s=>({id:s.id,fileType:'project',fileName:s.name,projectName:name,projectId:p.id}))));}
  async save(input:ProjectInput, imported?:ImportedRepository):Promise<ProjectRecord> {
@@ -170,22 +183,63 @@ export class ProjectKnowledgeManager {
  setEnabled(id:string,enabled:boolean){if(!this.get(id))throw new Error('Project not found.');if(enabled&&this.repositorySnapshot(id)?.accessRevoked)throw new Error('Refresh with authorized GitHub access before enabling this project.');this.db.prepare('UPDATE project_knowledge SET enabled=? WHERE id=?').run(enabled?1:0,id);this.bump(id);return this.get(id)!;}
  private bump(id:string){this.db.prepare('UPDATE project_knowledge SET revision=revision+1,updated_at=? WHERE id=?').run(new Date().toISOString(),id);noteSourceChange();}
  async reindex(id:string){const project=this.get(id);if(!project)throw new Error('Project not found.');await this.save(project);for(const source of project.sources.filter(s=>s.status!=='Missing'))await this.files.reindexStoredFile(source.id);this.refreshDocumentKnowledge(id);this.bump(id);return this.get(id)!;}
+ private purgeCanonicalProjectSource(sourceId:string){
+  if(!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rag_documents'").get())return;
+  const storage=new CanonicalRagStorage(this.db),doc=storage.readDocumentBySource('personal',sourceId);
+  if(doc){storage.deactivateCurrentRevision(doc.id);storage.hardDeleteDocument(doc.id,{allowWithoutCitationStore:true});}
+ }
+ private cleanupProjectCopies(id:string){
+  const rows=this.db.prepare('SELECT path,kind FROM project_pending_cleanup WHERE project_id=?').all(id) as Array<{path:string;kind:string}>;
+  let failed=false;
+  for(const row of rows){
+   try{
+    if(row.kind==='file'){
+     if(!this.db.prepare('SELECT 1 FROM personal_files WHERE file_path=?').get(row.path))this.files.purgeStoredCopy(row.path);
+    }
+    else if(row.kind==='diagram'){
+     const dir=path.join(this.assetRoot,id);
+     if(path.dirname(path.resolve(row.path))===path.resolve(dir)&&!this.db.prepare('SELECT 1 FROM project_knowledge_images WHERE path=?').get(row.path)){
+      try{
+       if(fs.lstatSync(this.assetRoot).isSymbolicLink()||fs.lstatSync(dir).isSymbolicLink())throw new Error('Invalid diagram storage root');
+       fs.unlinkSync(row.path);
+      }catch(error:any){if(error.code!=='ENOENT')throw error;}
+     }
+    }
+    this.db.prepare('DELETE FROM project_pending_cleanup WHERE project_id=? AND path=?').run(id,row.path);
+   }catch{failed=true;}
+  }
+  if(failed)throw new Error('Project access revoked; application-owned copy cleanup is pending. Retry project deletion to finish cleanup.');
+ }
  remove(id:string){
-  const project=this.get(id);if(!project)throw new Error('Project not found.');
-  // Revoke every project-owned copy first. Original external files/repositories are untouched.
-  const purgePaths:string[]=[];
+  const project=this.get(id);
+  if(!project){
+   if(this.db.prepare('SELECT 1 FROM project_pending_cleanup WHERE project_id=?').get(id)){this.cleanupProjectCopies(id);return true;}
+   throw new Error('Project not found.');
+  }
+  // Explicit deletion removes owned source history; normal refresh/reindex retains it.
   const images=this.db.prepare('SELECT path FROM project_knowledge_images WHERE project_id=?').all(id) as Array<{path:string}>;
   this.db.transaction(()=>{
    for(const source of project.sources){
     const other=this.db.prepare('SELECT 1 FROM project_knowledge_sources WHERE file_id=? AND project_id<>?').get(source.id,id);
-    if(!other&&source.owned) { const file=this.files.getFile(source.id);if(file)purgePaths.push(file.filePath);this.files.deleteFile(source.id); }
-    else if(other&&source.owned)this.db.prepare('UPDATE project_knowledge_sources SET owned=1 WHERE project_id=(SELECT project_id FROM project_knowledge_sources WHERE file_id=? AND project_id<>? ORDER BY project_id LIMIT 1) AND file_id=?').run(source.id,id,source.id);
+    if(!other&&source.owned) {
+     const file=this.files.getFile(source.id);
+     if(file)this.db.prepare("INSERT OR IGNORE INTO project_pending_cleanup VALUES (?,?,'file')").run(id,file.filePath);
+     this.files.deleteFile(source.id);this.purgeCanonicalProjectSource(source.id);
+    }else if(other&&source.owned)this.db.prepare('UPDATE project_knowledge_sources SET owned=1 WHERE project_id=(SELECT project_id FROM project_knowledge_sources WHERE file_id=? AND project_id<>? ORDER BY project_id LIMIT 1) AND file_id=?').run(source.id,id,source.id);
    }
+   const retired=this.db.prepare('SELECT file_id FROM project_retired_repository_sources WHERE project_id=?').all(id) as Array<{file_id:string}>;
+   for(const source of retired){
+    // A damaged/legacy ownership inventory must never erase another live source.
+    if(this.files.getFile(source.file_id)||this.db.prepare('SELECT 1 FROM project_knowledge_sources WHERE file_id=?').get(source.file_id))throw new Error('Retired repository ownership could not be verified.');
+    this.purgeCanonicalProjectSource(source.file_id);
+   }
+   this.db.prepare('DELETE FROM project_retired_repository_sources WHERE project_id=?').run(id);
+   for(const image of images)this.db.prepare("INSERT OR IGNORE INTO project_pending_cleanup VALUES (?,?,'diagram')").run(id,image.path);
    this.db.prepare('DELETE FROM project_knowledge_sources WHERE project_id=?').run(id);
    this.db.prepare('DELETE FROM project_repository_snapshots WHERE project_id=?').run(id);
    this.db.prepare('DELETE FROM project_knowledge_images WHERE project_id=?').run(id);
    this.db.prepare('DELETE FROM project_knowledge WHERE id=?').run(id);
-  })();noteSourceChange();for(const filePath of purgePaths)this.files.purgeStoredCopy(filePath);for(const image of images){if(path.resolve(image.path).startsWith(path.resolve(this.assetRoot)+path.sep)){try{fs.unlinkSync(image.path);}catch(e:any){if(e.code!=='ENOENT')throw new Error('Project access revoked; stored diagram cleanup failed.');}}}return true;
+  })();noteSourceChange();this.cleanupProjectCopies(id);return true;
  }
 }
 export function getProjectKnowledgeManager(){const {DatabaseManager}=require('../db/DatabaseManager');return new ProjectKnowledgeManager(DatabaseManager.getInstance().getDb());}

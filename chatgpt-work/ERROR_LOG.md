@@ -1,5 +1,25 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-188 — Excerpt provenance and stale FTS/manifest evidence (WORK-0113)
+
+Reproduced: membership-only locator accepts out-of-range lines/altered text; corrupt prior anchor can be recycled; FTS duplicate text can differ from current chunk; manifest change without revision bump did not change cache key. Fix proof digests and current chunk/file identity. New tests replayed on exact WORK-0112.
+
+## ERR-189 — Owned canonical history and recoverable cleanup (WORK-0113)
+
+Reproduced: explicit project deletion left canonical historical rows and failed unlink lost retry authority. Track newly retired repository source IDs, hard-delete only exclusively owned canonical rows at explicit deletion, journal app-copy cleanup transactionally. Older untracked retired source IDs are not inferred or erased; no claim of secure physical wipe.
+
+## ERR-190 — Source change while retrieving and injected DB initialization (WORK-0113)
+
+Owner focused graph log recorded SQLITE_BUSY from PersonalKnowledgeManager.mapFile opening DatabaseManager global singleton. Use current injected connection; controlled status-mapping test red/green (native parallel lock recurrence still unverified). Deleted/modified hits and source epoch mutation during non-cached retrieval reproduced and fixed.
+
+WORK-0113 / TASK-0013 / ERR-188–190 — **Implemented, unverified** (2026-11-30). Owner WORK-0112 native builds/typecheck and 2,351 intelligence / 9,071 Electron / 111 Projects & Practice passed; 20 focused graph passes with one shared-test-database SQLITE_BUSY initialization error. Bind imported citation locators to exact indexed excerpt digest and current persisted file identity; reject corrupted prior anchors and unproved managed chunks; use current chunk text rather than stale FTS text. Reject deleted/modified personal hits and non-cached in-flight source epoch changes, include manifest digest in completed-cache key. Reindex mismatch revokes parent and active revision pending verified refresh. Explicit project deletion removes exclusively owned current and newly tracked retired canonical source rows; shared/independent sources and external originals remain. Durable application-copy cleanup journal retries on manager creation. Local status queries use injected database instead of opening global singleton. 119 Projects & Practice, 405 selected engine, 101 selected RAG/extraction/Ollama passes = 625; all 10 new regressions red on WORK-0112, green on candidate. Two compiler-string assertions fail identically on both under isolated TS-only emit. Native verification, older untracked retired history, forensic disk erasure, external backups, all production race/real-model acceptance remain open. [Report](../scripts/audit/work-0113-provenance-ownership.md).
+
+## ERR-187 — Generic graph roots and file-level continuation (WORK-0112)
+
+Static finding: explicit endpoint flow questions do not opt into graph retrieval; file-level continuation can select calls from unrelated functions. Add conservative anchor and endpoint selection, bounded Java/Spring/ORM relationships, and reuse scoped import authority. Verify negative cases without widening source scope.
+
+Checkpoint: WORK-0112 / TASK-0013 / ERR-187 — **Implemented, unverified** (2026-11-30). Owner WORK-0111 native build/typecheck, 2,351 intelligence / 9,071 Electron / 101 Projects & Practice passes and 10 focused graph passes. Add explicit literal endpoint selection, conservative method-anchored JS/Python continuation and Spring declared-field calls, JpaRepository entity relationships, supporting declaration locations, graph v2 input identity and unchanged-input graph reuse; batch persisted membership checks and index traversal adjacency. 111 Projects & Practice (10 new), 405 selected engine, 99 selected RAG/extraction/Ollama passes = 615; all ten new tests red on WORK-0111, green on candidate. Two source-string failures reproduced on both under isolated TS-only compilation. Controlled direct graph-read coverage: JS generic 5/5→5/5; JS specific 1/2→2/2 with extra files 4→0; Spring GET 0/4→4/4, POST 0/3→3/3, zero unauthorized hits. Generic legacy median 0.883→0.665 ms but p95 1.973→4.161 ms; no broad latency claim. Native verification, dynamic DI/ORM/event analysis, changed-edge-only rebuild, session prep and real-model/large-repo acceptance remain open. Old snapshots require explicit refresh to restore anchored continuation. [Report](../scripts/audit/work-0112-targeted-project-graph.md).
+
 ## ERR-186 — Source relationships not traversed during project-flow retrieval (WORK-0111)
 
 Static finding: existing relationship observations are summarized into project notes, but canonical retrieval does not traverse persisted source-linked relationships. Preserve source authorization, revision membership and confidence admission.

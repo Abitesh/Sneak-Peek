@@ -1,3 +1,9 @@
+WORK-0113 source inventory update (2026-11-30)
+Added electron/projects/__tests__/RepositoryOwnership113.test.mjs and scripts/audit/work-0113-provenance-ownership.md. Additive project metadata tables project_retired_repository_sources and project_pending_cleanup.
+
+WORK-0112 source inventory update (2026-11-30)
+Added electron/projects/JavaRepositoryRelationships.ts, electron/projects/ProjectFlowTarget.ts, electron/projects/__tests__/RepositoryGraph112.test.mjs, scripts/audit/work-0112-targeted-project-graph.md.
+
 WORK-0111 source inventory update (2026-11-30)
 Added electron/projects/RepositoryGraph.ts, electron/rag/ProjectFlowCandidates.ts, electron/projects/__tests__/RepositoryGraph111.test.mjs and scripts/audit/work-0111-project-graph.md.
 

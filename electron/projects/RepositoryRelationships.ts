@@ -1,9 +1,15 @@
 import { posix } from 'node:path';
+import { javaRepositoryRelationships } from './JavaRepositoryRelationships';
 import type { RepositorySource } from './RepositoryEvidence';
 
 export interface RepositoryLocation {path: string; commit: string; blobSha: string; line: number}
 export interface RepositoryRelationship {
-  kind: 'declared-local-import' | 'route-handler-import' | 'route-middleware-import' | 'literal-request-route' | 'named-import-call' | 'django-path-import' | 'literal-sql-read' | 'literal-sql-write';
+  kind: 'declared-local-import' | 'route-handler-import' | 'route-middleware-import' | 'literal-request-route' | 'named-import-call' | 'django-path-import' | 'literal-sql-read' | 'literal-sql-write' | 'spring-route-call' | 'java-field-call' | 'java-jpa-entity';
+  callerLine?: number;
+  routeKey?: string;
+  routeLine?: number;
+  fromSupportLines?: number[];
+  toSupportLines?: number[];
   from: RepositoryLocation;
   to: RepositoryLocation;
   detail: string;
@@ -48,6 +54,35 @@ export function repositoryCodeLines(text: string): Array<{line: number; code: st
   });
 }
 
+/** Recognize bounded top-level named function bodies for call-site attribution.
+ * Unknown or unsupported syntax does not grant targeted continuation. */
+function namedFunctionOwners(source:RepositorySource, rows:Array<{line:number;code:string}>):Map<number,number>{
+  const out=new Map<number,number>();
+  const raw=source.text.split('\n');
+  if(PY.test(source.path)){
+    let anchor:number|undefined, indent:number|undefined;
+    for(const row of rows){const line=raw[row.line-1];if(!row.code)continue;
+      if(!/^\s/.test(line)){anchor=/^(?:async\s+)?def\s+\w+\s*\([^)]*\)\s*:/.test(row.code)?row.line:undefined;indent=undefined;continue;}
+      if(anchor){
+        const leading=line.match(/^ +/)?.[0].length;
+        if(leading===undefined||/^(?:async\s+)?def\s|^class\s/.test(row.code)){anchor=undefined;continue;}
+        indent??=leading;
+        if(leading===indent)out.set(row.line,anchor);
+      }
+    }
+  }else if(JS.test(source.path)){
+    let depth=0, anchor:number|undefined, pending:number[]=[];
+    for(const row of rows){const code=row.code.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`/g,'');
+      if(depth===0&&/^export\s+(?:async\s+)?function\s+[\w$]+\s*\([^)]*\)\s*\{$/.test(code)){anchor=row.line;pending=[];}
+      else if(anchor&&depth===1)pending.push(row.line);
+      depth+=[...code].reduce((n,c)=>n+(c==='{'?1:c==='}'?-1:0),0);
+      if(depth<0)break;
+      if(depth===0&&anchor){for(const line of pending)out.set(line,anchor);anchor=undefined;pending=[];}
+    }
+  }
+  return out;
+}
+
 /** Resolve only unique, actually imported files in the same admitted revision. */
 export function repositoryRelationships(sources: readonly RepositorySource[]): RepositoryRelationship[] {
   const usable = sources.filter(s=>/^[a-f0-9]{40}$/i.test(s.commit) && /^[a-f0-9]{40}$/i.test(s.sha) && (JS.test(s.path)||JAVA.test(s.path)||PY.test(s.path)||SQL.test(s.path)));
@@ -72,9 +107,10 @@ export function repositoryRelationships(sources: readonly RepositorySource[]): R
     if(match){const key=source.commit+'\0'+match[1].toLowerCase();tables.set(key,[...(tables.get(key)??[]),{source,line:row.line}]);}
   }
   const result:RepositoryRelationship[]=[];
+  let importsCount=0, structuralCount=0;
   const seen=new Set<string>();
-  const add=(kind:RepositoryRelationship['kind'], from:RepositoryLocation,to:RepositoryLocation,detail:string)=>{
-    const key=JSON.stringify([kind,from,to,detail]);if(result.length>=80||seen.has(key))return;seen.add(key);result.push({kind,from,to,detail:detail.slice(0,200)});
+  const add=(kind:RepositoryRelationship['kind'], from:RepositoryLocation,to:RepositoryLocation,detail:string,callerLine?:number)=>{
+    const key=JSON.stringify([kind,from,to,detail]);if((kind==='declared-local-import'?importsCount:structuralCount)>=80||seen.has(key))return;seen.add(key);if(kind==='declared-local-import')importsCount++;else structuralCount++;result.push({kind,from,to,detail:detail.slice(0,200),...(callerLine!==undefined?{callerLine}:{})});
   };
   const resolve=(s:RepositorySource, candidates:string[])=>{
     const found=[...new Set(candidates)].flatMap(p=>byPath.get(s.commit+'\0'+p)??[]).filter(t=>t!==s);
@@ -91,6 +127,8 @@ export function repositoryRelationships(sources: readonly RepositorySource[]): R
   }
   for(const s of usable){
     const rows=lines.get(s)!;
+    const owners=namedFunctionOwners(s,rows);
+    const ownerForCall=(line:number,name:string)=>{const owner=owners.get(line);return owner!==undefined&&!rows[owner-1].code.match(/[\w$]+/g)?.includes(name)?owner:undefined;};
     const bindings=new Map<string,{target:RepositorySource;line:number;callable?:boolean}>();
     for(const r of rows){
       if(JS.test(s.path)){
@@ -136,7 +174,7 @@ export function repositoryRelationships(sources: readonly RepositorySource[]): R
       const call=r.code.match(/^(?:(?:return|await)\s+)*(?:(?:const|let|var)\s+[\w$]+\s*=\s*(?:await\s+)?)?([\w$]+)\s*\(/);
       const name=call?.[1], binding=name?bindings.get(name):undefined;
       if(binding?.callable && name && !localNames.has(name)){
-        add('named-import-call',location(s,r.line),location(binding.target,binding.line),`${name} (call spelling matches named import; binding and runtime unverified)`);
+        add('named-import-call',location(s,r.line),location(binding.target,binding.line),`${name} (call spelling matches named import; binding and runtime unverified)`,ownerForCall(r.line,name));
       }
       const sqlCall=r.code.match(/^(?:(?:return|await)\s+)*(?:(?:const|let|var)\s+[\w$]+\s*=\s*(?:await\s+)?)?(?:db|database|pool|client|cursor)\.(?:query|execute)\(\s*(['"`])([^'"`\\]+)\1\s*(?:,|\))/i);
       const sql=sqlCall?.[2].trim().replace(/;$/, '')??'';
@@ -146,7 +184,7 @@ export function repositoryRelationships(sources: readonly RepositorySource[]): R
         ??sql.match(/^DELETE\s+FROM\s+([A-Za-z_]\w*)(?:\s+WHERE\s+[\w? $=<>.]+)?$/i);
       const table=(read??write)?.[1];
       const declared=table?tables.get(s.commit+'\0'+table.toLowerCase()):undefined;
-      if(table&&declared?.length===1)add(read?'literal-sql-read':'literal-sql-write',location(s,r.line),location(declared[0].source,declared[0].line),`${table} (literal SQL name matches schema; runtime connection unverified)`);
+      if(table&&declared?.length===1)add(read?'literal-sql-read':'literal-sql-write',location(s,r.line),location(declared[0].source,declared[0].line),`${table} (literal SQL name matches schema; runtime connection unverified)`,owners.get(r.line));
       if(djangoPath){
         const route=r.code.match(/^path\(\s*(['"])([^'"]*)\1\s*,\s*(\w+)\s*(?:,|\))/);
         const target=route&&bindings.get(route[3]);
@@ -172,5 +210,12 @@ export function repositoryRelationships(sources: readonly RepositorySource[]): R
 
     }
   }
-  return result;
+  const java=javaRepositoryRelationships(usable,s=>lines.get(s)!);
+  const unique=result.filter(e=>{
+    if(!['route-handler-import','route-middleware-import'].includes(e.kind))return true;
+    const m=e.detail.match(/^(GET|POST|PUT|PATCH|DELETE) (\/[A-Za-z0-9/_-]+) → /);
+    const key=m&&`${m[1]} ${m[2]}`;
+    return !key||(routes.get(e.from.commit+'\0'+key)?.length??0)<2;
+  });
+  return java.length||unique.length>80?[...unique.filter(e=>e.kind!=='declared-local-import'),...java,...unique.filter(e=>e.kind==='declared-local-import')].slice(0,80):unique;
 }

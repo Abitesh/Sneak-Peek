@@ -258,6 +258,8 @@ flowchart TD
 
 ### A3.2 Repository provenance integrity — prior static finding, verify current source
 
+WORK-0113 checkpoint: exact excerpt and line/column proof bound to validated manifest, current file digest, current chunk body and immutable anchor; unproved managed evidence requires explicit refresh. Manifest changes invalidate completed retrieval keys. Native acceptance pending.
+
 WORK-0109 checkpoint constrains repository citations to persisted verified import membership and body digest; user notes remain searchable without trusted locators. Legacy display migration and native/real import acceptance remain open.
 
 `electron/projects/RepositoryEvidence.ts` parses commit/source markers from formatted text. `electron/projects/projectKnowledgeIpc.ts` project save can skip importing when supplied README contains expected markers. Manually edited text could potentially be interpreted as imported repository evidence; this is a source-level risk requiring dedicated regression, not a reproduced exploit.
@@ -267,6 +269,8 @@ WORK-0109 checkpoint constrains repository citations to persisted verified impor
 **Expected outcome:** only genuinely imported, verified metadata creates repository citations; no spoofed commit/line location and no private secret exposure. Preserve canonical revision and source authority.
 
 ### A3.3 Project deletion and document ownership — prior static finding, verify current source
+
+WORK-0113 checkpoint: explicit project deletion hard-deletes exclusively owned current and newly tracked retired canonical source rows, retains ordinary refresh history, preserves shared/independent sources, and journals app-copy cleanup. Owner WORK-0112 native tests passed (focused shared-test DB lock logged). Older untracked retired history, physical secure wipe, backup cleanup and full race acceptance remain open.
 
 WORK-0110 serializes personal upload creation outcomes, protects independent ownership and revokes partial failed-index evidence; My Files removes the app copy on explicit delete. Native verification, crash recovery and physical historical deletion remain open.
 
@@ -358,7 +362,9 @@ WORK-0103 adds unified explicit/current-turn and saved presentation precedence, 
 
 ## 6.3 Project Knowledge Graph
 
-**Major opportunity · Extend Projects Manager · In progress, WORK-0111 bounded graph checkpoint.**
+**Major opportunity · Extend Projects Manager · In progress, WORK-0112 targeted graph checkpoint.**
+
+WORK-0112 / TASK-0013 / ERR-187 — **Implemented, unverified** (2026-11-30). Owner WORK-0111 native build/typecheck, 2,351 intelligence / 9,071 Electron / 101 Projects & Practice passes and 10 focused graph passes. Add explicit literal endpoint selection, conservative method-anchored JS/Python continuation and Spring declared-field calls, JpaRepository entity relationships, supporting declaration locations, graph v2 input identity and unchanged-input graph reuse; batch persisted membership checks and index traversal adjacency. 111 Projects & Practice (10 new), 405 selected engine, 99 selected RAG/extraction/Ollama passes = 615; all ten new tests red on WORK-0111, green on candidate. Two source-string failures reproduced on both under isolated TS-only compilation. Controlled direct graph-read coverage: JS generic 5/5→5/5; JS specific 1/2→2/2 with extra files 4→0; Spring GET 0/4→4/4, POST 0/3→3/3, zero unauthorized hits. Generic legacy median 0.883→0.665 ms but p95 1.973→4.161 ms; no broad latency claim. Native verification, dynamic DI/ORM/event analysis, changed-edge-only rebuild, session prep and real-model/large-repo acceptance remain open. Old snapshots require explicit refresh to restore anchored continuation. [Report](scripts/audit/work-0112-targeted-project-graph.md).
 
 WORK-0111 / TASK-0013 / ERR-186 — **In progress** (2026-11-30). Owner WORK-0110 native build/typecheck, 2,351 intelligence / 9,071 Electron / 91 Projects & Practice passes, 27 focused passes and real PDF OCR smoke passed. Persist bounded typed repository observations and source-linked edges in existing verified snapshot; explicit generic project-flow requests enrich existing canonical/legacy retrieval with current authorized chunks, without new model calls. 101 Projects & Practice (10 new), 405 selected engine, 99 selected RAG/extraction/Ollama passes = 605; two source-string failures reproduced unchanged on baseline and candidate under TS-only compilation. Synthetic JS and Django flow target coverage 0/5→5/5 each; legacy median 4.30→7.11 ms / 3.77→5.43 ms; Django legacy p95 5.51→43.59 ms, so latency acceptance remains open. Native full verification pending. Older snapshots require explicit refresh. Per-edge incremental rebuild, function-precise and Java/Spring/event/ORM traversal, session prep and real model/large-repo acceptance remain open. [Report](scripts/audit/work-0111-project-graph.md).
 

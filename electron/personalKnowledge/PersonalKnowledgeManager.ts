@@ -1,7 +1,7 @@
 import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/DocumentExtractionCoverage';
 import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
-import { buildIndexedProjectChunks, constrainRepositoryMetadata, readRepositoryProvenance, repositoryBodyHash, validateRepositoryBody, type RepositoryProvenance } from '../projects/RepositoryProvenance';
-import { noteSourceChange } from './SourceChangeEpoch';
+import { buildIndexedProjectChunks, constrainRepositoryMetadata, readRepositoryProvenance, validateRepositoryBody, type RepositoryProvenance } from '../projects/RepositoryProvenance';
+import { noteSourceChange, sourceChangeEpoch } from './SourceChangeEpoch';
 // electron/personalKnowledge/PersonalKnowledgeManager.ts
 //
 // PERSON 1 — persistent user-file knowledge.
@@ -504,13 +504,13 @@ extracted = await extractSafeDocumentText(resolved, {allowSourceText: true, requ
 if (extracted.binarySha256 !== contentHash) throw new Error('Selected document changed during extraction. Select it again.');
 } catch (error) {
 this.ragManager?.setIndexStatus('personal', id, 'FAILED', { errorCode: 'EXTRACTION_FAILED', errorMessage: error instanceof Error ? error.message : String(error) });
-try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* best effort */ }
+try { this.db.prepare("DELETE FROM rag_index_status WHERE source_type='personal' AND document_id=?").run(id); } catch { /* best effort */ }
 throw error;
 }
 let text = normalizeWhitespace(extracted.content);
 if (extractionNeedsOcr(text, extracted.pageCount, extracted.extractedPageCount)) {
   this.ragManager?.setIndexStatus('personal', id, 'OCR_REQUIRED', { errorCode: 'OCR_REQUIRED', errorMessage: INCOMPLETE_EXTRACTION_MESSAGE, totalPageCount: extracted.pageCount, extractedPageCount: extracted.extractedPageCount });
-  try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* no file row was created */ }
+  try { this.db.prepare("DELETE FROM rag_index_status WHERE source_type='personal' AND document_id=?").run(id); } catch { /* no file row was created */ }
   throw new Error(INCOMPLETE_EXTRACTION_MESSAGE);
 }
 if (!text) {
@@ -518,7 +518,7 @@ this.ragManager?.setIndexStatus('personal', id, 'FAILED', {
 errorCode: 'EMPTY_CONTENT',
 errorMessage: 'No readable text was found in this file.',
 });
-try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* best effort */ }
+try { this.db.prepare("DELETE FROM rag_index_status WHERE source_type='personal' AND document_id=?").run(id); } catch { /* best effort */ }
 throw new Error('No readable text was found in this file.');
 }
 if (text.length > MAX_EXTRACTED_CHARS) {
@@ -579,7 +579,7 @@ operation: 'insert file and chunks',
 error: error instanceof Error ? error.message : String(error),
 });
 try { await fs.promises.unlink(storedPath); } catch { /* preserve original error */ }
-try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* best effort */ }
+try { this.db.prepare("DELETE FROM rag_index_status WHERE source_type='personal' AND document_id=?").run(id); } catch { /* best effort */ }
 // If two concurrent uploads raced on the same content hash, return
 // the winner rather than surfacing a UNIQUE error to the UI.
 const winner = this.db.prepare(
@@ -738,11 +738,32 @@ this.db.prepare('UPDATE personal_files SET updated_at=? WHERE id=?').run(new Dat
 noteSourceChange();
 const provenance=readRepositoryProvenance(this.db,id);
 let repositoryContent: string | undefined;
-if (provenance) {
- repositoryContent=fs.readFileSync(file.filePath,'utf8');
- // Older snapshots lack bodyHash. Require a fresh verified import rather than
- // treating a mutable on-disk envelope as authority on reindex.
- if (!provenance.entry.bodyHash || provenance.entry.bodyHash!==repositoryBodyHash(repositoryContent)) throw new Error('Refresh GitHub before reindexing this repository source.');
+const managed=Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_knowledge_sources'").get()
+  && this.db.prepare("SELECT 1 FROM project_knowledge_sources WHERE file_id=? AND kind='repository'").get(id));
+if (managed || provenance) {
+ try {
+  if(!provenance?.entry.chunkProofs?.length)throw new Error('Unverified repository source');
+  const stat=fs.lstatSync(file.filePath);
+  if(!stat.isFile()||stat.isSymbolicLink()||stat.size>MAX_FILE_BYTES)throw new Error('Invalid stored repository source');
+  repositoryContent=fs.readFileSync(file.filePath,'utf8');
+  validateRepositoryBody(repositoryContent,id,provenance);
+ }catch {
+   invalidateIndexAttempt('personal',id);
+   this.db.transaction(()=>{
+     // Revoke the whole parent while repair is pending. Do not tombstone a
+     // stable repository identity: an explicit verified refresh can repair it.
+     this.db.prepare("UPDATE project_knowledge SET index_state='Failed',revision=revision+1 WHERE id IN (SELECT project_id FROM project_knowledge_sources WHERE file_id=? AND kind='repository')").run(id);
+     if(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='rag_documents'").get()){
+       const storage=new CanonicalRagStorage(this.db),doc=storage.readDocumentBySource('personal',id);
+       if(doc)storage.deactivateCurrentRevision(doc.id);
+     }
+     if(this.vectorStore)this.vectorStore.deletePersonalEmbeddingsForFile(id);
+     this.db.prepare('DELETE FROM personal_file_chunks WHERE file_id=?').run(id);
+   })();
+   noteSourceChange();
+   this.ragManager.setIndexStatus('personal',id,'FAILED',{errorCode:'REPOSITORY_SOURCE_CHANGED',errorMessage:'Refresh GitHub before reindexing this repository source.'});
+   throw new Error('Refresh GitHub before reindexing this repository source.');
+ }
 }
 const ocr=this.readStoredOcr(id,file.filePath);
 const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,filePath:file.filePath,content:ocr?.content??repositoryContent,fileName:file.fileName,pageCount:ocr?.pageCount,extractedPageCount:ocr?.extractedPageCount,metadata:{fileType:file.fileType,mimeType:file.mimeType},repositoryProvenance:provenance});
@@ -819,8 +840,11 @@ const rows = this.db.prepare(`SELECT id, file_type FROM personal_files`).all() a
 return new Map(rows.map((r) => [r.id, (PERSONAL_FILE_TYPES.has(r.file_type) ? r.file_type : 'general') as PersonalFileType]));
 }
 purgeStoredCopy(filePath: string): void {
-if (!path.resolve(filePath).startsWith(path.resolve(this.storageRoot) + path.sep)) return;
-try { fs.unlinkSync(filePath); } catch (error: any) { if(error?.code!=='ENOENT')throw new Error('Search access revoked, but an application-owned file could not be removed.'); }
+if (path.dirname(path.resolve(filePath))!==path.resolve(this.storageRoot)) return;
+try {
+ if (fs.lstatSync(this.storageRoot).isSymbolicLink()) throw new Error('Invalid application storage root');
+ fs.unlinkSync(filePath);
+} catch (error: any) { if(error?.code!=='ENOENT')throw new Error('Search access revoked, but an application-owned file could not be removed.'); }
 }
 deleteFile(id: string, removeOwnedCopy = false): boolean {
 const ownedPath = removeOwnedCopy ? this.getFile(id)?.filePath : undefined;
@@ -848,15 +872,23 @@ return this.db.prepare(`DELETE FROM personal_files WHERE id = ?`).run(id);
 if (ownedPath) this.purgeStoredCopy(ownedPath);
 return result.changes > 0;
 }
-private parseChunkMetadata(value: unknown, fileId: string): Record<string, unknown> {
+private managedRepositoryIds():Set<string>{
+ return new Set(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_repository_snapshots'").get()
+   ? (this.db.prepare("SELECT DISTINCT file_id FROM project_knowledge_sources WHERE kind='repository'").all() as Array<{file_id:string}>).map(row=>row.file_id):[]);
+}
+private filterRepositoryHits(results:PersonalFileSearchResult[]):PersonalFileSearchResult[]{
+ const managed=this.managedRepositoryIds();
+ return results.filter(result=>!managed.has(result.fileId)||result.metadata?.repositoryOrigin==='verified-import');
+}
+private parseChunkMetadata(value: unknown, fileId: string, text: string): Record<string, unknown> {
     if (!value) return {};
     try {
         const parsed = JSON.parse(String(value));
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-        if (parsed.repositoryPath !== undefined || parsed.repositoryCommit !== undefined || parsed.repositoryBlob !== undefined || /^https:\/\/github\.com\//i.test(String(parsed.sourceLocator ?? ''))) {
+        if (parsed.repositoryOrigin === 'verified-import' || parsed.repositoryFlowObservation !== undefined || parsed.repositoryPath !== undefined || parsed.repositoryCommit !== undefined || parsed.repositoryBlob !== undefined || /^https:\/\/github\.com\//i.test(String(parsed.sourceLocator ?? ''))) {
           let authority: RepositoryProvenance | undefined;
           try { authority=readRepositoryProvenance(this.db,fileId); } catch { /* no authority on storage error */ }
-          return constrainRepositoryMetadata(parsed,authority);
+          return constrainRepositoryMetadata(parsed,authority,text);
         }
         return parsed;
     } catch {
@@ -883,8 +915,8 @@ const rows = this.db.prepare(`
 SELECT
 f.chunk_id,
 f.file_id,
-f.file_name,
-f.text,
+pf.file_name,
+pc.text,
 pc.start_char,
 pc.end_char,
 pc.page_start,
@@ -896,7 +928,8 @@ pc.metadata_json,
 pc.embedding_space,
 bm25(personal_file_chunks_fts) AS bm25_score
 FROM personal_file_chunks_fts f
-JOIN personal_file_chunks pc ON pc.id = f.chunk_id
+JOIN personal_file_chunks pc ON pc.id = f.chunk_id AND pc.file_id=f.file_id
+JOIN personal_files pf ON pf.id=pc.file_id
 WHERE personal_file_chunks_fts MATCH ? ${scopeSql}
 ORDER BY bm25_score ASC
 LIMIT 24
@@ -916,7 +949,7 @@ pageEnd: row.page_end,
 section: row.section,
 heading: row.heading,
 contentType: row.content_type,
-metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
+metadata: this.parseChunkMetadata(row.metadata_json,row.file_id,row.text),
 semanticScore: undefined,
 embeddingSpace: row.embedding_space ?? undefined,
 });
@@ -952,7 +985,7 @@ pageEnd: row.page_end,
 section: row.section,
 heading: row.heading,
 contentType: row.content_type,
-metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
+metadata: this.parseChunkMetadata(row.metadata_json,row.file_id,row.text),
 semanticScore: undefined,
 embeddingSpace: row.embedding_space ?? undefined,
 });
@@ -963,7 +996,7 @@ for (const result of candidates) {
 const prev = byChunk.get(result.chunkId);
 if (!prev || result.score > prev.score) byChunk.set(result.chunkId, result);
 }
-return [...byChunk.values()]
+return this.filterRepositoryHits([...byChunk.values()])
 .sort((a, b) => b.score - a.score)
 .slice(0, safeLimit);
 }
@@ -1026,12 +1059,12 @@ pageEnd: row.page_end,
 section: row.section,
 heading: row.heading,
 contentType: row.content_type,
-metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
+metadata: this.parseChunkMetadata(row.metadata_json,row.file_id,row.text),
 semanticScore: hit.similarity,
 embeddingSpace: row.embedding_space ?? embedded.space,
 });
 }
-return results;
+return this.filterRepositoryHits(results);
 } catch (error) {
 console.warn('[PersonalKnowledgeManager] Semantic personal-file search unavailable; using lexical search', {
 error: error instanceof Error ? error.message : String(error),
@@ -1110,14 +1143,14 @@ chosen.push({
     section: row.section,
     heading: row.heading,
     contentType: row.content_type,
-    metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
+    metadata: this.parseChunkMetadata(row.metadata_json,row.file_id,row.text),
 semanticScore: undefined,
 embeddingSpace: row.embedding_space ?? undefined,
 });
 }
 if (chosen.length >= Math.max(1, count)) break;
 }
-if (chosen.length) return chosen.slice(0, Math.max(1, count));
+if (chosen.length) return this.filterRepositoryHits(chosen).slice(0, Math.max(1, count));
 }
 const merged = new Map<string, PersonalFileSearchResult>();
 for (const variant of expandedQueries(q)) {
@@ -1135,10 +1168,12 @@ private getRepositorySectionExcerpts(files:readonly PersonalFileRecord[],topic:s
  const priorities:Record<string,string[]>={overview:['overview','architecture','backend','api','database','dependencies'],backend:['backend','api','database','dependencies'],frontend:['frontend','api','dependencies'],implementation:['backend','api','database','frontend'],database:['database','backend','api'],dependencies:['dependencies','backend','database','api'],deployment:['deployment','architecture','backend','dependencies'],authentication:['backend','api','database','dependencies']};
  const candidates:Array<PersonalFileSearchResult & {path:string;category:string;rank:number}>=[];
  let hasRepositorySources=false;
+ const managed=this.managedRepositoryIds();
  for(const file of files){
   const rows=this.db.prepare(`SELECT id,file_id,text,chunk_index,start_char,end_char,page_start,page_end,section,heading,content_type,metadata_json,embedding_space FROM personal_file_chunks WHERE file_id=? ORDER BY chunk_index LIMIT 600`).all(file.id) as any[];
   for(const row of rows){
-   const metadata=this.parseChunkMetadata(row.metadata_json,row.file_id);
+   const metadata=this.parseChunkMetadata(row.metadata_json,row.file_id,row.text);
+   if(managed.has(file.id)&&metadata.repositoryOrigin!=='verified-import')continue;
    const repositoryPath=String(metadata?.repositoryPath??metadata?.unverifiedRepositoryPath??'');
    if(repositoryPath)hasRepositorySources=true;
    else if(lexicalScore(query,String(row.text))<=0)continue;
@@ -1197,7 +1232,7 @@ private getPortfolioOverviewExcerpts(files: readonly PersonalFileRecord[], limit
         ...(row.section ? { section: String(row.section) } : {}),
         ...(row.heading ? { heading: String(row.heading) } : {}),
         ...(row.content_type ? { contentType: String(row.content_type) } : {}),
-        metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
+        metadata: this.parseChunkMetadata(row.metadata_json,row.file_id,row.text),
         embeddingSpace: row.embedding_space ?? undefined,
       } as PersonalFileSearchResult;
     }).filter((result): result is PersonalFileSearchResult => result !== null)
@@ -1213,13 +1248,14 @@ private getPortfolioOverviewExcerpts(files: readonly PersonalFileRecord[], limit
       if (fileCandidates[index]) selected.push(fileCandidates[index]);
     }
   }
-  return selected;
+  return this.filterRepositoryHits(selected);
 }
 
 async searchRelevantAsync(query: string, limit = MAX_RESULTS, fileType?: PersonalFileType, scopedFileIds?: readonly string[], signal?: AbortSignal): Promise<PersonalFileSearchResult[]> {
 // Repair/re-chunk runs from the existing startup/index retry lifecycle, never
 // synchronously as a side effect of an ordinary question.
 if (signal?.aborted) return [];
+const sourceEpoch=sourceChangeEpoch();
 const allowedIds = scopedFileIds ? new Set(scopedFileIds) : null;
 const scopedFiles = (fileType || allowedIds)
   ? this.listFiles().filter((file) => (!fileType || file.fileType === fileType)
@@ -1243,7 +1279,7 @@ if (isAuthorizedPortfolioOverview || isAuthorizedRepositoryStructure) {
   return lexical.slice(0, Math.max(1, Math.min(MAX_RESULTS, limit)));
 }
 const semantic = await this.searchSemantic(String(query ?? '').trim(), limit * 2, scopedFiles?.map((file) => file.id), signal);
-if (signal?.aborted) return [];
+if (signal?.aborted || sourceChangeEpoch()!==sourceEpoch) return [];
 const unavailable=unavailableProjectSourceIds(this.db);
 lexical=lexical.filter(r=>!unavailable.has(r.fileId));
 if (!semantic.length) return lexical.slice(0, Math.max(1, Math.min(MAX_RESULTS, limit)));
@@ -1447,7 +1483,7 @@ blocks.join('\n\n---\n\n'),
 private mapFile = (row: any, garbled?: Set<string>): PersonalFileRecord => {
 let ragIndexStatus: import('../rag/RAGManager').RagIndexStatus | undefined;
 try {
-ragIndexStatus = DatabaseManager.getInstance().getRagIndexStatus('personal', row.id)?.status as import('../rag/RAGManager').RagIndexStatus | undefined;
+ragIndexStatus = (this.db.prepare("SELECT status FROM rag_index_status WHERE source_type='personal' AND document_id=?").get(row.id) as {status?: import('../rag/RAGManager').RagIndexStatus}|undefined)?.status;
 } catch {
 ragIndexStatus = undefined;
 }

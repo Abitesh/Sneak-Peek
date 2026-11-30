@@ -1,3 +1,4 @@
+import { sourceChangeEpoch } from '../personalKnowledge/SourceChangeEpoch';
 import { readProjectFlowCandidates } from './ProjectFlowCandidates';
 import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/DocumentExtractionCoverage';
 import { isSemanticAdmissionGateEnabled } from '../llm/semanticAdmissionGate';
@@ -192,6 +193,7 @@ followUpReferentHint?: string;
 
 export interface PlannedCanonicalSourceReadInput {
 projectFlow?: boolean;
+projectFlowTarget?: string;
 query: string;
 sourceType: 'meeting' | 'mode' | 'personal';
 sourceId?: string;
@@ -769,13 +771,37 @@ private filterAvailablePersonalResults(results: RagSearchResult[], failOnSourceE
   if (!results.some(result => result.source?.sourceType === 'personal')) return results;
   try {
     const blocked = unavailableProjectSourceIds(this.db);
-    return results.filter(result => result.source?.sourceType !== 'personal' || !blocked.has(String(result.source.id))).map(result => {
+    const hasFiles=Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='personal_files'").get());
+    const hasCanonical=hasFiles&&Boolean(this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='rag_documents'").get());
+    const managed=new Set(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_repository_snapshots'").get()
+      ? (this.db.prepare("SELECT DISTINCT file_id FROM project_knowledge_sources WHERE kind='repository'").all() as Array<{file_id:string}>).map(row=>row.file_id):[]);
+    const authorityMemo=new Map<string,RepositoryProvenance|undefined>();
+    return results.filter(result => {
+      if(result.source?.sourceType!=='personal')return true;
+      const id=String(result.source.id);
+      if(blocked.has(id))return false;
+      if(!hasFiles)return true; // Older isolated retrieval fixtures have no personal storage.
+      const file=this.db.prepare('SELECT content_hash,updated_at FROM personal_files WHERE id=?').get(id) as {content_hash:string;updated_at:string}|undefined;
+      if(!file)return false;
+      const revision=result.chunk.metadata?.canonicalRevisionId;
+      if(revision!==undefined){
+        if(!hasCanonical)return false;
+        const doc=this.db.prepare(`SELECT d.current_revision_id,d.deleted_at,s.status FROM rag_documents d LEFT JOIN rag_canonical_index_status s ON s.document_id=d.id AND s.revision_id=d.current_revision_id WHERE d.source_type='personal' AND d.source_id=?`).get(id) as {current_revision_id:string|null;deleted_at:string|null;status:string|null}|undefined;
+        return Boolean(doc&&!doc.deleted_at&&doc.current_revision_id===revision&&doc.status==='READY');
+      }
+      const hash=result.source.metadata?.contentHash,updatedAt=result.source.metadata?.updatedAt;
+      return (hash===undefined||hash===file.content_hash)&&(updatedAt===undefined||updatedAt===file.updated_at);
+    }).map(result => {
       const metadata=result.chunk?.metadata;
-      if (result.source?.sourceType !== 'personal' || !metadata || (metadata.repositoryPath===undefined && metadata.repositoryCommit===undefined && metadata.repositoryBlob===undefined && !/^https:\/\/github\.com\//i.test(String(metadata.sourceLocator??'')))) return result;
-      let authority: RepositoryProvenance | undefined;
-      try { authority=readRepositoryProvenance(this.db,String(result.source.id)); } catch { /* downgrade unverifiable locators */ }
-      return {...result,chunk:{...result.chunk,metadata:constrainRepositoryMetadata(metadata,authority)}};
-    });
+      if (result.source?.sourceType !== 'personal' || !metadata || (metadata.repositoryOrigin!=='verified-import' && metadata.repositoryFlowObservation===undefined && metadata.repositoryPath===undefined && metadata.repositoryCommit===undefined && metadata.repositoryBlob===undefined && !/^https:\/\/github\.com\//i.test(String(metadata.sourceLocator??'')))) return result;
+      const id=String(result.source.id);
+      if(!authorityMemo.has(id)){
+        let authority:RepositoryProvenance|undefined;
+        try { authority=readRepositoryProvenance(this.db,id); } catch { /* no unverifiable locators */ }
+        authorityMemo.set(id,authority);
+      }
+      return {...result,chunk:{...result.chunk,metadata:constrainRepositoryMetadata(metadata,authorityMemo.get(id),result.chunk.text)}};
+    }).filter(result=>result.source?.sourceType!=='personal'||!managed.has(String(result.source.id))||result.chunk.metadata?.repositoryOrigin==='verified-import');
   } catch {
     if (failOnSourceError) throw new Error('Personal source availability could not be verified.');
     return results.filter(result => result.source?.sourceType !== 'personal');
@@ -869,7 +895,10 @@ if (input.projectFilesOnly && input.projectFileIds?.length === 0) {
 
 const query = String(input.query ?? '').trim();
 if (!query) return cancelled();
-const available = (results: RagSearchResult[]) => this.filterAvailablePersonalResults(results).filter(hit => {
+const sourceEpoch=sourceChangeEpoch();
+const available = (results: RagSearchResult[]) => {
+  if(sourceChangeEpoch()!==sourceEpoch&&results.some(r=>r.source?.sourceType==='personal'))throw new Error('Project source changed during retrieval. Please ask again.');
+  return this.filterAvailablePersonalResults(results).filter(hit => {
   if (input.sourceType !== 'personal') return true;
   if (hit.source?.sourceType !== 'personal') return false;
   if (input.sourceId !== undefined && hit.source.id !== input.sourceId) return false;
@@ -879,12 +908,13 @@ const available = (results: RagSearchResult[]) => this.filterAvailablePersonalRe
   if (input.projectFilesOnly && hit.source.metadata?.fileType !== 'project') return false;
   return true;
 });
+};
 const cacheIds = input.sourceType === 'personal' && input.projectFilesOnly && input.projectFileIds?.length ? [...new Set(input.projectFileIds)].sort() : undefined;
 let cacheSpace: string | undefined;
 try {cacheSpace = this.embeddingPipeline?.getActiveSpaceKey?.();} catch { /* cold embedder: cache key remains local and bounded */ }
 const requestKey = [input.sessionId ?? '',input.ownerId ?? '',input.sourceType,input.sourceId,input.scopeId,query,input.limit,input.tokenBudget,
   isRagHybridEnabled(),isRagRerankEnabled(),isRagConfidenceGateEnabled(),isRagRrfFusionEnabled(),isSemanticAdmissionGateEnabled(),isIntelligenceFlagEnabled('canonicalRagRead'),
-  cacheSpace,input.projectFlow===true];
+  cacheSpace,input.projectFlow===true,input.projectFlowTarget];
 const cache = cacheIds ? this.projectReadCache ??= new ProjectRetrievalCache(this.db) : undefined;
 if(cache && cacheIds && cache.isAvailable(cacheIds)===false) throw new Error('A selected project is disabled, deleted or not ready. Select an available project.');
 const cacheKey = cacheIds && cache?.key(cacheIds,requestKey);
@@ -972,7 +1002,7 @@ const graphFlowIds = new Set<string>();
 const enrichFlow = (base:RagSearchResult[], canonical:boolean) => {
   graphFlowIds.clear();
   if (!input.projectFlow || !cacheIds || !cacheKey || topK<3 || input.signal?.aborted) return base;
-  const graph = available(readProjectFlowCandidates(this.db,{sourceIds:cacheIds,canonical,limit:Math.min(6,Math.floor(topK/2)+1),signal:input.signal,sourceId:input.sourceId,ownerId:input.ownerId,scopeId:input.scopeId},this.personalStorage));
+  const graph = available(readProjectFlowCandidates(this.db,{sourceIds:cacheIds,canonical,limit:Math.min(6,Math.floor(topK/2)+1),target:input.projectFlowTarget,signal:input.signal,sourceId:input.sourceId,ownerId:input.ownerId,scopeId:input.scopeId},this.personalStorage));
   for(const hit of graph)if(hit.chunk.metadata.repositoryOrigin==='verified-import')graphFlowIds.add(hit.chunk.id);
   if(!graphFlowIds.size)return base;
   // Reserve a bounded portion of the reranker pool; never erase the normal path.
@@ -1151,6 +1181,12 @@ metadata: {
 async search(query: string, options: RAGSearchOptions = {}): Promise<RAGRetrievalResponse> {
 const originalQuery = String(query ?? '').trim();
 const startedAt = Date.now();
+const sourceEpoch=sourceChangeEpoch();
+const discardChangedPersonal = (results:RagSearchResult[])=>{
+  if(sourceChangeEpoch()===sourceEpoch||!results.some(r=>r.source?.sourceType==='personal'))return;
+  if(options.failOnSourceError)throw new Error('Personal source changed during retrieval. Please ask again.');
+  for(let i=results.length-1;i>=0;i--)if(results[i].source?.sourceType==='personal')results.splice(i,1);
+};
 const finishSearch = (
   input: Parameters<typeof toRagSearchResponse>[0],
   extra: { skipped?: boolean; sources?: readonly string[] } = {},
@@ -1422,6 +1458,7 @@ void observeCanonicalRagShadowIfEnabled(normalizedQuery, {
 // Final common-layer fusion boundary: source adapters provide candidates,
 // then cross-source union-by-chunk-id, then the shared BGE reranker, then
 // the public top-K / relevance gate.
+discardChangedPersonal(results);
 results.splice(0, results.length, ...dedupeRagSearchResults(this.filterAvailablePersonalResults(results, options.failOnSourceError === true)));
 if (options.allowRerank !== false) {
 try {
@@ -1450,7 +1487,8 @@ if (canonicalReadEnabled && canonicalReadFallbacks.length > 0) {
       );
     }
   }
-  results.splice(0, results.length, ...dedupeRagSearchResults(this.filterAvailablePersonalResults(results, options.failOnSourceError === true)));
+  discardChangedPersonal(results);
+results.splice(0, results.length, ...dedupeRagSearchResults(this.filterAvailablePersonalResults(results, options.failOnSourceError === true)));
 } else {
   console.warn('[RAGManager] Canonical rerank failure without canonical fallback source:', error);
 }
@@ -1460,6 +1498,7 @@ results.sort((a, b) => b.score - a.score);
 let spaceKey: string | null = null;
 try { spaceKey = this.embeddingPipeline?.getActiveSpaceKey?.() ?? null; } catch { spaceKey = null; }
 // Recheck after asynchronous reranking, before top-K selection and evidence release.
+discardChangedPersonal(results);
 results.splice(0, results.length, ...this.filterAvailablePersonalResults(results, options.failOnSourceError === true));
 const finalResults = this.gateCanonicalResults(results.slice(0, topK), normalizedQuery, spaceKey);
 if (finalResults.length === 0) {
