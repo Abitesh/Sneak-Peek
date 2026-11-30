@@ -1,6 +1,6 @@
 import type { ConversationTurn } from '../../context-intelligence/question/conversation-state';
 import {
-  getConversationState,
+  countConversationTurnsOutsideWindow,
   getCurrentConversationTurn,
   getConversationWindow,
 } from '../../context-intelligence/question/conversation-state-store';
@@ -92,7 +92,6 @@ export function getRecentConversationContext(
   const includeNonFinalized = request.includeNonFinalized !== false;
 
   const readPrevious = request.includePreviousTurns !== false;
-  const state = readPrevious ? getConversationState(request.sessionId) : undefined;
   const storedCurrent = readPrevious && !request.currentTurn ? getCurrentConversationTurn(request.sessionId) : undefined;
   const currentTurn = request.currentTurn ?? storedCurrent ?? (
     request.currentQuestion?.trim()
@@ -149,12 +148,9 @@ export function getRecentConversationContext(
     : recent.filter((turn) => turn.id !== currentTurn?.id);
   const immediatePreviousTurns = prior.slice(-previousLimit).reverse();
 
-  const totalCanonicalTurns = state?.turns.length ?? 0;
   const recentIds = new Set(recent.map((turn) => turn.id));
-  const olderConversationTurnsAvailable = Math.max(
-    0,
-    totalCanonicalTurns - recent.filter((turn) => state?.turns.some((candidate) => candidate.id === turn.id)).length,
-  );
+  const olderConversationTurnsAvailable = readPrevious
+    ? countConversationTurnsOutsideWindow(request.sessionId, recentIds) : 0;
 
   return {
     currentTurn,

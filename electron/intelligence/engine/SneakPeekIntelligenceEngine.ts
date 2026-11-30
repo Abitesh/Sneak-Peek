@@ -8,9 +8,9 @@ import type {
   SneakPeekSelectedContext,
   SneakPeekRetrievalPlan,
 } from './types';
-import { getRecentConversationContext, isUsableConversationTurn } from './TranscriptContext';
+import { getRecentConversationContext } from './TranscriptContext';
 import type { ConversationTurn } from '../../context-intelligence/question/conversation-state';
-import { getConversationState } from '../../context-intelligence/question/conversation-state-store';
+import { getConversationReferents } from '../../context-intelligence/question/conversation-state-store';
 import { understandTurn } from '../../context-intelligence/question/question-resolver';
 import { planContext } from './ContextPlanner';
 import type { ContextSource } from './ContextTypes';
@@ -265,12 +265,14 @@ export class SneakPeekIntelligenceEngine {
     stages.push('understand');
     pipelineStages.push('TurnUnderstanding');
     const resolvedQuestion = this.resolveQuestion(request);
-    const storedConversation = request.contextPermissions.conversation ? getConversationState(request.sessionId) : undefined;
+    const storedConversation = request.contextPermissions.conversation ? getConversationReferents(request.sessionId) : undefined;
     const turnUnderstanding = understandTurn({
       manualQuestion: request.manualQuestion ?? request.userMessage,
       selectedText: request.manualQuestion,
       sessionId: request.sessionId,
-      conversationState: storedConversation ? { ...storedConversation, turns: storedConversation.turns.filter((turn) => turn.id === request.currentTurn.id || isUsableConversationTurn(turn) && (!['coding-dsa','cs-fundamentals'].includes(request.activeContext?.modeTemplateType??'') || turn.metadata?.modeTemplateType===request.activeContext?.modeTemplateType)) } : undefined,
+      // The resolver consumes only the same derived referents as before.
+      // Pinned/mode-filtered history is still selected below for the prompt.
+      conversationState: storedConversation,
       hasScreenContext: Boolean(request.screenContext),
       transcript: request.transcriptContext?.turns?.map((turn) => ({
         role: turn.role === 'assistant' ? 'assistant' : 'interviewer',
@@ -282,19 +284,24 @@ export class SneakPeekIntelligenceEngine {
     endStage('understand');
     stages.push('plan-context');
     pipelineStages.push('ContextPlan');
-    let conversationContext = getRecentConversationContext({
-      sessionId: request.sessionId,
-      currentTurn: this.toConversationTurn(request.currentTurn),
-      currentQuestion: request.userMessage,
-      includePreviousTurns: request.contextPermissions.conversation,
-    });
+    // Pinned request history is authoritative for these surfaces. Do not
+    // allocate a canonical-store window which would immediately be discarded.
+    let conversationContext: ReturnType<typeof getRecentConversationContext>;
     if ((request.answerContext || ['coding-dsa','cs-fundamentals'].includes(request.activeContext?.modeTemplateType??'')) && request.contextPermissions.conversation) {
       const turns = request.recentConversation.slice(-12).map(turn => this.toConversationTurn(turn));
       const currentTurn = this.toConversationTurn(request.currentTurn);
-      conversationContext = { currentTurn, immediatePreviousTurns: turns.filter(turn => turn.id !== currentTurn.id).slice(-2).reverse(),
-        recentTranscriptWindow: [...turns.filter(turn => turn.id !== currentTurn.id), currentTurn].slice(-12),
+      const previous = turns.filter(turn => turn.id !== currentTurn.id);
+      conversationContext = { currentTurn, immediatePreviousTurns: previous.slice(-2).reverse(),
+        recentTranscriptWindow: [...previous, currentTurn].slice(-12),
         olderConversationTurnsAvailable: Math.max(0, request.recentConversation.length - 12),
         currentTurnIncluded: true, longTermKnowledgeIncluded: false };
+    } else {
+      conversationContext = getRecentConversationContext({
+        sessionId: request.sessionId,
+        currentTurn: this.toConversationTurn(request.currentTurn),
+        currentQuestion: request.userMessage,
+        includePreviousTurns: request.contextPermissions.conversation,
+      });
     }
     const contextPlan = planContext({
       request,
@@ -446,7 +453,7 @@ export class SneakPeekIntelligenceEngine {
     const cancelledUnderstanding = understandTurn({
       manualQuestion: request.manualQuestion ?? request.userMessage,
       sessionId: request.sessionId,
-      conversationState: request.contextPermissions.conversation ? getConversationState(request.sessionId) : undefined,
+      conversationState: request.contextPermissions.conversation ? getConversationReferents(request.sessionId) : undefined,
       hasScreenContext: Boolean(request.screenContext),
     });
     // Follow-up resolution may use stored conversation state. The cancelled

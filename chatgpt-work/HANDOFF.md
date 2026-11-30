@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0100 — A1 preparation checkpoint (2026-11-30)
+
+Patch prepared against owner-uploaded WORK-0099 source. 123 focused tests passed; synthetic CPU preparation improved; full production build and actual desktop/model acceptance not run. A1 remains **In progress**. Next: apply/check exact patch, run full project tests and matched renderer/model benchmark before optimizing inference further. [Report](../scripts/audit/work-0100-a1-preparation.md).
+
 ## WORK-0099 — Desktop UI 3.0 (2026-11-30)
 
 The macOS desktop smoke uses disposable sessions and documents. It exercises search, saved-session details, chat recovery and STOP, provider settings, themes, shortcuts, retention and audio test controls. The installed Moonshine Base model transcribed a supplied speech fixture. An installed Tiny English encoder failed to parse in a disposable copy. Audio settings now present a Retry state for the invalidated cache. Role analysis requires a build that ships the implementation. V2-03 remains **In progress** pending wider runtime and platform acceptance. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).

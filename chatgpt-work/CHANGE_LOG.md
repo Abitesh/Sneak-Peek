@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0100 / TASK-0012 — A1 preparation (2026-11-30)
+
+Removed redundant conversation cloning/window work and eligible duplicate current question serialization. Nine new regressions, provider-free matched benchmark, 123 focused tests passed and narrow strict typecheck passed. No provider/model or UI changes. Real inference and full platform acceptance remain open. [Report](../scripts/audit/work-0100-a1-preparation.md).
+
 ## WORK-0099 / TASK-0019 — Desktop UI 3.0 (2026-11-30)
 
 Updated the desktop palette, spacing, Home, session search, saved-session tabs, chat and Settings. Role Insight now reports build availability. Audio tests require an explicit action and the model catalog explains when an unreadable local cache needs reinstalling. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).

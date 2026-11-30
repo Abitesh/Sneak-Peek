@@ -188,7 +188,7 @@ export function resolveQuestion(input: ResolveInput): ResolvedQuestion {
 import type { ModePolicy } from '../policies/mode-policy-registry';
 import { isBroadCandidateProjectsQuestion } from './ProjectOverviewIntent';
 import { classifyTurn, type Classification } from './turn-classifier';
-import { extractEntities, extractTopicPhrase, resolveReference, type ConversationState, type ResolvedReference } from './conversation-state';
+import { extractEntities, extractTopicPhrase, resolveReference, type ConversationReferentState, type ResolvedReference } from './conversation-state';
 
 export type TurnIntent =
   | 'general-question'
@@ -230,7 +230,7 @@ export interface TurnUnderstanding {
 
 export interface UnderstandTurnInput extends ResolveInput {
   sessionId?: string;
-  conversationState?: ConversationState | null;
+  conversationState?: ConversationReferentState | null;
   policy?: ModePolicy;
   hasScreenContext?: boolean;
   hasAttachedDocuments?: boolean;

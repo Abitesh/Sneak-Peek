@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0100 / TASK-0012 — A1 preparation checkpoint (2026-11-30)
+
+**In progress.** Existing canonical engine optimized for conversation referents, bounded windows and exact duplicate current-question text. Focused 123/123 passing, 9 new tests; matched synthetic 500-turn engine preparation median 2.537 → 0.178 ms. Full build/CI and real-model quality/latency remain open. [Verification](../scripts/audit/work-0100-a1-preparation.md).
+
 ## TASK-0019 / V2-03 — UI 2.0 (2026-11-28)
 
 **In progress.** UI 2.0 adds launcher shell, five-icon dock, command palette, session history, Profile and Settings workspaces, Modes drafts, and styled chat and rating surfaces. My Files uses its existing SQLite and retrieval data. [Reference checklist](UI-2.0-CHECKLIST.md) maps all 34 Canva states and lists remaining visual and functional acceptance. macOS disposable desktop smoke passed. Live generation, capture, broader workflow/visual coverage and Windows remain open.

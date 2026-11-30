@@ -97,6 +97,10 @@ export interface ConversationState {
   updatedAt: number;
 }
 
+/** The resolver needs only derived referents, never historical turn bodies. */
+export type ConversationReferentState = Readonly<Pick<ConversationState,
+  'activePerson' | 'activeTopic' | 'activeEntities' | 'previousQuestion'>>;
+
 export const MAX_ENTITIES = 8;
 export const MAX_SUMMARY_CHARS = 280;
 
@@ -511,7 +515,7 @@ export interface ResolvedReference {
  * the referent when no topic/entity exists — the previous answer stays a
  * referent-only summary, never evidence.
  */
-export function resolveReference(question: string, state: ConversationState | null): ResolvedReference {
+export function resolveReference(question: string, state: ConversationReferentState | null): ResolvedReference {
   const q = question.trim();
   if (!state) return { resolved: q, usedState: false, reason: 'NO_CONVERSATION_STATE' };
 

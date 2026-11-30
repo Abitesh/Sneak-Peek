@@ -1,5 +1,11 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-163 — A1 redundant conversation preparation and prompt duplication (WORK-0100)
+
+Static findings: the bounded transcript context clones the complete canonical state just to count omitted turns; the engine also constructs this window before replacing it with pinned request history. A current manual question can be serialized both as the current question and as a historical turn. Investigate with matched synthetic fixtures; these findings are not evidence of the multi-second model bottleneck.
+
+Scoped repair implemented: narrow referents, bounded window scan and lightweight count, pinned history handling, exact duplicate current manual turn suppression. 123 focused tests passed; 500-turn synthetic preparation p50 2.537 → 0.178 ms. Real-model latency remains unresolved. [WORK-0100 report](../scripts/audit/work-0100-a1-preparation.md).
+
 ## ERR-162 — Role Insight blank and desktop UI 3.0 follow-up (WORK-0099)
 
 The blank Role Insight screen came from a null optional renderer fallback and an incomplete service in the shipped build. The screen now reports the build's availability. The desktop smoke exercised Test Sound and denied microphone access. A copied Tiny English cache failed ONNX parsing and Moonshine Base transcribed the same fixture correctly. The existing purge invalidates the bad files and Audio now shows the reinstall action. Physical output and capture checks remain open. [WORK-0099 report](../scripts/audit/work-0099-ui-3.0.md).

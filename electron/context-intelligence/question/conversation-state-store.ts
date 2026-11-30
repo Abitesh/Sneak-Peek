@@ -19,6 +19,7 @@ import {
   advance,
   resolveReference,
   type ConversationState,
+  type ConversationReferentState,
   type ConversationTurn,
   type ConversationTurnRole,
   type ConversationTurnSource,
@@ -100,6 +101,18 @@ function getInternal(sessionId: string): ConversationState | null {
 export function getConversationState(sessionId: string): ConversationState | null {
   const state = getInternal(sessionId);
   return state ? cloneState(state) : null;
+}
+
+/** Return the exact derived referents used by the pure question resolver.
+ * Do not copy or expose transcript text, metadata, source IDs or decisions. */
+export function getConversationReferents(sessionId: string): ConversationReferentState | null {
+  const state = getInternal(sessionId);
+  return state ? {
+    activePerson: state.activePerson,
+    activeTopic: state.activeTopic,
+    activeEntities: [...state.activeEntities],
+    previousQuestion: state.previousQuestion,
+  } : null;
 }
 
 /** Number of currently retained canonical sessions. */
@@ -275,14 +288,33 @@ export function getConversationWindow(sessionId: string, options: ConversationWi
   const newestTimestamp = state.turns[state.turns.length - 1].timestamp;
   const cutoff = seconds === undefined ? Number.NEGATIVE_INFINITY : newestTimestamp - (seconds * 1000);
 
-  let turns = state.turns.filter((turn) =>
-    (includeNonFinalized || turn.finalized) && turn.timestamp >= cutoff,
-  );
-  if (typeof options.limit === 'number' && Number.isFinite(options.limit)) {
-    const limit = Math.max(0, Math.floor(options.limit));
-    turns = limit === 0 ? [] : turns.slice(-limit);
+  const limit = typeof options.limit === 'number' && Number.isFinite(options.limit)
+    ? Math.max(0, Math.floor(options.limit)) : Infinity;
+  if (limit === 0) return [];
+  // Walk the retained order backwards and stop once the window is full.
+  // Timestamps can arrive out of order: skip, rather than break, at the cutoff.
+  // Only clone returned turns; never expose mutable store objects.
+  const turns: ConversationTurn[] = [];
+  for (let i = state.turns.length - 1; i >= 0 && turns.length < limit; i--) {
+    const turn = state.turns[i];
+    if ((includeNonFinalized || turn.finalized) && turn.timestamp >= cutoff) {
+      turns.push(cloneTurn(turn));
+    }
   }
-  return turns.map(cloneTurn);
+  return turns.reverse();
+}
+
+/** Count retained turns omitted by a bounded window, without cloning private
+ * conversation text or metadata. Duplicate IDs count once in the window, as
+ * in the existing recent-context contract; all stored turns count in total. */
+export function countConversationTurnsOutsideWindow(sessionId: string, windowIds: ReadonlySet<string>): number {
+  const state = getInternal(sessionId);
+  if (!state) return 0;
+  const matched = new Set<string>();
+  for (const turn of state.turns) {
+    if (windowIds.has(turn.id)) matched.add(turn.id);
+  }
+  return Math.max(0, state.turns.length - matched.size);
 }
 
 /** The newest/current turn, if a session has one. */

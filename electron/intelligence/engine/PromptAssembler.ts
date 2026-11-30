@@ -157,6 +157,7 @@ function renderResponsePolicy(
 function renderConversation(
   context: RecentConversationContext,
   plan: ContextPlan,
+  duplicateCurrentQuestion?: { id: string; text: string },
 ): string | null {
   const includeRecent = isSelected(plan, 'recent_conversation');
   const includeLonger = isSelected(plan, 'longer_conversation');
@@ -172,6 +173,12 @@ function renderConversation(
     const key = turn.id || `${turn.role}:${turn.text}`;
     if (seen.has(key)) return false;
     seen.add(key);
+    // The current question already has its own authoritative section. Only
+    // omit the exact same manual user turn, never a prior repetition, a
+    // different speaker, or original wording of a rewritten question.
+    if (duplicateCurrentQuestion && turn.role === 'user'
+      && turn.id === duplicateCurrentQuestion.id
+      && turn.text.trim() === duplicateCurrentQuestion.text) return false;
     return Boolean(clean(turn.text));
   });
 
@@ -339,8 +346,18 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
   // old answer text is not evidence authorized for the current exact file IDs.
   // This also prevents deleted/missing project facts surviving a zero-ID scope.
   const exactProjectScope = input.request.activeContext?.projectSourceIds !== undefined;
+  const current = input.conversationContext.currentTurn;
+  const duplicateCurrentQuestion = input.request.surface === 'manual-chat'
+    && !input.request.liveAnswer && !input.request.transcriptContext && !input.request.screenContext
+    && !input.request.retrievalScope && !input.request.repair
+    && modelQuestion === input.question && current?.role === 'user'
+    && current.id === input.request.currentTurn.id && current.id
+    && current.text.trim() === modelQuestion.trim()
+    && input.request.currentTurn.role === 'user'
+    && input.request.currentTurn.content.trim() === modelQuestion.trim()
+    ? { id: current.id, text: modelQuestion.trim() } : undefined;
   const conversation = input.request.action || input.request.documentDraft || input.request.imageAnalysis || Boolean(input.request.sessionSnapshot) || exactProjectScope
-    ? null : renderConversation(input.conversationContext, input.contextPlan);
+    ? null : renderConversation(input.conversationContext, input.contextPlan, duplicateCurrentQuestion);
   if (conversation) {
     selectedSections.push(conversation);
     sectionNames.push('conversation');
