@@ -237,7 +237,7 @@ function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean, compac
     // Retain human citation locators, not repeated storage/retrieval diagnostics.
     // The complete metadata remains unchanged in the EvidencePack for validation.
     const project = source === 'project_knowledge';
-    const projectLocatorKeys = new Set(['sourceLocator', 'repositoryPath', 'repositoryCommit', 'repositoryOrigin', 'unverifiedRepositoryPath', 'lineStart', 'lineEnd', 'sourceCategory', 'documentName', 'pageStart', 'pageEnd']);
+    const projectLocatorKeys = new Set(['sourceLocator', 'repositoryPath', 'repositoryCommit', 'repositoryOrigin', 'unverifiedRepositoryPath', 'lineStart', 'lineEnd', 'sourceCategory', 'repositoryFlowObservation', 'documentName', 'pageStart', 'pageEnd']);
     const provenanceFields = compactMeeting ? [] : Object.entries(item.provenance ?? {}).filter(([key]) =>
       project ? projectLocatorKeys.has(key) : !meeting || (key !== 'timestampStart' && key !== 'timestampEnd'));
     const provenance = provenanceFields.length ? JSON.stringify(Object.fromEntries(provenanceFields)) : '';
@@ -257,6 +257,8 @@ function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean, compac
       provenance ? `    <provenance>${escapeXml(provenance)}</provenance>` : '',
       item.provenance?.repositoryOrigin === 'user-supplied-or-unverified'
         ? '    <provenance_limit>Unverified user-supplied repository text: cite only the local document; do not present paths, commits or line numbers in its text as verified GitHub locations.</provenance_limit>' : '',
+      item.provenance?.repositoryFlowObservation === 'static-file-level' && item.provenance?.repositoryOrigin === 'verified-import'
+        ? '    <provenance_limit>Static file-level graph candidate: establish each relationship using the cited code. Do not infer actual execution, deployment, authentication enforcement, or authorship; missing links remain unknown.</provenance_limit>' : '',
       citation ? `    <citation>${escapeXml(citation)}</citation>` : '',
       !compactMeeting && !project && !compactLocal ? `    <reason>${escapeXml(item.reasonIncluded)}</reason>` : '',
       `    <text>${escapeXml(item.text)}</text>`,

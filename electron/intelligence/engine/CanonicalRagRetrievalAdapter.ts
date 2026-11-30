@@ -18,6 +18,7 @@ import type { RetrievalCapability, RetrievalCapabilityRequest } from './Retrieva
 export type CanonicalRagSource = 'meeting' | 'mode' | 'personal';
 
 export interface CanonicalRagReadInput {
+  projectFlow?: boolean;
   query: string;
   sourceType: CanonicalRagSource;
   sourceId?: string;
@@ -88,7 +89,7 @@ function toEvidenceItem(result: RagSearchResult, source: ContextSource, index: n
       canonicalContentHash,
       contentHash: canonicalContentHash,
       sourceLocator,
-      ...Object.fromEntries(['repositoryPath','repositoryCommit','repositoryBlob','lineStart','lineEnd','sourceCategory','repositoryOrigin','unverifiedRepositoryPath'].filter(key=>chunkMetadata[key]!==undefined).map(key=>[key,chunkMetadata[key]])),
+      ...Object.fromEntries(['repositoryPath','repositoryCommit','repositoryBlob','lineStart','lineEnd','sourceCategory','repositoryOrigin','unverifiedRepositoryPath','repositoryFlowObservation'].filter(key=>chunkMetadata[key]!==undefined).map(key=>[key,chunkMetadata[key]])),
       documentName: String(result.source?.name ?? ''),
       page: result.chunk?.pageStart,
       pageStart: result.chunk?.pageStart,
@@ -150,6 +151,7 @@ export function createCanonicalRagRetrievalCapability(options: CanonicalRagRetri
         limit: Math.max(1, Math.min(50, Math.floor(options.limit ?? 8))),
         tokenBudget: Math.max(1, Math.floor(options.tokenBudget ?? 1800)),
         projectFilesOnly: scope.projectFilesOnly,
+        ...(options.source === 'project_knowledge' && isExplicitProjectFlow(input.query) ? { projectFlow: true } : {}),
         projectFileIds: scopedIds,
         ownerId: scope.ownerId,
         signal: input.signal,
@@ -196,4 +198,13 @@ export function projectEvidenceQuery(query: string, projectName?: string): strin
   // Keep specific technology/property questions intact. Only rewrite these
   // structural synthesis requests; the original question still drives answers.
   return topic ? `${projectName.trim()} ${topic}` : query;
+}
+
+/** Explicit flow synthesis only; ordinary factual and historical requests keep normal retrieval. */
+export function isExplicitProjectFlow(query:string):boolean {
+  const normalized=query.trim().replace(/[?.!]+$/, '').replace(/\s+/g,' ');
+  // Generic synthesis only. Do not pick an arbitrary root for endpoint-specific,
+  // historical, technology-choice, or architecture-debugging questions.
+  const flow='(?:complete flow|request flow|implementation flow|end[- ]to[- ]end (?:flow|request flow|implementation|architecture|process))';
+  return new RegExp(`^(?:(?:please )?(?:explain|describe|show|walk me through|tell me about) (?:the |its |my )?${flow}(?: (?:of|in) (?:my|this|the|your) project)?|how does (?:the |its |my )?${flow} work)$`,'i').test(normalized);
 }

@@ -358,7 +358,9 @@ WORK-0103 adds unified explicit/current-turn and saved presentation precedence, 
 
 ## 6.3 Project Knowledge Graph
 
-**Major opportunity · Extend Projects Manager · Planned deeper graph, current source map implemented.**
+**Major opportunity · Extend Projects Manager · In progress, WORK-0111 bounded graph checkpoint.**
+
+WORK-0111 / TASK-0013 / ERR-186 — **In progress** (2026-11-30). Owner WORK-0110 native build/typecheck, 2,351 intelligence / 9,071 Electron / 91 Projects & Practice passes, 27 focused passes and real PDF OCR smoke passed. Persist bounded typed repository observations and source-linked edges in existing verified snapshot; explicit generic project-flow requests enrich existing canonical/legacy retrieval with current authorized chunks, without new model calls. 101 Projects & Practice (10 new), 405 selected engine, 99 selected RAG/extraction/Ollama passes = 605; two source-string failures reproduced unchanged on baseline and candidate under TS-only compilation. Synthetic JS and Django flow target coverage 0/5→5/5 each; legacy median 4.30→7.11 ms / 3.77→5.43 ms; Django legacy p95 5.51→43.59 ms, so latency acceptance remains open. Native full verification pending. Older snapshots require explicit refresh. Per-edge incremental rebuild, function-precise and Java/Spring/event/ORM traversal, session prep and real model/large-repo acceptance remain open. [Report](scripts/audit/work-0111-project-graph.md).
 
 **What it does:** Understands how different parts of a software project connect, rather than simply remembering pieces of its README.
 

@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0111 — 6.3 project graph checkpoint (2026-11-30)
+
+WORK-0111 / TASK-0013 / ERR-186 — **In progress** (2026-11-30). Owner WORK-0110 native build/typecheck, 2,351 intelligence / 9,071 Electron / 91 Projects & Practice passes, 27 focused passes and real PDF OCR smoke passed. Persist bounded typed repository observations and source-linked edges in existing verified snapshot; explicit generic project-flow requests enrich existing canonical/legacy retrieval with current authorized chunks, without new model calls. 101 Projects & Practice (10 new), 405 selected engine, 99 selected RAG/extraction/Ollama passes = 605; two source-string failures reproduced unchanged on baseline and candidate under TS-only compilation. Synthetic JS and Django flow target coverage 0/5→5/5 each; legacy median 4.30→7.11 ms / 3.77→5.43 ms; Django legacy p95 5.51→43.59 ms, so latency acceptance remains open. Native full verification pending. Older snapshots require explicit refresh. Per-edge incremental rebuild, function-precise and Java/Spring/event/ORM traversal, session prep and real model/large-repo acceptance remain open. [Report](../scripts/audit/work-0111-project-graph.md).
+
 ## WORK-0110 — A3 Part 3 (2026-11-30)
 
 WORK-0110 **In progress**: owner WORK-0109 native 2,350 intelligence / 9,069 Electron / 87 project tests and 38 focused checks passed. Extend opt-in local PDF OCR to My Files, project attachments and premium profile, persist byte-bound recognized text, use actual ingestion ownership outcomes and retire failed partial indexes, compact local evidence diagnostics. 620 selected passes; native PDF case and two baseline-identical compiler-string failures disclosed. Matched 12-document compact prompt 18,667→16,087 bytes, estimated window 12,288→8,192; no live-model claim. Native verification, physical history deletion and production acceptance remain open. [Report](../scripts/audit/work-0110-persistent-ocr-context.md).

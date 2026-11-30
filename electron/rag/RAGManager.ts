@@ -1,3 +1,4 @@
+import { readProjectFlowCandidates } from './ProjectFlowCandidates';
 import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/DocumentExtractionCoverage';
 import { isSemanticAdmissionGateEnabled } from '../llm/semanticAdmissionGate';
 import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
@@ -190,6 +191,7 @@ followUpReferentHint?: string;
 }
 
 export interface PlannedCanonicalSourceReadInput {
+projectFlow?: boolean;
 query: string;
 sourceType: 'meeting' | 'mode' | 'personal';
 sourceId?: string;
@@ -783,6 +785,7 @@ private gateCanonicalResults(
 results: RagSearchResult[],
 query: string,
 spaceKey?: string | null,
+graphFlowIds?: ReadonlySet<string>,
 ): RagSearchResult[] {
 if (!results.length) return [];
 const admitted = results.filter((result) => admitCanonicalRagHit(result, spaceKey));
@@ -803,7 +806,7 @@ candidateCount: admitted.length,
 });
 if (!decision.passed) return [];
 const relevantResults = admitted.filter((result) =>
-hasQuestionSpecificRelevance(query, [result.chunk as any], this.retriever.detectIntent(query)),
+hasQuestionSpecificRelevance(query, [result.chunk as any], graphFlowIds?.has(result.chunk.id) && result.chunk.metadata.repositoryOrigin==='verified-import' ? 'summary' : this.retriever.detectIntent(query)),
 );
 if (!relevantResults.length) return [];
 const usable = new Set(decision.usableEvidenceIds);
@@ -881,7 +884,7 @@ let cacheSpace: string | undefined;
 try {cacheSpace = this.embeddingPipeline?.getActiveSpaceKey?.();} catch { /* cold embedder: cache key remains local and bounded */ }
 const requestKey = [input.sessionId ?? '',input.ownerId ?? '',input.sourceType,input.sourceId,input.scopeId,query,input.limit,input.tokenBudget,
   isRagHybridEnabled(),isRagRerankEnabled(),isRagConfidenceGateEnabled(),isRagRrfFusionEnabled(),isSemanticAdmissionGateEnabled(),isIntelligenceFlagEnabled('canonicalRagRead'),
-  cacheSpace];
+  cacheSpace,input.projectFlow===true];
 const cache = cacheIds ? this.projectReadCache ??= new ProjectRetrievalCache(this.db) : undefined;
 if(cache && cacheIds && cache.isAvailable(cacheIds)===false) throw new Error('A selected project is disabled, deleted or not ready. Select an available project.');
 const cacheKey = cacheIds && cache?.key(cacheIds,requestKey);
@@ -962,7 +965,22 @@ fallback,
 }
 if (input.signal?.aborted) return cancelled();
 
-let candidates = dedupeRagSearchResults(available(readResult.results));
+// Optional graph enrichment for explicit flow synthesis only. Keep normal
+// candidates and existing confidence/rerank gates; only verified graph pairs
+// qualify for the existing synthesis relevance rule (not a lexical overlap).
+const graphFlowIds = new Set<string>();
+const enrichFlow = (base:RagSearchResult[], canonical:boolean) => {
+  graphFlowIds.clear();
+  if (!input.projectFlow || !cacheIds || !cacheKey || topK<3 || input.signal?.aborted) return base;
+  const graph = available(readProjectFlowCandidates(this.db,{sourceIds:cacheIds,canonical,limit:Math.min(6,Math.floor(topK/2)+1),signal:input.signal,sourceId:input.sourceId,ownerId:input.ownerId,scopeId:input.scopeId},this.personalStorage));
+  for(const hit of graph)if(hit.chunk.metadata.repositoryOrigin==='verified-import')graphFlowIds.add(hit.chunk.id);
+  if(!graphFlowIds.size)return base;
+  // Reserve a bounded portion of the reranker pool; never erase the normal path.
+  const ordinary=base.filter(hit=>!graphFlowIds.has(hit.chunk.id));
+  const existing=new Map(base.map(hit=>[hit.chunk.id,hit]));
+  return [...graph.filter(hit=>graphFlowIds.has(hit.chunk.id)).map(hit=>{const original=existing.get(hit.chunk.id);return original?{...original,score:Math.max(original.score,hit.score),chunk:{...original.chunk,metadata:{...original.chunk.metadata,repositoryFlowObservation:'static-file-level'}}}:hit;}),...ordinary].slice(0,candidatePoolSize);
+};
+let candidates = dedupeRagSearchResults(enrichFlow(available(readResult.results),readResult.usedCanonical));
 try {
 candidates = await this.rerankCanonicalResults(
 query,
@@ -973,7 +991,7 @@ input.signal,
 );
 } catch (error) {
 if (!readResult.usedCanonical) throw error;
-candidates = dedupeRagSearchResults(available(await fallback()));
+candidates = dedupeRagSearchResults(enrichFlow(available(await fallback()),false));
 if (input.signal?.aborted) return cancelled();
 candidates = await this.rerankCanonicalResults(query, candidates, rerankCandidatePoolSize, false, input.signal);
 readResult = { results: candidates, usedCanonical: false, fallbackReason: 'error' };
@@ -984,13 +1002,14 @@ candidates.sort((a, b) => b.score - a.score);
 let spaceKey: string | null = null;
 try { spaceKey = this.embeddingPipeline?.getActiveSpaceKey?.() ?? null; } catch { spaceKey = null; }
 // For a bounded project candidate pool, do not spend final slots on hits
-// that the existing gate would reject. No score or relevance floor changes.
+// that the existing gate would reject. Confidence floors stay unchanged;
+// explicit flow pairs use the already-existing synthesis relevance semantics.
 const selectFinal = (ranked: RagSearchResult[]) => input.projectFilesOnly
-  ? this.gateCanonicalResults(available(ranked), query, spaceKey).slice(0, topK)
+  ? this.gateCanonicalResults(available(ranked), query, spaceKey, graphFlowIds).slice(0, topK)
   : this.gateCanonicalResults(ranked.slice(0, topK), query, spaceKey);
 let finalResults = selectFinal(candidates);
 if (readResult.usedCanonical && finalResults.length === 0) {
-const fallbackResults = dedupeRagSearchResults(available(await fallback()));
+const fallbackResults = dedupeRagSearchResults(enrichFlow(available(await fallback()),false));
 if (input.signal?.aborted) return cancelled();
 const rerankedFallback = await this.rerankCanonicalResults(query, fallbackResults, rerankCandidatePoolSize, false, input.signal);
 if (input.signal?.aborted) return cancelled();
