@@ -2,7 +2,7 @@ import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/D
 import { isSemanticAdmissionGateEnabled } from '../llm/semanticAdmissionGate';
 import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
 import { ProjectRetrievalCache } from './ProjectRetrievalCache';
-import { buildProjectSourceChunks } from '../projects/RepositoryEvidence';
+import { buildIndexedProjectChunks, constrainRepositoryMetadata, readRepositoryProvenance, type RepositoryProvenance } from '../projects/RepositoryProvenance';
 // electron/rag/RAGManager.ts
 // Central orchestrator for RAG pipeline
 // Coordinates preprocessing, chunking, embedding, and retrieval
@@ -141,6 +141,8 @@ fileName?: string;
 pageCount?: number;
 extractedPageCount?: number;
 metadata?: Record<string, unknown>;
+/** Main-process import authority; not a renderer-supplied metadata field. */
+repositoryProvenance?: RepositoryProvenance;
 /** Optional lifecycle observer. Used by IPC to stream status to the renderer. */
 onStatus?: (snapshot: RagIndexStatusSnapshot) => void;
 }
@@ -548,7 +550,7 @@ dbManager.updateModeReferenceIndexState(documentId, contentHash, 0, 'ocr_require
 return { documentId, sourceType: input.sourceType, chunkCount: 0, embeddedChunkCount: 0, status: 'ocr_required' };
 }
 writeStatus('CHUNKING', { totalPageCount: pageCount, extractedPageCount });
-const chunks = (input.metadata?.projectId || input.metadata?.fileType === 'project' && /^## Source: /m.test(content)) ? buildProjectSourceChunks(content) : buildDocumentChunks(content, {
+const chunks = (input.metadata?.projectId || input.metadata?.fileType === 'project' && /^## Source: /m.test(content)) ? buildIndexedProjectChunks(content,documentId,input.repositoryProvenance) : buildDocumentChunks(content, {
 chunkWords: 140,
 chunkOverlap: 30,
 tableRowsPerChunk: 10,
@@ -765,7 +767,13 @@ private filterAvailablePersonalResults(results: RagSearchResult[], failOnSourceE
   if (!results.some(result => result.source?.sourceType === 'personal')) return results;
   try {
     const blocked = unavailableProjectSourceIds(this.db);
-    return results.filter(result => result.source?.sourceType !== 'personal' || !blocked.has(String(result.source.id)));
+    return results.filter(result => result.source?.sourceType !== 'personal' || !blocked.has(String(result.source.id))).map(result => {
+      const metadata=result.chunk?.metadata;
+      if (result.source?.sourceType !== 'personal' || !metadata || (metadata.repositoryPath===undefined && metadata.repositoryCommit===undefined && metadata.repositoryBlob===undefined && !/^https:\/\/github\.com\//i.test(String(metadata.sourceLocator??'')))) return result;
+      let authority: RepositoryProvenance | undefined;
+      try { authority=readRepositoryProvenance(this.db,String(result.source.id)); } catch { /* downgrade unverifiable locators */ }
+      return {...result,chunk:{...result.chunk,metadata:constrainRepositoryMetadata(metadata,authority)}};
+    });
   } catch {
     if (failOnSourceError) throw new Error('Personal source availability could not be verified.');
     return results.filter(result => result.source?.sourceType !== 'personal');

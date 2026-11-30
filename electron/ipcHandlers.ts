@@ -13087,6 +13087,11 @@ const { ingestModeReferenceFile } = require('./services/ModeReferenceFileIngesti
 const file = await ingestModeReferenceFile({
 modeId,
 filePath: selectedPath!, // guarded + assigned on the straight line above
+requestPdfOcr: async () => {
+const answer=await dialog.showMessageBox({type:'question',buttons:['Keep incomplete','Run local OCR'],defaultId:0,cancelId:0,
+message:'Some PDF pages have no readable text.',detail:'Run optional local English OCR using installed Poppler and Tesseract? It processes up to 8 missing pages without uploading the PDF. Recognition can be inaccurate; incomplete extraction stays unavailable.'});
+return answer.response===1;
+},
 ragManager: appState.getRAGManager?.() ?? undefined,
 onIndexStatus: (status, fileId, snapshot) => {
 BrowserWindow.getAllWindows().forEach((win) => {
@@ -13100,6 +13105,7 @@ const ext = path.extname(String(selectedPath || '')).toLowerCase();
 if (ext === '.doc') {
 return { success: false, error: 'Legacy Word .doc files are not supported. Save the file as .docx and upload it again.' };
 }
+if (error?.name === 'DocumentOcrError') return {success:false,error:error.message};
 console.error('[IPC] modes:upload-reference-file error:', error?.message || error);
 return { success: false, error: 'Could not parse the selected file. It may be corrupt, password-protected, unsupported, or too large.' };
 }

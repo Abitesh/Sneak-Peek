@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0109 — A3.1–A3.3 document OCR and provenance checkpoint (2026-11-30)
+
+**In progress.** Owner WORK-0108 native builds/typecheck and 2,350 intelligence / 9,065 Electron / 84 projects passed. Opt-in bounded local Modes PDF OCR, persisted import-authority locators, unverified legacy metadata constraints, and repeated-attachment ownership preservation. 596 selected passes across controlled/source checks, seven new tests, actual synthetic raster OCR helper tested. Two BLOB assertions fail identically on baseline and candidate with substitute SQLite; native full verification pending. Other document surfaces, Windows/images, historical deletion, A3.4 and live acceptance remain open. [Report](../scripts/audit/work-0109-document-ocr-provenance.md).
+
 ## WORK-0108 — Correct WORK-0107 repository chunk fragmentation (2026-11-30)
 
 Apply only WORK-0108 atop already applied WORK-0107; do not reverse or reapply WORK-0107. Run npm run test:projects-practice first (expected 84), then full verification. No advancement or commit until native results reviewed. A3.2–A3.4, document OCR and real retrieval acceptance remain open. [Report](../scripts/audit/work-0108-repository-chunk-regression.md).

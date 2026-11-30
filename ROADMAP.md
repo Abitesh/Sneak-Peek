@@ -224,6 +224,8 @@ App path: **Profile Intelligence → Projects** (and authorized session source s
 
 ### A3.1 Canonical RAG improvement (quality + speed)
 
+**In progress.** Owner WORK-0108 native builds/typecheck and 2,350 intelligence / 9,065 Electron / 84 projects passed. Opt-in bounded local Modes PDF OCR, persisted import-authority locators, unverified legacy metadata constraints, and repeated-attachment ownership preservation. 596 selected passes across controlled/source checks, seven new tests, actual synthetic raster OCR helper tested. Two BLOB assertions fail identically on baseline and candidate with substitute SQLite; native full verification pending. Other document surfaces, Windows/images, historical deletion, A3.4 and live acceptance remain open. [Report](scripts/audit/work-0109-document-ocr-provenance.md).
+
 WORK-0108 **In progress**: correct WORK-0107 ordinary variable over-fragmentation. Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. Native rerun pending; this does not complete A3. [Report](scripts/audit/work-0108-repository-chunk-regression.md).
 
 WORK-0107 **In progress**: scoped technical keyword filtering, balanced hybrid candidate scheduling before existing reranking, stronger cache state/policy identity, bounded repository excerpts, and incomplete PDF extraction guards. 13 new controlled regressions pass; 10 production-path regressions replay 0/10 → 10/10. Full native Mac verification, opt-in OCR recognition, broader extraction/provenance, graph expansion and live retrieval/model quality and latency remain open. [Report](scripts/audit/work-0107-canonical-rag.md).
@@ -254,6 +256,8 @@ flowchart TD
 
 ### A3.2 Repository provenance integrity — prior static finding, verify current source
 
+WORK-0109 checkpoint constrains repository citations to persisted verified import membership and body digest; user notes remain searchable without trusted locators. Legacy display migration and native/real import acceptance remain open.
+
 `electron/projects/RepositoryEvidence.ts` parses commit/source markers from formatted text. `electron/projects/projectKnowledgeIpc.ts` project save can skip importing when supplied README contains expected markers. Manually edited text could potentially be interpreted as imported repository evidence; this is a source-level risk requiring dedicated regression, not a reproduced exploit.
 
 **Fix:** separate trusted, import-generated metadata (repository identity, revision, blob SHA, source path, original line range, content digest, import origin) from user-editable README and notes. Use authenticated fetch result/validated persisted import record to decide freshness, not magic markers. Validate repository/commit/blob identity and source locators before citations. Keep manual data clearly user-authored; migrate old envelopes without claiming unverified provenance, reimport if needed. Redact secrets without shifting line numbering (preserve line map or placeholders). Reject forged markers, invalid paths/SHAs and stale citations, keep display of legitimate user content. Test malicious/accidental forged envelope, edit, reindex, identical marker in manual note, redacted multiline secret, partial fetch, old revision, and exact GitHub line references. No credentials in index or logs.
@@ -261,6 +265,8 @@ flowchart TD
 **Expected outcome:** only genuinely imported, verified metadata creates repository citations; no spoofed commit/line location and no private secret exposure. Preserve canonical revision and source authority.
 
 ### A3.3 Project deletion and document ownership — prior static finding, verify current source
+
+WORK-0109 preserves existing ownership/kind on repeated attachment. Concurrent ingestion, crash recovery and physical historical deletion acceptance remain open.
 
 `electron/projects/ProjectKnowledgeManager.ts` sources include `owned`, but deletion at baseline removes an indexed file if no other project references it, without consulting `owned`. Existing tests preserve the original external file and shared project source; independent My Files ownership needs a separate contract. Avoid unintended deletion of separately managed knowledge.
 

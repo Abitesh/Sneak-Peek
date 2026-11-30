@@ -53,6 +53,7 @@ export interface ModeReferenceFileIngestOptions {
   filePath: string;
   onIndexStatus?: (status: import('../rag/RAGManager').RagIndexStatus, fileId: string, snapshot?: any) => void;
   ragManager?: RAGManager;
+  requestPdfOcr?: () => Promise<boolean>;
 }
 
 /**
@@ -78,7 +79,9 @@ export const ingestModeReferenceFile = async (
   emitTransient('EXTRACTING');
   let extracted: Awaited<ReturnType<typeof extractSafeDocumentText>>;
   try {
-    extracted = await extractSafeDocumentText(options.filePath);
+    extracted = options.requestPdfOcr
+      ? await extractSafeDocumentText(options.filePath, { requestPdfOcr: options.requestPdfOcr })
+      : await extractSafeDocumentText(options.filePath);
   } catch (error) {
     // The document was never persisted, so FAILED is also transient. Never
     // create a durable canonical row for a nonexistent mode file.

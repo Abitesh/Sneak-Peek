@@ -9,6 +9,7 @@
 // Extracted from electron/services/ModeReferenceFileIngestion.ts so a single
 // file owns the parser + safety contract.
 
+import { recoverLocalPdfPages } from './LocalDocumentOcr';
 import { formatExtractedPdfPages } from './DocumentExtractionCoverage';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
@@ -173,7 +174,7 @@ export interface SafeDocumentTextExtractResult {
  */
 export const extractSafeDocumentText = async (
   inputFilePath: string,
-  options: { allowSourceText?: boolean } = {},
+  options: { allowSourceText?: boolean; requestPdfOcr?: () => Promise<boolean> } = {},
 ): Promise<SafeDocumentTextExtractResult> => {
   const filePath = path.resolve(inputFilePath);
   const fileName = path.basename(filePath);
@@ -219,6 +220,12 @@ export const extractSafeDocumentText = async (
         ({content, extractedPageCount} = formatExtractedPdfPages(data.pages, pageCount));
       } else {
         content = String(data?.text || '');
+      }
+      // Ask only after observing incomplete extraction. Normal text uploads,
+      // background repair and test-only ingress never start OCR implicitly.
+      if (pageCount && Array.isArray(data?.pages) && (extractedPageCount ?? 0) < pageCount
+        && options.requestPdfOcr && await options.requestPdfOcr()) {
+        ({content,extractedPageCount}=await recoverLocalPdfPages(binary,data.pages,pageCount));
       }
     } finally {
       await parser.destroy().catch(() => {});

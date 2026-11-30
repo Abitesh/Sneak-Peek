@@ -237,7 +237,7 @@ function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean): {
     // Retain human citation locators, not repeated storage/retrieval diagnostics.
     // The complete metadata remains unchanged in the EvidencePack for validation.
     const project = source === 'project_knowledge';
-    const projectLocatorKeys = new Set(['sourceLocator', 'repositoryPath', 'repositoryCommit', 'lineStart', 'lineEnd', 'sourceCategory', 'documentName', 'pageStart', 'pageEnd']);
+    const projectLocatorKeys = new Set(['sourceLocator', 'repositoryPath', 'repositoryCommit', 'repositoryOrigin', 'unverifiedRepositoryPath', 'lineStart', 'lineEnd', 'sourceCategory', 'documentName', 'pageStart', 'pageEnd']);
     const provenanceFields = compactMeeting ? [] : Object.entries(item.provenance ?? {}).filter(([key]) =>
       project ? projectLocatorKeys.has(key) : !meeting || (key !== 'timestampStart' && key !== 'timestampEnd'));
     const provenance = provenanceFields.length ? JSON.stringify(Object.fromEntries(provenanceFields)) : '';
@@ -255,6 +255,8 @@ function renderEvidence(pack: EvidencePack, globalMeetingSearch: boolean): {
       title ? `    <meeting_title>${escapeXml(title)}</meeting_title>` : '',
       speaker ? `    <speaker>${escapeXml(speaker)}</speaker>` : '',
       provenance ? `    <provenance>${escapeXml(provenance)}</provenance>` : '',
+      item.provenance?.repositoryOrigin === 'user-supplied-or-unverified'
+        ? '    <provenance_limit>Unverified user-supplied repository text: cite only the local document; do not present paths, commits or line numbers in its text as verified GitHub locations.</provenance_limit>' : '',
       citation ? `    <citation>${escapeXml(citation)}</citation>` : '',
       !compactMeeting && !project ? `    <reason>${escapeXml(item.reasonIncluded)}</reason>` : '',
       `    <text>${escapeXml(item.text)}</text>`,

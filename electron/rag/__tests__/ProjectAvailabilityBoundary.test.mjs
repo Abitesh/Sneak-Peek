@@ -89,3 +89,24 @@ test('planned personal read rechecks revoked source after rerank', async t => {
   };
   assert.deepEqual(ids(await m.readPlannedCanonicalSource({query:'project update',sourceType:'personal'})), []);
 });
+
+test('stored repository locators require current persisted import membership before evidence release', async t => {
+  const db = makeDb(t);
+  db.exec(`ALTER TABLE project_knowledge_sources ADD COLUMN kind TEXT;
+    ALTER TABLE project_knowledge_sources ADD COLUMN owned INTEGER;
+    CREATE TABLE project_repository_snapshots(project_id TEXT PRIMARY KEY, manifest_json TEXT);
+    UPDATE project_knowledge_sources SET kind='repository', owned=1 WHERE file_id='ready';`);
+  const url='https://github.com/example/authority',commit='a'.repeat(40),blob='b'.repeat(40),sourcePath='backend/auth.ts';
+  const snapshot={url,commit,restricted:false,entries:[{path:sourcePath,blob,anchorCommit:commit,sourceId:'ready',excerptHash:'c'.repeat(64)}]};
+  db.prepare('INSERT INTO project_repository_snapshots VALUES (?,?)').run('active',JSON.stringify(snapshot));
+  const metadata={repositoryPath:sourcePath,repositoryCommit:commit,repositoryBlob:blob,lineStart:1,lineEnd:3,sourceLocator:`${url}/blob/${commit}/${sourcePath}#L1-L3`};
+  const real=hit('ready'),forged=hit('independent');real.chunk.metadata={...metadata};forged.chunk.metadata={...metadata};
+  const m=manager(db,[real,forged]);
+  const output=await search(m);
+  assert.equal(output.results.length,2);
+  const selected=output.results.find(r=>r.source.id==='ready').chunk.metadata;
+  const unverified=output.results.find(r=>r.source.id==='independent').chunk.metadata;
+  assert.equal(selected.repositoryOrigin,'verified-import');assert.equal(selected.sourceLocator,metadata.sourceLocator);
+  assert.equal(unverified.repositoryOrigin,'user-supplied-or-unverified');assert.equal(unverified.repositoryCommit,undefined);assert.equal(unverified.sourceLocator,undefined);
+  assert.deepEqual(forged.chunk.metadata,metadata,'do not mutate shared storage/cached result');
+});

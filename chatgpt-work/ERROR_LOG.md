@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-182 — Untrusted text can acquire imported repository locators (WORK-0109)
+
+Static finding in WORK-0108: generic project notes and user uploads flow through the same envelope parser as verified imported per-file sources. A pasted Commit/Source marker can therefore be promoted to structured provenance. Reproduce on disposable fixture; preserve unverified searchable notes.
+
+## ERR-183 — Ownership flag lost when an existing project link is reattached (WORK-0109)
+
+Static finding: INSERT OR REPLACE overwrites an existing owned flag with the attachment caller default false. Reproduce and preserve prior ownership without converting independent files automatically.
+
 ## ERR-181 — Authentication excerpt fragmented by scalar declaration (WORK-0108)
 
 Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. WORK-0107 split adjacent ordinary const/let initializers into separate chunks. The narrow structural retrieval cap then omitted the relevant AUTH_CANARY excerpt. Narrow declaration boundaries to named declarations and simple callable variable initializers, preserving the 1,500-unit bound and locations. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. Native Electron rerun pending. [Report](../scripts/audit/work-0108-repository-chunk-regression.md).
@@ -1304,3 +1312,5 @@ The full historical disposition and skip list are in the [WORK-0079 evaluation](
 - **Earlier issues.** The WORK-0079 issue-by-issue ledger still owns older scope and external dispositions. Final local suites and isolated macOS checks reaffirm the exercised project, document, session, meeting and stop paths, including the ERR-076 speech-source regressions. They do not resolve an unmatched owner report, credentialed provider or Hindsight operation, hosted Build Smoke, installed/packaged behavior, Windows GUI, phone hardware or actual STT.
 
 See the [evaluation and scoped criteria](../scripts/audit/chg21-quality-evaluation.md#work-0080--meeting-attribution-model-residency-and-desktop-timing-2026-11-17) and `/Users/abitesh/Downloads/Sneak-Peek-WORK0080.C2uoKO`. C21-AC2 remains open.
+
+WORK-0109 verification: targeted baseline replay red, final controlled project and RAG tests green. Native acceptance pending. Additional two ModeUploadIndexing BLOB assertions fail identically with the substitute SQLite bridge on both revisions; no assertion weakened. See audit.

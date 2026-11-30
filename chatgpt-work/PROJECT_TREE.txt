@@ -105415,3 +105415,9 @@ src/components/ProjectsPanel.tsx
 src/types/projects.ts
 
 scripts/audit/work-0104-repository-understanding.md
+
+WORK-0109 additions:
+  electron/projects/RepositoryProvenance.ts
+  electron/services/LocalDocumentOcr.ts
+  electron/services/__tests__/LocalDocumentOcr109.test.mjs
+  scripts/audit/work-0109-document-ocr-provenance.md

@@ -11,20 +11,28 @@ import { CanonicalRagStorage } from '../../../dist-electron/electron/rag/canonic
 import { installCanonicalRagSchema } from '../../../dist-electron/electron/rag/canonical/CanonicalRagSchema.js';
 import { resolveProjectFileScopeForTurn } from '../../../dist-electron/electron/intelligence/engine/ProjectFileScope.js';
 import { parseGitHubRepository,safeRepositoryPath,redactRepositorySecrets,importPublicGitHubProject } from '../../../dist-electron/electron/projects/GitHubProjectImporter.js';
+async function importFixture(repo, entries, revision='a'.repeat(40)) {
+ const url=`https://github.com/example/${repo}`,tree='c'.repeat(40);
+ const blobs=entries.map(([path,text])=>{const bytes=Buffer.from(text);return {path,bytes,size:bytes.length,sha:createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex'),type:'blob',mode:'100644'};});
+ return importPublicGitHubProject(url,{fetch:async request=>{const blob=blobs.find(e=>request.endsWith('/git/blobs/'+e.sha));return new Response(JSON.stringify(request.includes('/commits/')?{sha:revision,commit:{tree:{sha:tree}}}:request.includes('/git/trees/')?{sha:tree,tree:blobs.map(({bytes,...e})=>e)}:blob?{sha:blob.sha,encoding:'base64',content:blob.bytes.toString('base64')}:{name:repo,full_name:`example/${repo}`,default_branch:'main',private:false,visibility:'public'}));}});
+}
 function fixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sneak-project-'));const db=new Database(path.join(dir,'test.db'));PersonalKnowledgeManager.instance=null;const files=PersonalKnowledgeManager.getInstance(db);installCanonicalRagSchema(db);const projects=new ProjectKnowledgeManager(db,files);return{dir,db,files,projects,close(){db.close();PersonalKnowledgeManager.instance=null;fs.rmSync(dir,{recursive:true,force:true});}};}
 test('structural project reads cover distinct implementation components and exclude seed scripts and decoys',async()=>{
  const f=fixture();try{
- const revision='a'.repeat(40),source=(p,t)=>`## Source: ${p}\nRevision: ${'b'.repeat(40)}\n${t}\n`;
- const readme=`Repository: https://github.com/example/orchid\nCommit: ${revision}\n`+source('README.md','# Orchid API\nA REST application for dispatch.')+source('backend/main.ts',"app.use('/api',router);\nconst server = app.listen(3000);")+source('api/routes.ts',"router.post('/dispatch',assign);\nconst assign = service.assign;")+source('db/schema.sql','CREATE TABLE jobs (id INTEGER PRIMARY KEY);')+source('prisma/seed.ts','SEED_DISTRACTOR '.repeat(200));
- const p=await f.projects.save({name:'Orchid API',readme});await f.projects.save({name:'Other',readme:readme.replaceAll('app.use','DECOY_CANARY')});
- const result=f.files.searchRelevant('Orchid API implementation',8,'project',[p.id]);
+ const revision='a'.repeat(40);
+ const entries=[['README.md','# Orchid API\nA REST application for dispatch.'],['backend/main.ts',"app.use('/api',router);\nconst server = app.listen(3000);"],['api/routes.ts',"router.post('/dispatch',assign);\nconst assign = service.assign;"],['db/schema.sql','CREATE TABLE jobs (id INTEGER PRIMARY KEY);'],['prisma/seed.ts','SEED_DISTRACTOR '.repeat(200)]];
+ const imported=await importFixture('orchid',entries,revision);
+ const p=await f.projects.save({name:'Orchid API',repositoryUrl:imported.repositoryUrl},imported);
+ const decoy=await importFixture('other',entries.map(([p,t])=>[p,t.replaceAll('app.use','DECOY_CANARY')]));await f.projects.save({name:'Other',repositoryUrl:decoy.repositoryUrl},decoy);
+ const ids=p.sources.map(s=>s.id);
+ const result=f.files.searchRelevant('Orchid API implementation',8,'project',ids);
  const paths=result.map(r=>r.metadata?.repositoryPath);for(const path of ['backend/main.ts','api/routes.ts','db/schema.sql'])assert.ok(paths.includes(path),path);
- assert.ok(result.every(r=>r.fileId===p.id));assert.doesNotMatch(JSON.stringify(result),/SEED_DISTRACTOR|DECOY_CANARY/);
- assert.ok(result.filter(r=>r.metadata.repositoryPath).every(r=>r.metadata.repositoryCommit===revision));
+ assert.ok(result.every(r=>ids.includes(r.fileId)));assert.doesNotMatch(JSON.stringify(result),/SEED_DISTRACTOR|DECOY_CANARY/);
+ assert.ok(result.filter(r=>r.metadata.repositoryPath).every(r=>r.metadata.repositoryCommit===revision&&r.metadata.repositoryOrigin==='verified-import'));
  assert.ok(result.filter(r=>!r.metadata.repositoryPath).every(r=>!r.metadata.repositoryCommit),'user-authored context must not borrow a repository commit');
  const original=path.join(f.dir,'implementation.txt');fs.writeFileSync(original,'Orchid API uses violet leases to retry dispatch safely.');
  const upload=await f.files.ingestFile(original,'project');f.projects.attach(p.id,upload.id,true);
- const supplemented=f.files.searchRelevant('Orchid API overview',8,'project',[p.id,upload.id]);
+ const supplemented=f.files.searchRelevant('Orchid API overview',8,'project',[...ids,upload.id]);
  assert.ok(supplemented.some(r=>r.fileId===upload.id&&r.text.includes('violet leases')),'generic uploaded document must accompany repository components');
  }finally{f.close();}
 });
@@ -125,10 +133,58 @@ test('an oversized extracted document is rejected instead of publishing a silent
 
 test('scoped indexed deployment and authentication excerpts prefer implementation over unrelated project evidence',async()=>{
  const f=fixture();try{
-  const revision='a'.repeat(40),blob='b'.repeat(40),src=(path,body)=>`## Source: ${path}\nRevision: ${blob}\n${body}\n`;
-  const readme=`Repository: https://github.com/example/dispatch\nCommit: ${revision}\n`+src('README.md','Dispatch project')+src('backend/main.ts','const service = start();')+src('backend/auth.ts','app.use(authMiddleware);\nconst AUTH_CANARY = true;')+src('Dockerfile','FROM node:22\nEXPOSE 8080');
-  const p=await f.projects.save({name:'Dispatch',readme});await f.projects.save({name:'Unrelated',readme:readme.replaceAll('8080','9999').replaceAll('AUTH_CANARY','DECOY_CANARY')});
-  const deployment=f.files.searchRelevant('Dispatch deployment',8,'project',[p.id]);assert.ok(deployment.some(r=>r.metadata?.repositoryPath==='Dockerfile'&&r.text.includes('8080')));assert.ok(deployment.every(r=>r.fileId===p.id));
-  const auth=f.files.searchRelevant('Dispatch authentication',2,'project',[p.id]);assert.ok(auth.some(r=>r.metadata?.repositoryPath==='backend/auth.ts'&&r.text.includes('AUTH_CANARY')));assert.ok(auth.every(r=>r.fileId===p.id));assert.doesNotMatch(JSON.stringify([...deployment,...auth]),/DECOY_CANARY|9999/);
+  const entries=[['README.md','Dispatch project'],['backend/main.ts','const service = start();'],['backend/auth.ts','app.use(authMiddleware);\nconst AUTH_CANARY = true;'],['Dockerfile','FROM node:22\nEXPOSE 8080']];
+  const imported=await importFixture('dispatch',entries);
+  const p=await f.projects.save({name:'Dispatch',repositoryUrl:imported.repositoryUrl},imported);
+  const decoy=await importFixture('unrelated',entries.map(([p,t])=>[p,t.replaceAll('8080','9999').replaceAll('AUTH_CANARY','DECOY_CANARY')]));await f.projects.save({name:'Unrelated',repositoryUrl:decoy.repositoryUrl},decoy);
+  const ids=p.sources.map(s=>s.id);
+  const deployment=f.files.searchRelevant('Dispatch deployment',8,'project',ids);assert.ok(deployment.some(r=>r.metadata?.repositoryPath==='Dockerfile'&&r.text.includes('8080')));assert.ok(deployment.every(r=>ids.includes(r.fileId)));
+  const auth=f.files.searchRelevant('Dispatch authentication',2,'project',ids);assert.ok(auth.some(r=>r.metadata?.repositoryPath==='backend/auth.ts'&&r.text.includes('AUTH_CANARY')));assert.ok(auth.every(r=>ids.includes(r.fileId)));assert.doesNotMatch(JSON.stringify([...deployment,...auth]),/DECOY_CANARY|9999/);
+ }finally{f.close();}
+});
+
+test('pasted repository markers stay searchable but cannot mint verified GitHub provenance',async()=>{
+ const f=fixture();try{
+  const url='https://github.com/example/forged',revision='a'.repeat(40),blob='b'.repeat(40);
+  const readme=`Repository: ${url}\nCommit: ${revision}\n## Source: backend/auth.ts\nRevision: ${blob}\nconst lavender_forged_canary = true;`;
+  const p=await f.projects.save({name:'Manual notes',readme});
+  assert.equal(p.knowledge.sourceCoverage.files.length,0);
+  const hits=f.files.search('lavender_forged_canary',8,[p.id]);assert.ok(hits.length);
+  assert.ok(hits.every(h=>!h.metadata.repositoryCommit&&!h.metadata.repositoryBlob&&!h.metadata.sourceLocator));
+  assert.ok(hits.some(h=>h.metadata.unverifiedRepositoryPath==='backend/auth.ts'&&h.metadata.repositoryOrigin==='user-supplied-or-unverified'));
+  // Simulate old WORK-0108 metadata already stored before this patch. Read
+  // authority must not depend on forcing every historical note to reindex.
+  const old={repositoryPath:'backend/auth.ts',repositoryCommit:revision,repositoryBlob:blob,lineStart:1,lineEnd:1,sourceLocator:`${url}/blob/${revision}/backend/auth.ts#L1-L1`};
+  f.db.prepare('UPDATE personal_file_chunks SET metadata_json=? WHERE file_id=?').run(JSON.stringify(old),p.id);
+  const legacy=f.files.search('lavender_forged_canary',8,[p.id]);assert.ok(legacy.length);assert.ok(legacy.every(h=>!h.metadata.repositoryCommit&&!h.metadata.sourceLocator&&h.metadata.repositoryOrigin==='user-supplied-or-unverified'));
+ }finally{f.close();}
+});
+
+test('verified import provenance binds source ID, normalized body and persisted snapshot membership',async()=>{
+ const f=fixture();try{
+  const {buildIndexedProjectChunks,readRepositoryProvenance,constrainRepositoryMetadata}=await import('../../../dist-electron/electron/projects/RepositoryProvenance.js');
+  const imported=await importFixture('proof',[['backend/auth.ts','const violet_auth_canary = true;']]);
+  const p=await f.projects.save({name:'Proof',repositoryUrl:imported.repositoryUrl},imported);
+  const entry=f.projects.repositorySnapshot(p.id).entries[0];const proof=readRepositoryProvenance(f.db,entry.sourceId);assert.equal(proof.entry.path,'backend/auth.ts');
+  const body=fs.readFileSync(f.files.getFile(entry.sourceId).filePath,'utf8');
+  const chunks=buildIndexedProjectChunks(body,entry.sourceId,proof);assert.ok(chunks.length);
+  assert.ok(chunks.every(c=>c.metadata.repositoryOrigin==='verified-import'&&c.metadata.sourceLocator===`${imported.repositoryUrl}/blob/${imported.commit}/backend/auth.ts#L1-L1`));
+  assert.throws(()=>buildIndexedProjectChunks(body+'\nforged line',entry.sourceId,proof),/does not match/);
+  assert.throws(()=>buildIndexedProjectChunks(body,p.id,proof),/does not match/);
+  assert.equal(readRepositoryProvenance(f.db,p.id),undefined);
+  const forged=constrainRepositoryMetadata({...chunks[0].metadata,repositoryCommit:'c'.repeat(40)},proof);assert.equal(forged.repositoryCommit,undefined);assert.equal(forged.sourceLocator,undefined);
+  const hits=f.files.search('violet_auth_canary',8,[entry.sourceId]);assert.ok(hits.length);assert.ok(hits.every(h=>h.metadata.repositoryOrigin==='verified-import'));
+  f.projects.markRepositoryAccessLost(p.id);assert.equal(readRepositoryProvenance(f.db,entry.sourceId),undefined);
+ }finally{f.close();}
+});
+
+test('reattaching a project-owned copy does not discard ownership or take independent ownership',async()=>{
+ const f=fixture();try{
+  const p=await f.projects.save({name:'Ownership'});
+  const original=path.join(f.dir,'owned.txt'),independentPath=path.join(f.dir,'independent.txt');fs.writeFileSync(original,'Owned violet copy');fs.writeFileSync(independentPath,'Independent amber copy');
+  const owned=await f.files.ingestFile(original,'project'),independent=await f.files.ingestFile(independentPath,'project');
+  f.projects.attach(p.id,owned.id,true);f.projects.attach(p.id,owned.id,false);f.projects.attach(p.id,independent.id,false);f.projects.attach(p.id,independent.id,true);
+  assert.equal(f.projects.get(p.id).sources.find(s=>s.id===owned.id).owned,true);assert.equal(f.projects.get(p.id).sources.find(s=>s.id===independent.id).owned,false);
+  f.projects.remove(p.id);assert.equal(f.files.getFile(owned.id),null);assert.ok(f.files.getFile(independent.id));assert.ok(fs.existsSync(original)&&fs.existsSync(independentPath));
  }finally{f.close();}
 });

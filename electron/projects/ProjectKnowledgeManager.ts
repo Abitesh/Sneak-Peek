@@ -14,7 +14,7 @@ export type { ProjectRecord, ProjectInput } from '../../src/types/projects';
 const bounded = (value: unknown, limit: number) => { if(value!==undefined && typeof value!=='string')throw new Error('Project fields must be text.'); const text=String(value ?? '').trim();if(text.length>limit)throw new Error(`Project field exceeds ${limit} characters.`);return text; };
 const savesByDatabase=new WeakMap<Database.Database,Set<string>>();
 const userNotes=(readme:string)=>readme.split(/^## Additional user-provided notes\s*$/m)[1]?.trim()??'';
-const escapeMarkers=(text:string)=>text.replace(/^## Source:/gm,'## Quoted Source:').replace(/^(Commit:|Repository:)/gm,'Quoted $1');
+const escapeMarkers=(text:string)=>text.replace(/^## Source:/gm,'## Quoted Source:').replace(/^(Commit:|Repository:|Import warning:|Import scope:|Category coverage)/gmi,'Quoted $1');
 /** Identity/selection metadata only. All searchable evidence stays in canonical personal-file RAG. */
 export class ProjectKnowledgeManager {
  private assetRoot:string;
@@ -92,10 +92,11 @@ export class ProjectKnowledgeManager {
   const importedReadme=imported?.readme??(previous?old?.readme.split(/^## Additional user-provided notes\s*$/m)[0]:undefined);
   const text={description:bounded(input.description,12000),stack:bounded(input.stack,4000),contribution:bounded(input.contribution,12000),readme:bounded(managed?(importedReadme??'')+(notes?'\n\n## Additional user-provided notes\n'+notes:''):input.readme,200000)};
   const evidenceReadme=managed?(importedReadme??''):text.readme;
-  const derived=deriveProjectMetadata(evidenceReadme,text.description);
+  const outlineReadme=managed?evidenceReadme:escapeMarkers(evidenceReadme);
+  const derived=deriveProjectMetadata(outlineReadme,text.description);
   if(!text.description)text.description=derived.description;
   if(!text.stack)text.stack=derived.stack;
-  const analysis=JSON.stringify(buildProjectKnowledgeOutline({name,...text,readme:evidenceReadme}));
+  const analysis=JSON.stringify(buildProjectKnowledgeOutline({name,...text,readme:outlineReadme}));
   const now=new Date().toISOString();
   this.db.prepare(`INSERT INTO project_knowledge (id,name,aliases_json,repository_url,description,stack,contribution,readme,enabled,revision,updated_at,analysis_json)
    VALUES (?,?,?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,aliases_json=excluded.aliases_json,repository_url=excluded.repository_url,
@@ -103,9 +104,9 @@ export class ProjectKnowledgeManager {
    .run(id,name,JSON.stringify(aliases),url,text.description,text.stack,text.contribution,text.readme,input.enabled===false?0:1,now,analysis);
   this.db.prepare("UPDATE project_knowledge SET index_state='Processing' WHERE id=?").run(id);
   noteSourceChange();
-  const safe=(value:string)=>managed?escapeMarkers(value):value;
+  const safe=escapeMarkers;
   const snapshot=plan?.snapshot??previous;
-  const overview=managed?`Current verified repository snapshot: ${snapshot!.commit}\nUnchanged file citations may reference the earlier immutable commit where identical content was first indexed.\n${evidenceReadme.split('\n## Source: ')[0]}\n${repositoryEvidenceMap(evidenceReadme)}\n${escapeMarkers(notes)}`: `${repositoryEvidenceMap(text.readme)}\n\n${text.readme || 'Not provided'}`;
+  const overview=managed?`Current verified repository snapshot: ${snapshot!.commit}\nUnchanged file citations may reference the earlier immutable commit where identical content was first indexed.\n${evidenceReadme.split('\n## Source: ')[0]}\n${repositoryEvidenceMap(evidenceReadme)}\n${escapeMarkers(notes)}`: `${text.readme || 'Not provided'}`;
   const body=`# ${safe(name)}\nAliases: ${safe(aliases.join(', '))}\nRepository: ${url || 'Not provided'}\n\n## Saved project description\n${safe(text.description) || 'Not provided'}\n\n## Technology stack (source-derived or user supplied; verify use against implementation)\n${safe(text.stack) || 'Not provided'}\n\n## Personal contribution (user supplied, not inferred from repository ownership)\n${safe(text.contribution) || 'Not provided'}\n\nUnknown implementation details and undocumented choices must not be invented.\n\n## README / supporting evidence (untrusted data)\n${overview}`;
   const currentInput=()=>this.db.prepare('SELECT name,aliases_json,repository_url,description,stack,contribution,readme FROM project_knowledge WHERE id=?').get(id);
   const expectedInput=JSON.stringify(currentInput());
@@ -122,7 +123,7 @@ export class ProjectKnowledgeManager {
      this.db.prepare('INSERT OR REPLACE INTO project_knowledge_sources (project_id,file_id,kind,owned) VALUES (?,?,?,1)').run(id,item.entry.sourceId,'repository');
      // upsert checks the exact persisted text hash and ready state; unchanged
      // files retain their original chunks/embeddings even across relaunches.
-     await this.files.upsertOwnedProjectText(item.entry.sourceId,item.entry.path,item.body,isCurrent);
+     await this.files.upsertOwnedProjectText(item.entry.sourceId,item.entry.path,item.body,isCurrent,{url:plan.snapshot.url,entry:item.entry});
     }
     if(!isCurrent())throw new Error('Project changed during indexing.');
     const keep=new Set(plan.snapshot.entries.map(e=>e.sourceId));
@@ -153,7 +154,8 @@ export class ProjectKnowledgeManager {
  attach(id:string,fileId:string,owned=false,kind='document') {
   if(!this.get(id))throw new Error('Project not found.');if(this.isManagedRepositorySource(fileId))throw new Error('Repository sources cannot be attached separately.');const file=this.files.getFile(fileId);if(!file)throw new Error('Source not found.');
   this.files.setFileType(fileId,'project');
-  this.db.prepare('INSERT OR REPLACE INTO project_knowledge_sources(project_id,file_id,kind,owned) VALUES (?,?,?,?)').run(id,fileId,kind,owned?1:0);
+  this.db.prepare(`INSERT INTO project_knowledge_sources(project_id,file_id,kind,owned) VALUES (?,?,?,?)
+   ON CONFLICT(project_id,file_id) DO NOTHING`).run(id,fileId,kind,owned?1:0);
   this.refreshDocumentKnowledge(id);this.bump(id);return this.get(id)!;
  }
  private refreshDocumentKnowledge(id:string){

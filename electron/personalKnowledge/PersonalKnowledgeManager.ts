@@ -1,6 +1,6 @@
 import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/DocumentExtractionCoverage';
 import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
-import { buildProjectSourceChunks } from '../projects/RepositoryEvidence';
+import { buildIndexedProjectChunks, constrainRepositoryMetadata, readRepositoryProvenance, repositoryBodyHash, validateRepositoryBody, type RepositoryProvenance } from '../projects/RepositoryProvenance';
 import { noteSourceChange } from './SourceChangeEpoch';
 // electron/personalKnowledge/PersonalKnowledgeManager.ts
 //
@@ -629,14 +629,16 @@ error: error instanceof Error ? error.message : String(error),
 }
 }
 /** Stable application-owned text source. User originals are never modified. */
-async upsertOwnedProjectText(id: string, name: string, content: string, isCurrent: () => boolean = () => true): Promise<PersonalFileRecord> {
+async upsertOwnedProjectText(id: string, name: string, content: string, isCurrent: () => boolean = () => true, repositoryProvenance?: RepositoryProvenance): Promise<PersonalFileRecord> {
 if (!/^project_[a-f0-9-]+$/.test(id)) throw new Error('Invalid project source identity.');
 const text = String(content).trim();
 if (!text || text.length > MAX_EXTRACTED_CHARS) throw new Error('Project text is empty or too large.');
 const hash = crypto.createHash('sha256').update(id + '\n' + text).digest('hex');
+validateRepositoryBody(text,id,repositoryProvenance);
 const existing = this.getFile(id);
 if (!isCurrent()) throw new Error('Project changed during indexing.');
 if (existing?.indexStatus === 'done' && (this.db.prepare('SELECT content_hash FROM personal_files WHERE id=?').get(id) as any)?.content_hash === hash) return existing;
+const sourceChunks = buildIndexedProjectChunks(text,id,repositoryProvenance);
 // Bounded owned text write and source-row replacement must not yield between
 // ownership validation and registration. Deletion during embedding is handled
 // by the existing index-attempt invalidation and the post-await check.
@@ -657,13 +659,13 @@ this.db.transaction(() => {
   this.db.prepare('DELETE FROM personal_file_chunks WHERE file_id=?').run(id);
   const put=this.db.prepare(`INSERT INTO personal_file_chunks (id,file_id,chunk_index,text,start_char,end_char,page_start,page_end,section,heading,content_type,metadata_json)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`);
-  buildProjectSourceChunks(text).map(chunk=>({...chunk,startChar:chunk.startOffset??0,endChar:chunk.endOffset??chunk.text.length})).forEach((chunk,index)=>put.run(makeId('pchunk',id+':'+hash+':'+index),id,index,chunk.text,chunk.startChar,chunk.endChar,
+  sourceChunks.map(chunk=>({...chunk,startChar:chunk.startOffset??0,endChar:chunk.endOffset??chunk.text.length})).forEach((chunk,index)=>put.run(makeId('pchunk',id+':'+hash+':'+index),id,index,chunk.text,chunk.startChar,chunk.endChar,
     chunk.pageStart ?? null,chunk.pageEnd ?? null,chunk.section ?? null,chunk.heading ?? null,chunk.contentType ?? 'text',JSON.stringify(chunk.metadata ?? {})));
 })();
 noteSourceChange();
 if (!isCurrent()) throw new Error('Project changed during indexing.');
 if (this.ragManager) {
- const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,content:text,fileName:name+'.md',metadata:{fileType:'project',projectId:id}});
+ const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,content:text,fileName:name+'.md',metadata:{fileType:'project',projectId:id},repositoryProvenance});
  if(result.status!=='ready')throw new Error('Project notes need readable text and a working indexing service.');
 }
 if (!isCurrent()) throw new Error('Project changed during indexing.');
@@ -684,7 +686,15 @@ const file=this.getFile(id);if(!file)throw new Error('Source not found.');
 if(!this.ragManager)throw new Error('Retrieval service is still starting. Try again.');
 this.db.prepare('UPDATE personal_files SET updated_at=? WHERE id=?').run(new Date().toISOString(),id);
 noteSourceChange();
-const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,filePath:file.filePath,fileName:file.fileName,metadata:{fileType:file.fileType,mimeType:file.mimeType}});
+const provenance=readRepositoryProvenance(this.db,id);
+let repositoryContent: string | undefined;
+if (provenance) {
+ repositoryContent=fs.readFileSync(file.filePath,'utf8');
+ // Older snapshots lack bodyHash. Require a fresh verified import rather than
+ // treating a mutable on-disk envelope as authority on reindex.
+ if (!provenance.entry.bodyHash || provenance.entry.bodyHash!==repositoryBodyHash(repositoryContent)) throw new Error('Refresh GitHub before reindexing this repository source.');
+}
+const result=await this.ragManager.indexDocument({sourceType:'personal',documentId:id,filePath:file.filePath,content:repositoryContent,fileName:file.fileName,metadata:{fileType:file.fileType,mimeType:file.mimeType},repositoryProvenance:provenance});
 if(result.status!=='ready')throw new Error('Source needs readable text or an available indexing service.');
 }
 listFiles(): PersonalFileRecord[] {
@@ -787,11 +797,17 @@ return this.db.prepare(`DELETE FROM personal_files WHERE id = ?`).run(id);
 if (ownedPath) this.purgeStoredCopy(ownedPath);
 return result.changes > 0;
 }
-private parseChunkMetadata(value: unknown): Record<string, unknown> {
+private parseChunkMetadata(value: unknown, fileId: string): Record<string, unknown> {
     if (!value) return {};
     try {
         const parsed = JSON.parse(String(value));
-        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        if (parsed.repositoryPath !== undefined || parsed.repositoryCommit !== undefined || parsed.repositoryBlob !== undefined || /^https:\/\/github\.com\//i.test(String(parsed.sourceLocator ?? ''))) {
+          let authority: RepositoryProvenance | undefined;
+          try { authority=readRepositoryProvenance(this.db,fileId); } catch { /* no authority on storage error */ }
+          return constrainRepositoryMetadata(parsed,authority);
+        }
+        return parsed;
     } catch {
         return {};
     }
@@ -849,7 +865,7 @@ pageEnd: row.page_end,
 section: row.section,
 heading: row.heading,
 contentType: row.content_type,
-metadata: this.parseChunkMetadata(row.metadata_json),
+metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
 semanticScore: undefined,
 embeddingSpace: row.embedding_space ?? undefined,
 });
@@ -885,7 +901,7 @@ pageEnd: row.page_end,
 section: row.section,
 heading: row.heading,
 contentType: row.content_type,
-metadata: this.parseChunkMetadata(row.metadata_json),
+metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
 semanticScore: undefined,
 embeddingSpace: row.embedding_space ?? undefined,
 });
@@ -959,7 +975,7 @@ pageEnd: row.page_end,
 section: row.section,
 heading: row.heading,
 contentType: row.content_type,
-metadata: this.parseChunkMetadata(row.metadata_json),
+metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
 semanticScore: hit.similarity,
 embeddingSpace: row.embedding_space ?? embedded.space,
 });
@@ -1043,7 +1059,7 @@ chosen.push({
     section: row.section,
     heading: row.heading,
     contentType: row.content_type,
-    metadata: this.parseChunkMetadata(row.metadata_json),
+    metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
 semanticScore: undefined,
 embeddingSpace: row.embedding_space ?? undefined,
 });
@@ -1071,8 +1087,8 @@ private getRepositorySectionExcerpts(files:readonly PersonalFileRecord[],topic:s
  for(const file of files){
   const rows=this.db.prepare(`SELECT id,file_id,text,chunk_index,start_char,end_char,page_start,page_end,section,heading,content_type,metadata_json,embedding_space FROM personal_file_chunks WHERE file_id=? ORDER BY chunk_index LIMIT 600`).all(file.id) as any[];
   for(const row of rows){
-   const metadata=this.parseChunkMetadata(row.metadata_json);
-   const repositoryPath=String(metadata?.repositoryPath??'');
+   const metadata=this.parseChunkMetadata(row.metadata_json,row.file_id);
+   const repositoryPath=String(metadata?.repositoryPath??metadata?.unverifiedRepositoryPath??'');
    if(repositoryPath)hasRepositorySources=true;
    else if(lexicalScore(query,String(row.text))<=0)continue;
    const path=repositoryPath||`supporting:${file.id}:${row.heading??row.chunk_index}`;
@@ -1130,7 +1146,7 @@ private getPortfolioOverviewExcerpts(files: readonly PersonalFileRecord[], limit
         ...(row.section ? { section: String(row.section) } : {}),
         ...(row.heading ? { heading: String(row.heading) } : {}),
         ...(row.content_type ? { contentType: String(row.content_type) } : {}),
-        metadata: this.parseChunkMetadata(row.metadata_json),
+        metadata: this.parseChunkMetadata(row.metadata_json,row.file_id),
         embeddingSpace: row.embedding_space ?? undefined,
       } as PersonalFileSearchResult;
     }).filter((result): result is PersonalFileSearchResult => result !== null)
@@ -1171,7 +1187,7 @@ const isAuthorizedPortfolioOverview = isBroadCandidateProjectsQuestion(query)
     && scopedFiles.length > 0 && scopedFiles.every((file) => file.fileType === 'resume')));
 const isAuthorizedRepositoryStructure = fileType === 'project' && Boolean(scopedFileIds?.length)
   && /\b(?:overview|backend|frontend|implementation|database|dependencies|deployment|authentication)\s*$/i.test(query)
-  && lexical.some(item=>Boolean(item.metadata?.repositoryPath));
+  && lexical.some(item=>Boolean(item.metadata?.repositoryPath ?? item.metadata?.unverifiedRepositoryPath));
 if (isAuthorizedPortfolioOverview || isAuthorizedRepositoryStructure) {
   return lexical.slice(0, Math.max(1, Math.min(MAX_RESULTS, limit)));
 }
