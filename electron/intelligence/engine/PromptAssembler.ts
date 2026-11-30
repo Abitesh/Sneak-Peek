@@ -437,6 +437,10 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
     sectionNames.push('meeting_evidence_unavailable');
   }
 
+  if (input.contextPlan.ambiguousProject) {
+    selectedSections.push('<project_clarification>Ask which exact project the user means in the requested answer language. Do not guess the identity, answer project facts, or use previous conversation as evidence.</project_clarification>');
+    sectionNames.push('project_clarification');
+  }
   if (input.contextPlan.sourceDecision) {
     const decision = input.contextPlan.sourceDecision;
     selectedSections.push(`<source_authority owner="${escapeXml(decision.owner)}" outcome="${escapeXml(decision.outcome)}">${escapeXml(decision.sourceAuthority)}. Do not use unselected sources. If a requested source is denied or absent, explain the gap; do not supply invented facts.</source_authority>`);

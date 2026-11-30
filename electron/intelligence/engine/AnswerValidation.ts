@@ -29,7 +29,9 @@ export function validateCanonicalAnswer(request: SneakPeekIntelligenceRequest, r
   if (!answer.trim() || isLeakedAnswerArtifact(answer, { allowJsonEnvelope: technicalJson }) || isProviderTransportError(answer)) {
     return { reason: 'relevance', diagnostic: 'Empty answer, internal artifact or provider error.', unsafeToPersist: true };
   }
-  if (!plan || request.action) return null;
+  // A clarification is not an incomplete project/coding answer. Still reject
+  // empty text, transport errors and leaked internal artifacts above.
+  if (result.contextPlan.ambiguousProject || !plan || request.action) return null;
   const included = new Set(result.prompt.includedEvidenceIds ?? []);
   const evidence = result.evidencePack.items.filter(item => item.authority === 'evidence' && included.has(item.evidenceId)).map(item => item.text).join('\n\n');
   if (result.contextPlan.requiredSources.includes('mode_documents')) {

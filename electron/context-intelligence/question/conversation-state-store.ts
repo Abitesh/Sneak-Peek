@@ -180,8 +180,10 @@ export function appendConversationTurn(input: AppendConversationTurnInput): Conv
   const latestUser = [...base.turns].reverse().find((previous) => previous.role === 'user');
   const sameCompletedExchange = turn.role === 'assistant'
     && turn.generationStatus === 'completed'
+    && turn.finalized === true
     && (turn.source === 'manual' || turn.source === 'meeting')
     && latestUser?.finalized === true
+    && latestUser.source === turn.source
     && (latestUser.generationStatus === undefined || latestUser.generationStatus === 'completed')
     && (typeof turn.requestSequence === 'number'
       ? latestUser.requestSequence === turn.requestSequence

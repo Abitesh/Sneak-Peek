@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0102 / TASK-0017 — Scoped conversation understanding (2026-11-30)
+
+Resolved overlapping project names and aliases, corrections, stable focus and scoped clarification; retained component queries and restricted derived referents to eligible completed turns and mode. 338 focused passes (21 new); no added verification/model-classifier calls. [Report](../scripts/audit/work-0102-conversation-understanding.md).
+
 ## WORK-0101 / TASK-0018 — Scoped answer verification (2026-11-30)
 
 Tightened deterministic historical choice and percentage claim matching, admitted citation verification, missing-project guidance, explicit project-source boundaries and final evidence authority. Alternatives detection is advisory. Preserved ordinary streaming and selected model; no new verification model calls. 238 focused passes; eight targeted baseline failures reproduced. [Report](../scripts/audit/work-0101-answer-verification.md).

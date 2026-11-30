@@ -157,6 +157,7 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
     && (meetingReference || understanding.followUp || understanding.requiresMeetingContext),
   );
 
+  const originalQuestion = request.manualQuestion ?? request.userMessage ?? understanding.question;
   let projectFallbackSelected = false;
   // Portfolio questions may cite the candidate's explicitly tagged project PDFs,
   // plus only the resume files whose IDs were authorized by the IPC inventory.
@@ -204,7 +205,7 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
     if (useActivePortfolioResume) require('profile');
     require('rag');
     rationale.push('Portfolio overview uses project-tagged documents and/or explicitly authorized résumé file IDs.');
-  } else switch (personalPrompt ? 'personal-question' : conversationRecall ? 'follow-up' : meetingScopedTurn ? 'meeting-question' : (request.activeContext?.profileProjectName || request.activeContext?.projectName && request.activeContext?.projectSourceIds?.length) && (Boolean(request.activeContext?.projectName && questionNamesResolvedProject(understanding.question, request.activeContext.projectName)) || isProjectFollowupQuestion(understanding.question)) ? 'project-question' : understanding.intent) {
+  } else switch (personalPrompt ? 'personal-question' : conversationRecall ? 'follow-up' : meetingScopedTurn ? 'meeting-question' : (request.activeContext?.profileProjectName || request.activeContext?.projectName && request.activeContext?.projectSourceIds?.length) && (Boolean(request.activeContext?.projectName && questionNamesResolvedProject(originalQuestion, request.activeContext.projectName)) || isProjectFollowupQuestion(originalQuestion)) ? 'project-question' : understanding.intent) {
     case 'project-question':
       require('recent_conversation');
       if (request.contextPermissions.project) {
@@ -491,6 +492,14 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
     rationale.push('The named project has no authorized sources. Do not substitute the rest of the portfolio.');
   }
 
+  const ambiguousProject = !noPrivateMode && request.activeContext?.projectReferenceAmbiguous === true
+    && !request.action && !request.documentDraft && !request.retrievalScope && !request.screenContext && !request.imageAnalysis;
+  if (ambiguousProject) {
+    for (const source of SOURCES) { required.delete(source); optional.delete(source); forbidden.add(source); }
+    sourceIds.project_knowledge = [];
+    rationale.push('Multiple current project identities match; clarify before retrieving any evidence.');
+  }
+
   const decisions: ContextSourceDecision[] = SOURCES.map((source) => {
     let requirement: ContextRequirement;
     if (required.has(source)) requirement = 'required';
@@ -573,6 +582,7 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
 
   return {
     ...(missingNamedProject ? { missingNamedProject: true } : {}),
+    ...(ambiguousProject ? { ambiguousProject: true } : {}),
     ...(profileRead ? { profileRead } : {}),
     ...(sourceDecision ? { sourceDecision } : {}),
     sourceIds,
@@ -582,7 +592,7 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
     forbiddenSources,
     notRequiredSources,
     needsContext: requiredSources.length > 0 || optionalSources.length > 0,
-    generalKnowledgeAllowed: noPrivateMode ? request.contextPermissions.generalKnowledge : !phoneMeetingEvidenceUnavailable && !request.retrievalScope && !(sourceDecision && (sourceDecision.owner === 'clarify' || sourceDecision.sourceAuthority === 'reference_files_only' || sourceDecision.sourceAuthority === 'transcript_only' || sourceDecision.sourceAuthority === 'reference_files_plus_transcript')) && ((request.action || request.liveAnswer || request.documentDraft) ? request.contextPermissions.generalKnowledge : (!requiredSources.some((source) => PRIVATE_SOURCES.has(source)) || understanding.intent === 'general-question')),
+    generalKnowledgeAllowed: ambiguousProject ? false : noPrivateMode ? request.contextPermissions.generalKnowledge : !phoneMeetingEvidenceUnavailable && !request.retrievalScope && !(sourceDecision && (sourceDecision.owner === 'clarify' || sourceDecision.sourceAuthority === 'reference_files_only' || sourceDecision.sourceAuthority === 'transcript_only' || sourceDecision.sourceAuthority === 'reference_files_plus_transcript')) && ((request.action || request.liveAnswer || request.documentDraft) ? request.contextPermissions.generalKnowledge : (!requiredSources.some((source) => PRIVATE_SOURCES.has(source)) || understanding.intent === 'general-question')),
     retrievalRequired,
     retrievalSources,
     rationale,

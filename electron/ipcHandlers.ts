@@ -1437,7 +1437,8 @@ if (true as boolean) {
         hasJobDescription,
         meetingId,
         profileId: profileAvailable ? 'local-profile' : undefined,
-        projectSourceIds: selectedProjectSourceIds ?? projectScope.selectedFileIds ?? portfolioProjectIds,
+        projectSourceIds: projectScope.ambiguousReference ? [] : selectedProjectSourceIds ?? projectScope.selectedFileIds ?? portfolioProjectIds,
+        projectReferenceAmbiguous: projectScope.ambiguousReference,
         resumeSourceIds,
         projectName: requestedProjectIds?.length === 1 ? projectManager.get(requestedProjectIds[0])?.name : projectScope.namedProject,
         profileProjectName: projectScope.profileProject ? projectScope.namedProject : undefined,
@@ -1502,8 +1503,10 @@ if (true as boolean) {
         return null;
       }
       updateConversationTurn({ sessionId: nativeSessionId, turnId: nativeCurrentTurn.id, generationStatus: 'completed',
-        metadata: projectScope.namedProject && !projectScope.missingNamedProject && !projectScope.unresolvedReference
-          ? { projectFocusName: projectScope.namedProject,modeTemplateType:modeInfo?.templateType } : {modeTemplateType:modeInfo?.templateType} });
+        metadata: { modeTemplateType: modeInfo?.templateType,
+          ...(projectScope.ambiguousReference ? { projectReferenceAmbiguous: true } : {}),
+          ...(projectScope.namedProject && !projectScope.missingNamedProject && !projectScope.unresolvedReference
+            ? { projectFocusName: projectScope.namedProject, ...(projectScope.projectId ? { projectFocusId: projectScope.projectId } : {}) } : {}) } });
       event.sender.send('gemini-stream-done', { finalText: answer, streamId: myStreamId, answeringModel:run.lifecycle.committedModel, answeringProvider:run.lifecycle.committedProvider });
       try { PhoneMirrorService.getInstance().publishDone(String(myStreamId), answer); } catch { /* mirror only */ }
       if (answer) {
@@ -13978,6 +13981,7 @@ projectSourceIds: projectScope.selectedFileIds, resumeSourceIds: isBroadCandidat
 ? phoneFiles.filter((file: any) => file.fileType === 'resume').map((file: any) => String(file.id)).filter(Boolean)
 : undefined,
 projectName: projectScope.namedProject,
+projectReferenceAmbiguous: projectScope.ambiguousReference,
 },
 available: {
 profile: hasResume || hasJobDescription, personalFiles: phoneFiles.length > 0,
@@ -14015,7 +14019,12 @@ if (win && !win.isDestroyed()) win.webContents.send('gemini-stream-error', safeE
 }
 },
 settle: (status, answer) => {
-updateConversationTurn({ sessionId: phoneSessionId, turnId: phoneTurn.id, generationStatus: status });
+updateConversationTurn({ sessionId: phoneSessionId, turnId: phoneTurn.id, generationStatus: status,
+  ...(status === 'completed' && isPhoneCurrent() ? { metadata: {
+    ...(projectScope.ambiguousReference ? { projectReferenceAmbiguous: true } : {}),
+    ...(projectScope.namedProject && !projectScope.missingNamedProject && !projectScope.unresolvedReference
+      ? { projectFocusName: projectScope.namedProject, ...(projectScope.projectId ? { projectFocusId: projectScope.projectId } : {}) } : {})
+  } } : {}) });
 if (status !== 'completed' || !isPhoneCurrent() || !answer) return;
 completed = true;
 full = answer;

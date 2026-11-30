@@ -19,7 +19,7 @@ import { buildEvidencePackFromSneakPeekEvidence } from '../context-os/evidencePa
 import { assembleSneakPeekPrompt } from './PromptAssembler';
 import { planResponse } from './ResponsePlanner';
 import { GenerationLifecycle, type GenerationLifecycleSnapshot } from './GenerationController';
-import { projectRetrievalQuery } from './ProjectFileScope';
+import { projectRetrievalQuery, isProjectFollowupQuestion, questionNamesResolvedProject } from './ProjectFileScope';
 import { inspectAnswerQuality, isBlockingQualityFinding, percentageClaims, UnsupportedAnswerClaimError } from './AnswerQuality';
 
 /**
@@ -141,7 +141,16 @@ export class SneakPeekIntelligenceEngine {
 
         const quantifiedQuestion = percentageClaims(result.resolvedQuestion).length > 0;
         const missingProjectClaim = result.contextPlan.missingNamedProject && quantifiedQuestion;
-        const directResponse = missingProjectClaim
+        const language = request.answerContext?.languageInstruction?.trim();
+        const englishClarification = result.contextPlan.ambiguousProject && !request.answerContext?.callerInstruction
+          && !request.answerContext?.skill
+          && (/^You MUST write every single word of your response in English\./i.test(language ?? '')
+            || (!language || /^Answer in the language of the current question/i.test(language))
+              && /^[\x00-\x7f]+$/.test(request.manualQuestion ?? request.userMessage)
+              && /\b(?:project|projects|repo|repository|codebase|compare|explain|describe|meant)\b/i.test(request.manualQuestion ?? request.userMessage));
+        const directResponse = englishClarification
+          ? 'Which project do you mean? Please specify its exact name before I use its project information.'
+          : missingProjectClaim
           ? 'I don’t have an authorized source for that project or the stated result. Share the project notes or measurement and I can help explain what changed.'
           : result.evidence.items.length === 0 ? deterministicChatResponse(request) : undefined;
         const providerStream = directResponse === undefined
@@ -156,8 +165,8 @@ export class SneakPeekIntelligenceEngine {
           || result.contextPlan.requiredSources.some(source => source === 'profile' || source === 'project_knowledge'));
         // Claims about an actual choice or a quantified achievement can cause
         // harm if the provider's premise is wrong. Hold only those turns.
-        const reviewBeforeDisplay = result.prompt.includedSections?.includes('project_decision_policy')
-          || (grounded && quantifiedQuestion && !missingProjectClaim);
+        const reviewBeforeDisplay = !result.contextPlan.ambiguousProject && (result.prompt.includedSections?.includes('project_decision_policy')
+          || (grounded && quantifiedQuestion && !missingProjectClaim));
         for await (const chunk of providerStream) {
           if (request.cancellationSignal?.aborted) break;
           text += chunk;
@@ -277,7 +286,15 @@ export class SneakPeekIntelligenceEngine {
     stages.push('understand');
     pipelineStages.push('TurnUnderstanding');
     const resolvedQuestion = this.resolveQuestion(request);
-    const storedConversation = request.contextPermissions.conversation ? getConversationReferents(request.sessionId) : undefined;
+    const originalQuestion = request.manualQuestion ?? request.userMessage;
+    const noPrivateMode = ['coding-dsa', 'cs-fundamentals'].includes(request.activeContext?.modeTemplateType ?? '');
+    const projectFocus = request.activeContext?.projectName;
+    // Pinned exact project resolution takes precedence over derived general
+    // referents. Dedicated modes must not consult unfiltered session referents.
+    const resolvedProject = projectFocus && (questionNamesResolvedProject(originalQuestion, projectFocus)
+      || isProjectFollowupQuestion(originalQuestion));
+    const storedConversation = request.contextPermissions.conversation && !noPrivateMode && !resolvedProject
+      && !request.activeContext?.projectReferenceAmbiguous ? getConversationReferents(request.sessionId) : undefined;
     const turnUnderstanding = understandTurn({
       manualQuestion: request.manualQuestion ?? request.userMessage,
       selectedText: request.manualQuestion,
@@ -451,7 +468,7 @@ export class SneakPeekIntelligenceEngine {
       const history=request.recentConversation.filter(turn=>turn.metadata?.modeTemplateType===mode);
       return {...request,recentConversation:history,sessionSnapshot:undefined,imageConversationSnapshot:undefined,
         action:request.action?{...request.action,sessionSnapshot:undefined,previousAnswer:history.some(t=>t.role==='assistant'&&t.content===request.action?.previousAnswer)?request.action.previousAnswer:undefined}:undefined,
-        activeContext:{...request.activeContext,sessionPreferences:p,projectName:undefined,projectSourceIds:undefined,resumeSourceIds:undefined,profileProjectName:undefined}};
+        activeContext:{...request.activeContext,sessionPreferences:p,projectName:undefined,projectSourceIds:undefined,resumeSourceIds:undefined,profileProjectName:undefined,projectReferenceAmbiguous:undefined}};
     }
     if(!p)return request;
     return {...request,activeContext:{...request.activeContext,sessionPreferences:p}};

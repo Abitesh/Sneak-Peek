@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0102 / TASK-0017 — Conversation understanding (6.1, 2026-11-30)
+
+**In progress.** Stable project identity, longest complete names, ambiguity, corrections, component follow-ups, multilingual patterns and completed-turn/source checks implemented; no-private derived referents restricted. Focused 338/338 on transpiled source (21 new; baseline 1/21), narrow ProjectFileScope strict typecheck passed. Owner reported WORK-0101 macOS builds/typecheck and 2,304 intelligence / 9,050 Electron / 46 Projects & Practice passes, zero failures. WORK-0102 full build, desktop/phone/speech and real-model acceptance remain open. [Report](../scripts/audit/work-0102-conversation-understanding.md).
+
 ## WORK-0101 / TASK-0018 — Answer verification checkpoint (2026-11-30)
 
 **In progress.** Exact historical decision and attribution matching, metric/direction scope, admitted citation IDs, missing-project policy, factual-authority filtering and explicit project selection guard. Eight targeted cases reproduced on WORK-0100; 221 engine + 17 controlled coding tests passed after repair (16 new tests included). Full macOS regression, real-model rubric and latency acceptance remain open. [Report](../scripts/audit/work-0101-answer-verification.md).

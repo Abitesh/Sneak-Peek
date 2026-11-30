@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-166 — Project continuity, identity ambiguity and correction query loss (WORK-0102)
+
+Synthetic reproduction: overlapping names can select wrong/multiple identities, an unrelated generated answer can revive prior project focus, and correction/elaboration can drop requested components. Repair adds stable authorized IDs, longest complete matches, scoped ambiguity, completed-pair checks and query preservation. No live-user wrong-answer reproduction claimed.
+
+## ERR-167 — Derived referent authority across modes and turn sources (WORK-0102)
+
+Synthetic reproduction: unfiltered prior derived topic can enter a dedicated no-private mode resolved question and prompt; unfinalized/different-source pairs can establish referents. Restrict lookup and pair matching, retain pinned eligible history. No observed production disclosure claimed. See [report](../scripts/audit/work-0102-conversation-understanding.md).
+
 ## ERR-164 — Unsupported historical rationale, metric and citation acceptance (WORK-0101)
 
 Reproduced with synthetic fixtures: the former verifier accepts an invented motive for a documented choice, transfers attribution, accepts an unrelated matching percentage and does not check explicit stable citation IDs against admitted metadata. Repair uses narrow deterministic matching and scoped evidence; no semantic-entailment guarantee. Held sensitive answers reject blocking findings; alternatives remain advisory.

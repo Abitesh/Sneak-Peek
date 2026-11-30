@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0102 — Conversation understanding checkpoint (2026-11-30)
+
+Based on uploaded WORK-0099 source plus accepted WORK-0100 and WORK-0101 patches. Owner confirms WORK-0101 committed; owner-provided tests passed. WORK-0102 338 focused passes, 21 new tests; matched synthetic baseline replay 1 pass/20 fail. Apply single patch, run full macOS verification, then proceed to 6.2 if no regressions. 6.1, A1 and 6.8 real-model acceptance remain open. [Report](../scripts/audit/work-0102-conversation-understanding.md).
+
 ## WORK-0101 — Answer verification checkpoint (2026-11-30)
 
 Source patch based on uploaded WORK-0099 plus WORK-0100. Owner reported macOS WORK-0100 builds, typecheck and both test suites passed (2,288 intelligence, 9,050 Electron). WORK-0101: 221 focused engine and 17 controlled coding checks passed on Linux; eight targeted cases reproduced on pre-patch baseline. Apply once, run full macOS tests and matched real-model acceptance; 6.8 and A1 remain **In progress**. No duplicate manual file placement. [Report](../scripts/audit/work-0101-answer-verification.md).

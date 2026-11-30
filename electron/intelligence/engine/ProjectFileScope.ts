@@ -17,12 +17,16 @@ export interface ProjectFileDescriptor {
 
 export interface ProjectFileScope {
   namedProject?: string;
+  /** Stable identity hint, never a source permission. */
+  projectId?: string;
   projectAvailable: boolean;
   /** Undefined means there was no explicit named project in this question. */
   selectedFileIds?: string[];
   missingNamedProject: boolean;
   /** An ambiguous same-project reference was not safely resolved. */
   unresolvedReference?: boolean;
+  /** Several distinct current identities match the request; ask before reading. */
+  ambiguousReference?: boolean;
   /** Focus resolved from the currently active resume, not from assistant facts. */
   profileProject?: boolean;
 }
@@ -30,9 +34,8 @@ export interface ProjectFileScope {
 /** Resolve a retrieval hint only after the engine authorized exact current IDs. */
 export function projectRetrievalQuery(question: string, projectName?: string, sourceIds?: readonly string[]): string {
   if (!projectName?.trim() || !sourceIds?.length) return question;
-  if (/^(?:please\s+)?elaborate\b|^no[,.]?\s+i\s+(?:asked|meant)\b/i.test(question.trim())) return `Tell me about ${projectName.trim()}.`;
   const rewritten = question.replace(/\b(?:my|your|our|the|this|that)\s+(?:(?:current|previous|last|main|existing)\s+)?(?:project|repo|repository|codebase)\b/gi, () => projectName.trim());
-  return words(rewritten).join(' ').includes(words(projectName).join(' ')) ? rewritten : `${rewritten} (project: ${projectName.trim()})`;
+  return (` ${words(rewritten).join(' ')} `).includes(` ${words(projectName).join(' ')} `) ? rewritten : `${rewritten} (project: ${projectName.trim()})`;
 }
 
 const NON_PROJECT_NAMES = new Set([
@@ -159,12 +162,26 @@ export function questionNamesResolvedProject(question: string, projectName: stri
   return Boolean(named && name.startsWith(`${words(named).join(' ')} `));
 }
 
+/** Bare continuations are context-dependent even outside a project discussion. */
+function bareProjectContinuation(question: string): boolean {
+  return /^(?:why|how|why not|examples?|more details|give (?:me )?an example|elaborate)[?.!\s]*$/i.test(question.trim());
+}
+
 /** Referential syntax only; a completed, authorized project is still required. */
 export function isProjectFollowupQuestion(question: string): boolean {
   // These are explicitly referential forms, not general definitions. They
   // still require a completed exchange and current source authorization.
-  return /^(?:इसका|उसका|इस प्रोजेक्ट का) (?:डेटाबेस|बैकएंड|एपीआई) कैसे काम करता है[?।\s]*$/u.test(question.trim())
+  return bareProjectContinuation(question)
+    || /^(?:इसका|उसका|इस प्रोजेक्ट का) (?:डेटाबेस|बैकएंड|एपीआई) कैसे काम करता है[?।\s]*$/u.test(question.trim())
     || /^¿?c[oó]mo funciona (?:su|la) (?:base de datos|api|arquitectura)[?!.\s]*$/iu.test(question.trim())
+    || /^(?:(?:and|also)\s+)?(?:what about|tell me about|explain|describe|show me)\s+(?:its|the)\s+(?:database|backend|frontend|api|architecture|deployment|authentication|request flow|code|tests?)[?.!\s]*$/i.test(question.trim())
+    || /^(?:and|also)\s+(?:the|its)\s+(?:database|backend|frontend|api|architecture|deployment|authentication|request flow)[?.!\s]*$/i.test(question.trim())
+    || /^how (?:is it deployed|does it scale|does it handle errors)[?.!\s]*$/i.test(question.trim())
+    || /^(?:इसका|उसका|इस प्रोजेक्ट का) (?:डेटाबेस|बैकएंड|एपीआई|आर्किटेक्चर) कैसे काम करत[ाी] है[?।\s]*$/u.test(question.trim())
+    || /^(?:d[ií]me|expl[ií]came|explica) (?:su|la) (?:base de datos|api|arquitectura)[?.!\s]*$/iu.test(question.trim())
+    || /^(?:comment fonctionne (?:sa|la) base de donn[eé]es|wie funktioniert (?:seine|die) datenbank)[?.!\s]*$/iu.test(question.trim())
+    || /^(?:దీని|దాని) (?:డేటాబేస్|బ్యాకెండ్|ఏపీఐ) ఎలా పనిచేస్తుంది[?\s]*$/u.test(question.trim())
+    || /^(?:这个项目|该项目|它)的(?:数据库|后端|接口)是如何工作的[?？\s]*$/u.test(question.trim())
     || referencesOnePreviousProject(question)
     || /^(?:explain (?:the (?:complete |implementation |request )?flow|(?:its|the) (?:backend|frontend|architecture|database|API)|it|that|them)|how (?:does|did) (?:it|that|(?:its|the) (?:backend|frontend|API|database)) (?:work|communicate)|why (?:did you choose it|not (?:other frameworks|others|alternatives))|what (?:about (?:the )?database|alternatives(?: did you consider)?|was your contribution)|how did you implement that)[?.!\s]*$/i.test(question.trim())
     || /\b(?:why\s+(?:did|do)\s+(?:you|we)\s+(?:use|choose|pick)|elaborate|explain\s+(?:it|that)|no[,.]?\s+(?:i|we)\s+(?:meant|asked))\b/i.test(question);
@@ -184,26 +201,67 @@ export function resolveProjectFileScopeForTurn(
   findProjectFilesMentioning?: (name: string) => readonly string[],
   activeProfileProjectNames: readonly string[] = [],
 ): ProjectFileScope {
+  // Explicit corrections name the new target, not the rejected one. Keep the
+  // original question at the engine boundary; only identity resolution uses
+  // this affirmative clause.
+  const correction = question.match(/^(?:no[,!.]?\s*)?not\s+[^.!?]+?[,;]\s*(?:i|we)\s+meant\s+(.+)$/iu);
+  if (correction) question = `I meant ${correction[1]}`;
   // Registered identities may contain generic technical words (e.g. "API").
   // Match the complete saved name/alias first; heuristics for unknown names must
   // not reject those identities or let presentation suffixes swallow the name.
-  const normalizedQuestion=' '+words(question).join(' ')+' ';
-  const completeMentions=allFiles.filter(file=>file.projectId&&file.projectName&&file.fileType==='project'
-    && normalizedQuestion.includes(' '+normalizedProjectIdentity(file).join(' ')+' '));
-  // Even a generic-sounding saved name such as "Other API" makes an explicit
-  // multi-project question ambiguous. Do not discard it and select its sibling.
-  if(new Set(completeMentions.map(file=>file.projectId)).size>1
-    && /\b(?:project|repo|repository|codebase|compare|explain|describe)\b/i.test(question))
-    return {projectAvailable:false,missingNamedProject:false,unresolvedReference:true,selectedFileIds:[]};
-  const namedManaged=completeMentions.filter(file=>normalizedProjectIdentity(file).some(token=>token.length>=3&&!NON_PROJECT_NAMES.has(token)&&!QUERY_STOP_WORDS.has(token)));
-  if(/\b(?:project|repo|repository|codebase|explain|describe|elaborate|meant)\b/i.test(question)&&namedManaged.length){
-    const identities=new Set(namedManaged.map(file=>file.projectId));
-    if(identities.size===1){
-      const projectId=namedManaged[0].projectId;
-      const namedProject=namedManaged.sort((a,b)=>normalizedProjectIdentity(b).length-normalizedProjectIdentity(a).length)[0].projectName!;
-      return {namedProject,projectAvailable:true,missingNamedProject:false,selectedFileIds:[...new Set(allFiles.filter(file=>file.projectId===projectId&&file.fileType==='project').map(file=>String(file.id)).filter(Boolean))]};
-    }
-    if(!/\b(?:projects|repositories)\b/i.test(question))return {projectAvailable:false,missingNamedProject:false,unresolvedReference:true,selectedFileIds:[]};
+  const projects = allFiles.filter(file => file.fileType === 'project' && file.id);
+  const profileNames = activeProfileProjectNames.map(name => words(name).join(' ')).filter(Boolean);
+  const identities = [...new Set([...projects.map(file => normalizedProjectIdentity(file).join(' ')), ...profileNames])].filter(Boolean);
+  const unresolved: ProjectFileScope = {
+    projectAvailable: false, selectedFileIds: [], missingNamedProject: true, unresolvedReference: true,
+  };
+  const ambiguous: ProjectFileScope = { ...unresolved, ambiguousReference: true };
+  // Use token spans rather than substring counts. "Atlas Ledger" is not also
+  // a separate mention of "Atlas"; "Atlas and Atlas Ledger" is two mentions.
+  const mentioned = (text: string): string[] => {
+    const tokens = words(text);
+    const spans = identities.flatMap(name => {
+      const parts = name.split(' ');
+      return tokens.flatMap((_, start) => parts.every((part, offset) => tokens[start + offset] === part)
+        ? [{ name, start, end: start + parts.length }] : []);
+    });
+    return [...new Set(spans.filter(span => !spans.some(other =>
+      other.start <= span.start && other.end >= span.end && other.end - other.start > span.end - span.start))
+      .map(span => span.name))];
+  };
+  const resolveStable = (projectId: string, name?: string): ProjectFileScope => {
+    const matching = projects.filter(file => file.projectId === projectId);
+    if (!matching.length) return unresolved;
+    return { namedProject: name && matching.some(file => normalizedProjectIdentity(file).join(' ') === words(name).join(' '))
+      ? name : matching[0].projectName ?? normalizedProjectIdentity(matching[0]).join(' '),
+      projectId, projectAvailable: true, missingNamedProject: false,
+      selectedFileIds: [...new Set(matching.map(file => String(file.id)))] };
+  };
+  const resolveIdentity = (name: string): ProjectFileScope => {
+    const exact = projects.filter(file => normalizedProjectIdentity(file).join(' ') === name);
+    const stableIds = [...new Set(exact.flatMap(file => file.projectId ? [file.projectId] : []))];
+    if (stableIds.length > 1 || stableIds.length && exact.some(file => !file.projectId)) return ambiguous;
+    if (stableIds.length === 1) return resolveStable(stableIds[0], name);
+    if (exact.length) return { namedProject: name, projectAvailable: true, missingNamedProject: false,
+      selectedFileIds: [...new Set(exact.map(file => String(file.id)))] };
+    return profileNames.includes(name)
+      ? { namedProject: name, projectAvailable: false, selectedFileIds: [], missingNamedProject: false, profileProject: true }
+      : unresolved;
+  };
+  const projectCue = (text: string) => /\b(?:project|repo|repository|codebase|compare|explain|describe|elaborate|meant)\b/i.test(text)
+    || /प्रोजेक्ट|परियोजना|समझाइए|बताइए|తెలియజేయండి|వివరించండి|ప్రాజెక్ట్|プロジェクト|説明して|项目|專案|解释|說明/u.test(text)
+    || /\b(?:proyecto|explica|expl[ií]came|projet|explique|projekt|erkl[aä]re)\b/iu.test(text);
+  const explicitNames = mentioned(question);
+  if (projectCue(question) && explicitNames.length) {
+    const scopes = explicitNames.map(resolveIdentity);
+    // Multiple aliases of the same stable project are one identity. Distinct
+    // named projects (including profile-only names) require clarification.
+    const keys = new Set(scopes.map((scope, i) => scope.projectId ? `project:${scope.projectId}` : `name:${explicitNames[i]}`));
+    if (keys.size > 1 || scopes.some(scope => scope.ambiguousReference)) return ambiguous;
+    const name = explicitNames[0];
+    // Keep the old guard against generic technical names (e.g. "API").
+    if (words(name).some(token => (token.length >= 3 || /[^\x00-\x7f]/u.test(token))
+      && !NON_PROJECT_NAMES.has(token) && !QUERY_STOP_WORDS.has(token))) return scopes[0];
   }
   const direct = resolveProjectFileScope(question, allFiles);
   if (direct.namedProject && direct.missingNamedProject && !direct.unresolvedReference && /\b(?:project|repo|repository|codebase)\b/i.test(question)) {
@@ -216,10 +274,12 @@ export function resolveProjectFileScopeForTurn(
     const matchingNames = new Set(candidates.map(file => normalizedProjectIdentity(file).join(' ')));
     const competingProfileName = activeProfileProjectNames.map(name => words(name).join(' '))
       .some(name => (name === target || name.startsWith(target + ' ')) && !matchingNames.has(name));
+    if (identities.size > 1 || competingProfileName && identities.size > 0) return ambiguous;
     if (identities.size === 1 && !competingProfileName) {
       const candidate = candidates[0];
       return {
         namedProject: candidate.projectName ?? normalizedProjectIdentity(candidate).join(' '),
+        ...(candidate.projectId ? { projectId: candidate.projectId } : {}),
         projectAvailable: true, missingNamedProject: false,
         selectedFileIds: [...new Set((candidate.projectId
           ? allFiles.filter(file => file.projectId === candidate.projectId && file.fileType === 'project')
@@ -228,21 +288,15 @@ export function resolveProjectFileScopeForTurn(
     }
   }
 
-  if (direct.unresolvedReference || direct.namedProject && !direct.missingNamedProject) return direct;
+  if (direct.unresolvedReference) return { ...direct, ambiguousReference: true };
+  if (direct.namedProject && !direct.missingNamedProject) return resolveIdentity(words(direct.namedProject).join(' '));
   if (direct.namedProject && activeProfileProjectNames.some(name => words(name).join(' ') === direct.namedProject)) {
     return { ...direct, missingNamedProject: false, profileProject: true };
   }
   const contextual = isProjectFollowupQuestion(question);
-  if (!contextual) return direct;
-
-  const unresolved: ProjectFileScope = {
-    projectAvailable: false,
-    selectedFileIds: [],
-    missingNamedProject: true,
-    unresolvedReference: true,
-  };
+  const bare = bareProjectContinuation(question);
   const currentIndex = turns.findIndex((turn) => turn.id === currentTurnId);
-  if (currentIndex < 2) return unresolved;
+  if (currentIndex < 2 || currentIndex !== turns.length - 1 || turns[currentIndex].role !== 'user') return contextual && !bare ? unresolved : direct;
   const user = turns[currentIndex - 2];
   const assistant = turns[currentIndex - 1];
   if (user.role !== 'user' || assistant.role !== 'assistant'
@@ -251,28 +305,39 @@ export function resolveProjectFileScopeForTurn(
     || user.finalized === false || assistant.finalized === false
     || (user.source !== 'manual' && user.source !== 'meeting')
     || assistant.source !== user.source
+    || turns[currentIndex].source !== user.source
     || (user.requestSequence !== undefined || assistant.requestSequence !== undefined)
       && user.requestSequence !== assistant.requestSequence) {
-    return unresolved;
+    return contextual && !bare ? unresolved : direct;
   }
+  // A short answer to a clarification can be just an exact registered name.
+  // It must follow the completed ambiguity turn from this same source.
+  if (user.metadata?.projectReferenceAmbiguous === true) {
+    const name = words(question).join(' ');
+    if (identities.includes(name)) return resolveIdentity(name);
+  }
+  if (!contextual) return direct;
 
-  const projects = allFiles.filter(file => file.fileType === 'project' && file.id);
-  const profileNames = activeProfileProjectNames.map(name => words(name).join(' ')).filter(Boolean);
-  const identities = [...new Set([...projects.map(file => normalizedProjectIdentity(file).join(' ')), ...profileNames])];
-  const resolveIdentity = (name: string): ProjectFileScope => {
-    const exact=projects.filter(file=>normalizedProjectIdentity(file).join(' ')===name);
-    const stableIds=new Set(exact.map(file=>file.projectId).filter(Boolean));
-    if(stableIds.size>1)return unresolved;
-    if(exact.length){const stableId=exact.find(file=>file.projectId)?.projectId;
-      return {namedProject:name,projectAvailable:true,missingNamedProject:false,selectedFileIds:[...new Set(projects.filter(file=>stableId?file.projectId===stableId:normalizedProjectIdentity(file).join(' ')===name).map(file=>String(file.id)))]};}
-    const match = resolveProjectFileScope('Explain ' + name + ' project', allFiles);
-    return !match.projectAvailable && profileNames.includes(name)
-      ? { namedProject: name, projectAvailable: false, selectedFileIds: [], missingNamedProject: false, profileProject: true } : match;
-  };
-  // Completed conversation supplies names only. The current catalog supplies
-  // exact source IDs, and the planner still decides whether they are permitted.
-  const mentioned = (text: string) => identities.filter(name =>
-    (' ' + words(text).join(' ') + ' ').includes(' ' + name + ' '));
+  // Only the contiguous completed same-source chain may establish a named
+  // abbreviation. A cancelled exchange, source change or unrelated topic
+  // forms a barrier; historical assistant text is not a new project focus.
+  const completedPairs: { user: ProjectScopeConversationTurn; answer: ProjectScopeConversationTurn }[] = [];
+  for (let i = currentIndex - 2; i >= 0; i -= 2) {
+    const prior = turns[i];
+    const answer = turns[i + 1];
+    if (prior.role !== 'user' || answer?.role !== 'assistant'
+      || prior.generationStatus !== 'completed' || answer.generationStatus !== 'completed'
+      || prior.source !== user.source || answer.source !== user.source
+      || prior.finalized === false || answer.finalized === false
+      || prior.requestSequence !== answer.requestSequence) break;
+    completedPairs.push({ user: prior, answer });
+    if (!isProjectFollowupQuestion(prior.text)) break;
+  }
+  const portfolio = (text: string) => /\b(?:my|your|our|the)\s+projects\b/i.test(text) || /^projects[?.!\s]*$/i.test(text.trim());
+  const projectExchange = (text: string) => portfolio(text) || isProjectFollowupQuestion(text)
+    || Boolean(resolveProjectFileScope(text, allFiles).namedProject) || projectCue(text) && mentioned(text).length > 0;
+  const contextualMentions = completedPairs.filter(pair => projectExchange(pair.user.text))
+    .flatMap(pair => [pair.user, pair.answer]);
   const fromContentCatalog = (name: string): ProjectFileScope | undefined => {
     if (identities.some(identity => identity.startsWith(name + ' '))) return undefined;
     const permitted = new Set(projects.map(file => file.id));
@@ -285,14 +350,12 @@ export function resolveProjectFileScopeForTurn(
   if (direct.namedProject) {
     const target = words(direct.namedProject).join(' ');
     const matches = identities.filter(name => name === target || name.startsWith(target + ' '));
-    if (matches.length === 0 && turns.slice(0, currentIndex).some(turn =>
-      turn.generationStatus === 'completed' && turn.finalized !== false && turn.source === user.source
-      && (' ' + words(turn.text).join(' ') + ' ').includes(' ' + target + ' '))) {
+    if (matches.length === 0 && contextualMentions.some(turn => (' ' + words(turn.text).join(' ') + ' ').includes(' ' + target + ' '))) {
       const catalog = fromContentCatalog(target);
       if (catalog) return catalog;
     }
-    if (matches.length !== 1 || !turns.slice(0, currentIndex).some(turn =>
-      turn.generationStatus === 'completed' && turn.finalized !== false && turn.source === user.source && mentioned(turn.text).includes(matches[0]))) return direct;
+    if (matches.length > 1) return ambiguous;
+    if (matches.length !== 1 || !contextualMentions.some(turn => mentioned(turn.text).includes(matches[0]))) return direct;
     return resolveIdentity(matches[0]);
   }
   for (let i = currentIndex - 2; i >= 0; i -= 2) {
@@ -308,27 +371,42 @@ export function resolveProjectFileScopeForTurn(
     // so compacted context can retain identity without reviving a revoked source.
     const focus = typeof priorUser.metadata?.projectFocusName === 'string'
       ? words(priorUser.metadata.projectFocusName).join(' ') : undefined;
-    if (focus && identities.includes(focus)) return resolveIdentity(focus);
+    const focusId = typeof priorUser.metadata?.projectFocusId === 'string' ? priorUser.metadata.projectFocusId : undefined;
+    if (focusId) return resolveStable(focusId, focus);
+    // A revoked or renamed legacy identity must not fall through to another
+    // project mentioned in the previous generated answer.
+    if (focus) return identities.includes(focus) ? resolveIdentity(focus) : unresolved;
     const explicitNames = mentioned(priorUser.text);
-    if (explicitNames.length > 1) return unresolved;
-    if (explicitNames.length === 1 && /\b(?:project|repo|repository|codebase|explain|describe|meant)\b/i.test(priorUser.text)) return resolveIdentity(explicitNames[0]);
+    if (explicitNames.length > 1) {
+      const scopes = explicitNames.map(resolveIdentity);
+      const ids = new Set(scopes.map(scope => scope.projectId));
+      if (ids.size === 1 && scopes[0].projectId && scopes.every(scope => !scope.unresolvedReference)) return scopes[0];
+      return ambiguous;
+    }
+    if (explicitNames.length === 1 && projectCue(priorUser.text)) return resolveIdentity(explicitNames[0]);
     const previous = resolveProjectFileScope(priorUser.text, allFiles);
-    if (previous.namedProject && !previous.missingNamedProject) return previous;
+    if (previous.namedProject && !previous.missingNamedProject) return resolveIdentity(previous.namedProject);
     if (previous.namedProject && profileNames.includes(previous.namedProject)) return resolveIdentity(previous.namedProject);
     if (previous.namedProject) {
       const expanded = identities.filter(name => name.startsWith(previous.namedProject + ' '));
-      if (expanded.length === 1 && turns.slice(0, currentIndex).some(turn =>
-        turn.source === user.source && turn.generationStatus === 'completed' && mentioned(turn.text).includes(expanded[0]))) return resolveIdentity(expanded[0]);
+      if (expanded.length === 1 && contextualMentions.some(turn => mentioned(turn.text).includes(expanded[0]))) return resolveIdentity(expanded[0]);
     }
     if (previous.namedProject && /\b(?:elaborate|project|architecture)\b/i.test(priorUser.text)) {
       const catalog = fromContentCatalog(previous.namedProject);
       if (catalog) return catalog;
     }
-    const names = mentioned(priorAnswer.text);
-    if (names.length === 1) return resolveIdentity(names[0]);
-    if (names.length > 1) return unresolved;
+    // An explicit but missing identity is a hard boundary. A broad portfolio
+    // reply may offer names, but a generic topic reply cannot establish focus.
+    if (previous.namedProject) return unresolved;
+    if (!projectExchange(priorUser.text)) return bare ? direct : unresolved;
+    if (portfolio(priorUser.text)) {
+      const names = mentioned(priorAnswer.text);
+      if (names.length === 1) return resolveIdentity(names[0]);
+      if (names.length > 1) return ambiguous;
+      return unresolved;
+    }
     // A standalone topic switch ends the focus chain.
-    if (!isProjectFollowupQuestion(priorUser.text)) return unresolved;
+    if (!isProjectFollowupQuestion(priorUser.text)) return bare ? direct : unresolved;
   }
   return unresolved;
 }

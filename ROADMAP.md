@@ -11,7 +11,7 @@ WORK-0094 / TASK-0017 (2026-11-26) implements scoped 6.1 continuity/corrections/
 | Scope | Current status |
 | --- | --- |
 | Phase 1 — Production stabilization | In progress; implemented checkpoint, not fully Verified |
-| 6.1 Intelligent conversation understanding | Implemented, unverified at full scope; preserve WORK-0094 |
+| 6.1 Intelligent conversation understanding | Implemented checkpoints WORK-0094/0102; full acceptance open |
 | 6.2 Adaptive response generation | Implemented, unverified at full scope; preserve WORK-0094 |
 | 6.7 Long-term memory | Implemented, unverified at full scope; preserve WORK-0094 |
 | V2-01 Dedicated Answer Modes | Implemented, unverified |
@@ -310,7 +310,9 @@ These ten scopes are linked to existing V2 milestones. Preserve completed implem
 
 ## 6.1 Intelligent conversation understanding
 
-**Highest priority · Improve existing functionality · WORK-0094 implemented checkpoint, full acceptance open.**
+**Highest priority · Improve existing functionality · WORK-0094/0102 implemented checkpoints, full acceptance open.**
+
+WORK-0102 adds stable authorized project focus, scoped ambiguity clarification, correction and component-query preservation, same-source completed-turn referents, tested multilingual patterns and dedicated no-private-mode isolation. 338 focused tests passed (21 new). Full macOS builds/tests, actual desktop/phone/speech and matched real-model acceptance remain open. [Report](scripts/audit/work-0102-conversation-understanding.md).
 
 **What it does:** Understands the actual meaning of a conversation rather than treating every sentence as a completely new question. For example, after explaining Geospatial Dispatch, the assistant understands that "How does the database work?" refers to that project's database.
 

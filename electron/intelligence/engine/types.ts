@@ -103,6 +103,8 @@ export interface SneakPeekActiveContext {
   meetingId?: string;
   projectId?: string;
   projectName?: string;
+  /** Main-process resolver found multiple distinct project identities. */
+  projectReferenceAmbiguous?: boolean;
   /** Project focus from the pinned active resume; does not authorize files. */
   profileProjectName?: string;
   /** Authorized original file IDs for an explicitly named project. */
