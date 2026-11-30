@@ -1,5 +1,9 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-181 — Authentication excerpt fragmented by scalar declaration (WORK-0108)
+
+Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. WORK-0107 split adjacent ordinary const/let initializers into separate chunks. The narrow structural retrieval cap then omitted the relevant AUTH_CANARY excerpt. Narrow declaration boundaries to named declarations and simple callable variable initializers, preserving the 1,500-unit bound and locations. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. Native Electron rerun pending. [Report](../scripts/audit/work-0108-repository-chunk-regression.md).
+
 ## ERR-178–180 — A3 retrieval, chunk and extraction risks (WORK-0107)
 
 Static baseline findings: scoped project lexical candidate starvation, missing cache policy/revision readiness identity, unbounded single-line repository chunks and incomplete PDF page extraction treated as complete. Matched WORK-0106 replay failed all ten selected production-path tests; WORK-0107 passed all ten and three new extraction helper checks. 404 prior engine, 79 RAG, 30 repository and six PDF source-contract checks passed. Native and actual parser execution pending. [Report](../scripts/audit/work-0107-canonical-rag.md).

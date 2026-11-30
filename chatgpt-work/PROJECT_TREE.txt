@@ -1,3 +1,6 @@
+WORK-0108 source inventory update (2026-11-30)
+Added scripts/audit/work-0108-repository-chunk-regression.md.
+
 WORK-0107 source inventory update (2026-11-30)
 Added electron/rag/canonical/ProjectCandidateRanking.ts, electron/services/DocumentExtractionCoverage.ts, electron/rag/__tests__/ScopedProjectRetrieval107.test.mjs, electron/projects/__tests__/RepositoryChunkBounds107.test.mjs, electron/services/__tests__/DocumentExtractionCoverage107.test.mjs and scripts/audit/work-0107-canonical-rag.md.
 

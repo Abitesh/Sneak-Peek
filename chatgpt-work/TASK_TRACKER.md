@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0108 — A3.1 corrective checkpoint (2026-11-30)
+
+**In progress.** Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. Full native Mac rerun required; A3 Part 2 remains pending. [Report](../scripts/audit/work-0108-repository-chunk-regression.md).
+
 ## WORK-0107 — A3.1 canonical retrieval checkpoint (2026-11-30)
 
 **In progress.** Owner WORK-0106 local builds/typecheck and 71 focused / 2,350 intelligence / 9,055 Electron / 79 projects passed. WORK-0107 13 new tests, 532 selected passes. Native PDF parsing/SQLite/Electron, actual OCR, graph expansion, A3.2–A3.4 and production acceptance remain open. [Report](../scripts/audit/work-0107-canonical-rag.md).

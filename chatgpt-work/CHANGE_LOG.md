@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0108 — A3.1 chunk-boundary regression correction (2026-11-30)
+
+Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. Restrict variable boundaries to callable declarations; keep scalar locals with implementation context. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. No retrieval permission, ranking, cache, database, UI or dependency changes. [Report](../scripts/audit/work-0108-repository-chunk-regression.md).
+
 ## WORK-0107 — A3 canonical retrieval checkpoint (2026-11-30)
 
 Scoped keyword and hybrid candidate selection, revision/policy-aware cache keys, bounded code excerpts and incomplete PDF guards. 13 new tests; 10 reproduced defects corrected; 532 selected passes including six source-only PDF contracts. Actual document OCR, native/full regression and live retrieval/model measurements pending. [Report](../scripts/audit/work-0107-canonical-rag.md).

@@ -224,6 +224,8 @@ App path: **Profile Intelligence → Projects** (and authorized session source s
 
 ### A3.1 Canonical RAG improvement (quality + speed)
 
+WORK-0108 **In progress**: correct WORK-0107 ordinary variable over-fragmentation. Owner WORK-0107: all 24 focused, build/typecheck, 2,350 intelligence and 9,065 Electron passed; Projects & Practice 81/82 with one failure. Corrective replay: original failure and both new chunk regressions red before and green after. Full Projects & Practice inventory 84/84 under controlled node:sqlite and dependency loader, plus 404 engine and 89 RAG/extraction tests (577 selected passes), narrow strict TS check passed. Native rerun pending; this does not complete A3. [Report](scripts/audit/work-0108-repository-chunk-regression.md).
+
 WORK-0107 **In progress**: scoped technical keyword filtering, balanced hybrid candidate scheduling before existing reranking, stronger cache state/policy identity, bounded repository excerpts, and incomplete PDF extraction guards. 13 new controlled regressions pass; 10 production-path regressions replay 0/10 → 10/10. Full native Mac verification, opt-in OCR recognition, broader extraction/provenance, graph expansion and live retrieval/model quality and latency remain open. [Report](scripts/audit/work-0107-canonical-rag.md).
 
 ```mermaid

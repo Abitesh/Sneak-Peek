@@ -111,7 +111,9 @@ function excerptSpans(source: RepositorySource): Array<{start: number; end: numb
   for (const line of lines) offsets.push(offsets.at(-1)! + line.length + 1);
   const observations = repositoryCodeLines(source.text);
   const boundaries = observations.map(({code}, i) => {
-    const declaration = code.match(/^(?:(?:export|default|public|private|protected|static|abstract|final|async)\s+)*(?:class|function|interface|def|enum|record|struct)\s+([\w$]+)|^(?:export\s+)?(?:const|let)\s+([\w$]+)\s*=/);
+    // Ordinary variable initializers belong to the surrounding implementation.
+    // Split at named callable declarations, not each scalar/local assignment.
+    const declaration = code.match(/^(?:(?:export|default|public|private|protected|static|abstract|final|async)\s+)*(?:class|function|interface|def|enum|record|struct)\s+([\w$]+)|^(?:export\s+)?(?:const|let)\s+([\w$]+)\s*=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*=>|[\w$]+\s*=>)/);
     return {symbol: declaration?.[1] ?? declaration?.[2], boundary: Boolean(declaration) || /^(?:#{1,4}\s|@(?:Get|Post|Entity))/.test(lines[i])};
   });
   const spans: ReturnType<typeof excerptSpans> = [];

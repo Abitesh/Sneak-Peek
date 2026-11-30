@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0108 — Correct WORK-0107 repository chunk fragmentation (2026-11-30)
+
+Apply only WORK-0108 atop already applied WORK-0107; do not reverse or reapply WORK-0107. Run npm run test:projects-practice first (expected 84), then full verification. No advancement or commit until native results reviewed. A3.2–A3.4, document OCR and real retrieval acceptance remain open. [Report](../scripts/audit/work-0108-repository-chunk-regression.md).
+
 ## WORK-0107 — A3 canonical retrieval checkpoint (2026-11-30)
 
 Apply only this patch atop WORK-0106. Run focused tests then complete Mac chain. Do not mark A3 complete: opt-in OCR recognition, trusted provenance, physical ownership/deletion acceptance, graph expansion and real-model benchmarks remain open. WORK-0106 owner Mac checks passed; A2 live acceptance remains open. [Report](../scripts/audit/work-0107-canonical-rag.md).

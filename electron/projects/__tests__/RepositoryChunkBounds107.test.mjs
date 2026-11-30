@@ -16,3 +16,16 @@ test('adjacent named declarations split at observed symbol boundaries',()=>{
   const text=envelope('export function alpha() {\n  return 1;\n}\n// function fake() {}\nexport function beta() {\n  return 2;\n}');
   const result=chunks(text);assert.deepEqual(result.map(c=>c.metadata.symbol),['alpha','beta']);assert.ok(!body(text,result[0]).includes('function beta'));assert.equal(result[1].metadata.lineStart,5);
 });
+
+test('ordinary variable initializers stay with adjacent registration and implementation context',()=>{
+  const source='app.use(authMiddleware);\nconst AUTH_CANARY = true;\nlet attempts = 0;\nconst config = (1 + 2);';
+  const text=envelope(source,'backend/auth.ts');const result=chunks(text);
+  assert.equal(result.length,1);assert.equal(body(text,result[0]),source);
+  assert.equal(result[0].metadata.lineStart,1);assert.equal(result[0].metadata.lineEnd,4);
+});
+test('callable variable declarations keep symbol boundaries but scalar locals remain with their function',()=>{
+  const source='export const alpha = () => {\n  const value = 1;\n  return value;\n};\nexport const beta = async item => item;\nconst gamma = function() { return 3; };';
+  const text=envelope(source);const result=chunks(text);
+  assert.deepEqual(result.map(c=>c.metadata.symbol),['alpha','beta','gamma']);
+  assert.match(body(text,result[0]),/const value = 1/);assert.equal(result[1].metadata.lineStart,5);
+});
