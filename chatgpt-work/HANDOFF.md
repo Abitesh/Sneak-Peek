@@ -1,5 +1,9 @@
 # Sneak-Peek — current session handoff
 
+## WORK-0107 — A3 canonical retrieval checkpoint (2026-11-30)
+
+Apply only this patch atop WORK-0106. Run focused tests then complete Mac chain. Do not mark A3 complete: opt-in OCR recognition, trusted provenance, physical ownership/deletion acceptance, graph expansion and real-model benchmarks remain open. WORK-0106 owner Mac checks passed; A2 live acceptance remains open. [Report](../scripts/audit/work-0107-canonical-rag.md).
+
 ## WORK-0106 — A2 regression correction (2026-11-30)
 
 Apply only this corrective patch to the already applied WORK-0105 tree (do not reverse or reapply WORK-0105). Run focused affected tests using the normal Electron build, then full Mac verification including Projects & Practice, which was not reached in the owner log. Do not advance A3 or close A2 until remaining evidence is reviewed. [Report](../scripts/audit/work-0106-project-availability-regression.md).

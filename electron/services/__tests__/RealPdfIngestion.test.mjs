@@ -62,13 +62,9 @@ test('the extractor captures pdf-parse data.total as the reported page count', (
 test('the extractor injects [Page N] markers from data.pages', () => {
   const src = read('electron/services/SafeDocumentTextExtractor.ts');
   assert.match(src, /Array\.isArray\(data\?\.pages\)/, 'must check Array.isArray on data.pages');
-  const pagesMapIdx = src.indexOf('data.pages');
-  assert.ok(pagesMapIdx !== -1, 'data.pages must be referenced');
-  const slice = src.slice(pagesMapIdx, pagesMapIdx + 900);
-  assert.ok(
-    slice.includes('[Page ${page.num}]') || slice.includes('[Page ${p.num}]'),
-    'must inject [Page N] markers from data.pages',
-  );
+  assert.match(src, /\(\{content, extractedPageCount\} = formatExtractedPdfPages\(data\.pages, pageCount\)\)/, 'must use the coverage formatter on observed pages');
+  const formatter = read('electron/services/DocumentExtractionCoverage.ts');
+  assert.ok(formatter.includes('[Page ${num}]'), 'formatter must preserve actual page numbers');
 });
 
 test('the extractor counts extracted pages (pages with non-empty text)', () => {
@@ -76,11 +72,9 @@ test('the extractor counts extracted pages (pages with non-empty text)', () => {
   // The distinction this pins: `extractedPageCount` counts pages that actually
   // yielded text, so an image-only scan reports pageCount > extractedPageCount
   // instead of masquerading as fully extracted.
-  assert.match(
-    src,
-    /extractedPageCount\s*=\s*data\.pages\.filter\(\s*\n?\s*\(page:\s*any\)\s*=>\s*typeof page\?\.text === 'string' && page\.text\.trim\(\)/,
-    'must compute extractedPageCount from pages with non-empty text',
-  );
+  assert.match(src, /\(\{content, extractedPageCount\} = formatExtractedPdfPages\(data\.pages, pageCount\)\)/);
+  const formatter = read('electron/services/DocumentExtractionCoverage.ts');
+  assert.match(formatter, /extractedPageCount: \[\.\.\.pages\.values\(\)\]\.filter\(text => text\.trim\(\)\)\.length/, 'must count distinct observed pages with non-empty text');
 });
 
 test('ingestion threads pageCount + extractedPageCount through addReferenceFile', () => {

@@ -191,7 +191,7 @@ Also test "Explain the flow", "How does the database work?", "What alternatives 
 
 ## A2 — Project Intelligence needs further improvement (P0/P1, TASK-0013 / 6.3)
 
-WORK-0106 **In progress** corrective checkpoint: WORK-0105 owner Mac 12 Electron failures reproduced and repaired in controlled replay. Project authority remains fail-closed for personal evidence; unrelated sources are not blocked by irrelevant project lookups. 69 affected RAG, 404 engine and 30 repository selected passes. Full Mac rerun and A2 live acceptance pending. [Report](scripts/audit/work-0106-project-availability-regression.md).
+WORK-0106 **In progress** corrective checkpoint: WORK-0105 owner Mac 12 Electron failures reproduced and repaired in controlled replay. Project authority remains fail-closed for personal evidence; unrelated sources are not blocked by irrelevant project lookups. 69 affected RAG, 404 engine and 30 repository selected passes. Owner WORK-0106 Mac rerun passed: 71 focused, 2,350 intelligence, 9,055 Electron and 79 project/practice; zero failures, including native persisted snapshot tests. A2 live acceptance remains pending. [Report](scripts/audit/work-0106-project-availability-regression.md).
 
 WORK-0105 **In progress** checkpoint: one-shot private GitHub import with copy/provider consent, persisted per-file snapshot identity, unchanged source reuse and changed-source retirement, local availability/ownership gates, optional 80-file bound and static middleware links. 449 selected passes; controlled SQLite reopen passed. Native integration, live private import/revocation, actual embedding reuse, deeper dynamic relationships and large-repo coverage remain open. [Report](scripts/audit/work-0105-repository-indexing.md).
 
@@ -223,6 +223,8 @@ App path: **Profile Intelligence → Projects** (and authorized session source s
 ## A3 — How to improve RAG and fix concrete technical risks (P0/P1)
 
 ### A3.1 Canonical RAG improvement (quality + speed)
+
+WORK-0107 **In progress**: scoped technical keyword filtering, balanced hybrid candidate scheduling before existing reranking, stronger cache state/policy identity, bounded repository excerpts, and incomplete PDF extraction guards. 13 new controlled regressions pass; 10 production-path regressions replay 0/10 → 10/10. Full native Mac verification, opt-in OCR recognition, broader extraction/provenance, graph expansion and live retrieval/model quality and latency remain open. [Report](scripts/audit/work-0107-canonical-rag.md).
 
 ```mermaid
 flowchart TD

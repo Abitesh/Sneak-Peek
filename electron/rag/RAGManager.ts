@@ -1,3 +1,5 @@
+import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/DocumentExtractionCoverage';
+import { isSemanticAdmissionGateEnabled } from '../llm/semanticAdmissionGate';
 import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
 import { ProjectRetrievalCache } from './ProjectRetrievalCache';
 import { buildProjectSourceChunks } from '../projects/RepositoryEvidence';
@@ -41,7 +43,7 @@ import { PersonalRagAdapter } from './adapters/PersonalRagAdapter';
 import { KnowledgeRagAdapter } from './adapters/KnowledgeRagAdapter';
 import { extractSafeDocumentText } from '../services/SafeDocumentTextExtractor';
 import { buildDocumentChunks } from '../services/modes/DocumentMap';
-import { isRagEnabled, isRagHybridEnabled, isRagConversationAwareEnabled, isIntelligenceFlagEnabled, isRagRerankEnabled, isRagConfidenceGateEnabled, shouldWriteLegacyRagChunks } from '../intelligence/intelligenceFlags';
+import { isRagEnabled, isRagHybridEnabled, isRagConversationAwareEnabled, isIntelligenceFlagEnabled, isRagRerankEnabled, isRagConfidenceGateEnabled, isRagRrfFusionEnabled, shouldWriteLegacyRagChunks } from '../intelligence/intelligenceFlags';
 import { admitCanonicalRagHit } from './admitCanonicalRagHit';
 import type { CanonicalChunkInput } from './canonical/CanonicalRagTypes';
 import { beginIndexAttempt, isCurrentIndexAttempt, invalidateIndexAttempt, withCurrentIndexAttempt } from './IndexAttemptRegistry';
@@ -520,12 +522,18 @@ const contentHash = crypto.createHash('sha256').update(content).digest('hex');
 // an older READY/lexical index must not remain searchable while this attempt
 // waits for a future OCR pass.
 const placeholderOnly = !content.replace(/\[Page\s+\d+\]/gi, '').trim();
-if (placeholderOnly) {
+if (placeholderOnly || extractionNeedsOcr(content, pageCount, extractedPageCount)) {
 this.clearDocumentIndexForReplacement(documentId, input.sourceType);
 if (!isCurrentIndexAttempt(input.sourceType, documentId, indexAttempt)) {
 return { documentId, sourceType: input.sourceType, chunkCount: 0, embeddedChunkCount: 0, status: 'failed' };
 }
-const ocrMessage = 'No usable text was extracted from this document; OCR is required before it can be indexed.';
+// Canonical readers must not keep serving the previous active revision.
+if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='rag_documents'").get()) {
+  const storage = new CanonicalRagStorage(this.db);
+  const previous = storage.readDocumentBySource(input.sourceType, documentId);
+  if (previous) storage.deactivateCurrentRevision(previous.id);
+}
+const ocrMessage = placeholderOnly ? 'No usable text was extracted from this document; OCR is required before it can be indexed.' : INCOMPLETE_EXTRACTION_MESSAGE;
 writeStatus('OCR_REQUIRED', {
 chunkCount: 0,
 embeddedChunkCount: 0,
@@ -578,7 +586,7 @@ if (!shouldWriteLegacyRagChunks()) {
       metadata,
       chunks: toCanonicalDocumentChunks(chunks),
       extractionVersion: 'document-map-v1',
-      chunkingVersion: 'document-map-v1',
+      chunkingVersion: chunks.some(chunk => chunk.metadata?.repositoryPath) ? 'repository-lines-v2' : 'document-map-v1',
       normalizationVersion: 'document-normalization-v1',
     });
     if (indexed.complete) {
@@ -850,18 +858,27 @@ if (input.projectFilesOnly && input.projectFileIds?.length === 0) {
 
 const query = String(input.query ?? '').trim();
 if (!query) return cancelled();
-const available = (results: RagSearchResult[]) => this.filterAvailablePersonalResults(results);
+const available = (results: RagSearchResult[]) => this.filterAvailablePersonalResults(results).filter(hit => {
+  if (input.sourceType !== 'personal') return true;
+  if (hit.source?.sourceType !== 'personal') return false;
+  if (input.sourceId !== undefined && hit.source.id !== input.sourceId) return false;
+  if (input.scopeId !== undefined && hit.source.metadata?.canonicalScopeId !== input.scopeId && hit.source.metadata?.scopeId !== input.scopeId) return false;
+  if (input.ownerId !== undefined && hit.source.metadata?.canonicalOwnerId !== input.ownerId && hit.source.metadata?.ownerId !== input.ownerId) return false;
+  if (input.projectFileIds !== undefined && !input.projectFileIds.includes(hit.source.id)) return false;
+  if (input.projectFilesOnly && hit.source.metadata?.fileType !== 'project') return false;
+  return true;
+});
 const cacheIds = input.sourceType === 'personal' && input.projectFilesOnly && input.projectFileIds?.length ? [...new Set(input.projectFileIds)].sort() : undefined;
 let cacheSpace: string | undefined;
 try {cacheSpace = this.embeddingPipeline?.getActiveSpaceKey?.();} catch { /* cold embedder: cache key remains local and bounded */ }
-const requestKey = [input.sessionId ?? '',input.ownerId ?? '',query,input.limit,input.tokenBudget,
-  isRagHybridEnabled(),isRagRerankEnabled(),isRagConfidenceGateEnabled(),isIntelligenceFlagEnabled('canonicalRagRead'),
+const requestKey = [input.sessionId ?? '',input.ownerId ?? '',input.sourceType,input.sourceId,input.scopeId,query,input.limit,input.tokenBudget,
+  isRagHybridEnabled(),isRagRerankEnabled(),isRagConfidenceGateEnabled(),isRagRrfFusionEnabled(),isSemanticAdmissionGateEnabled(),isIntelligenceFlagEnabled('canonicalRagRead'),
   cacheSpace];
 const cache = cacheIds ? this.projectReadCache ??= new ProjectRetrievalCache(this.db) : undefined;
 if(cache && cacheIds && cache.isAvailable(cacheIds)===false) throw new Error('A selected project is disabled, deleted or not ready. Select an available project.');
 const cacheKey = cacheIds && cache?.key(cacheIds,requestKey);
 const cached = cache?.get(cacheKey || undefined);
-if(cached && !input.signal?.aborted) return cached;
+if(cached && !input.signal?.aborted) return {...cached, results: available(cached.results)};
 
 const rerankActive = isRagRerankEnabled();
 const { topK, candidatePoolSize, rerankCandidatePoolSize } = resolveCanonicalRerankLimits({
@@ -958,14 +975,19 @@ if (input.signal?.aborted) return cancelled();
 candidates.sort((a, b) => b.score - a.score);
 let spaceKey: string | null = null;
 try { spaceKey = this.embeddingPipeline?.getActiveSpaceKey?.() ?? null; } catch { spaceKey = null; }
-let finalResults = this.gateCanonicalResults(candidates.slice(0, topK), query, spaceKey);
+// For a bounded project candidate pool, do not spend final slots on hits
+// that the existing gate would reject. No score or relevance floor changes.
+const selectFinal = (ranked: RagSearchResult[]) => input.projectFilesOnly
+  ? this.gateCanonicalResults(available(ranked), query, spaceKey).slice(0, topK)
+  : this.gateCanonicalResults(ranked.slice(0, topK), query, spaceKey);
+let finalResults = selectFinal(candidates);
 if (readResult.usedCanonical && finalResults.length === 0) {
 const fallbackResults = dedupeRagSearchResults(available(await fallback()));
 if (input.signal?.aborted) return cancelled();
 const rerankedFallback = await this.rerankCanonicalResults(query, fallbackResults, rerankCandidatePoolSize, false, input.signal);
 if (input.signal?.aborted) return cancelled();
 rerankedFallback.sort((a, b) => b.score - a.score);
-finalResults = this.gateCanonicalResults(rerankedFallback.slice(0, topK), query, spaceKey);
+finalResults = selectFinal(rerankedFallback);
 readResult = { results: finalResults, usedCanonical: false, fallbackReason: 'empty' };
 }
 if (input.signal?.aborted) return cancelled();

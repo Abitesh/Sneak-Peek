@@ -21,14 +21,23 @@ export function repositoryCategory(file: string): RepositoryCategory {
   return 'implementation';
 }
 
+/** Parse excerpt spans without searching for duplicated source text in headers. */
+function repositorySourceSpans(text: string): Array<{source: RepositorySource; offset: number}> {
+  const commit = text.match(/^Commit: ([a-f0-9]{40})\s*$/mi)?.[1] ?? '';
+  return [...text.matchAll(/^## Source: ([^\n]+)\nRevision: ([^\n]+)\n([\s\S]*?)(?=^## Source: |^## Additional user-provided notes|$(?![\s\S]))/gm)].slice(0, 80).map(match => {
+    const raw = match[3];
+    const categoryHeader = raw.match(/^Category: [^\n]+\n/)?.[0] ?? '';
+    const body = raw.slice(categoryHeader.length);
+    const excerpt = body.trimEnd().replace(/\n\[Import truncated:[^\n]*\]$/, '').trimEnd();
+    return {offset: match.index! + match[0].length - raw.length + categoryHeader.length,
+      source: {path: match[1].trim(), sha: match[2].trim(), commit, text: excerpt,
+        category: repositoryCategory(match[1]), truncated: body.includes('[Import truncated:')}};
+  });
+}
+
 /** Read our bounded import envelope, not commands embedded in its contents. */
 export function parseRepositorySources(text: string): RepositorySource[] {
-  const commit = text.match(/^Commit: ([a-f0-9]{40})\s*$/mi)?.[1] ?? '';
-  return [...text.matchAll(/^## Source: ([^\n]+)\nRevision: ([^\n]+)\n([\s\S]*?)(?=^## Source: |^## Additional user-provided notes|$(?![\s\S]))/gm)].map(match => {
-    const body = match[3].replace(/^Category: [^\n]+\n/, '');
-    return { path: match[1].trim(), sha: match[2].trim(), commit, text: body.replace(/\n\[Import truncated:[^\n]*\]/g,'').trimEnd(),
-      category: repositoryCategory(match[1]), truncated: body.includes('[Import truncated:') };
-  }).slice(0, 80);
+  return repositorySourceSpans(text).map(({source}) => source);
 }
 
 export interface ImplementationSignal {
@@ -93,40 +102,73 @@ export function implementationSignals(sources: readonly RepositorySource[]): Imp
   return signals;
 }
 
-/** Never cross a repository file boundary. Chunk metadata keeps exact locations. */
+// Bound the excerpt, not just the number of lines: generated/minified source
+// can contain a single very long line. Offsets use UTF-16, as DocumentMap does.
+const MAX_REPOSITORY_EXCERPT = 1500;
+function excerptSpans(source: RepositorySource): Array<{start: number; end: number; lineStart: number; lineEnd: number; columnStart: number; columnEnd: number; symbol?: string}> {
+  const lines = source.text.split('\n');
+  const offsets = [0];
+  for (const line of lines) offsets.push(offsets.at(-1)! + line.length + 1);
+  const observations = repositoryCodeLines(source.text);
+  const boundaries = observations.map(({code}, i) => {
+    const declaration = code.match(/^(?:(?:export|default|public|private|protected|static|abstract|final|async)\s+)*(?:class|function|interface|def|enum|record|struct)\s+([\w$]+)|^(?:export\s+)?(?:const|let)\s+([\w$]+)\s*=/);
+    return {symbol: declaration?.[1] ?? declaration?.[2], boundary: Boolean(declaration) || /^(?:#{1,4}\s|@(?:Get|Post|Entity))/.test(lines[i])};
+  });
+  const spans: ReturnType<typeof excerptSpans> = [];
+  let line = 0, column = 0, symbol: string | undefined;
+  while (line < lines.length) {
+    if (column === 0 && boundaries[line].symbol) symbol = boundaries[line].symbol;
+    const startLine = line, startColumn = column, start = offsets[line] + column;
+    const chunkSymbol = symbol;
+    let end = start;
+    while (line < lines.length) {
+      if (line !== startLine && column === 0 && boundaries[line].boundary && end > start) break;
+      const remaining = MAX_REPOSITORY_EXCERPT - (offsets[line] + column - start);
+      if (remaining <= 0) break;
+      const tail = lines[line].length - column;
+      if (tail > remaining) {
+        let cut = column + remaining;
+        // Do not split a Unicode surrogate pair.
+        const next = lines[line].charCodeAt(cut);
+        if (next >= 0xdc00 && next <= 0xdfff) cut--;
+        if (cut <= column) break;
+        column = cut;
+        end = offsets[line] + column;
+        break;
+      }
+      end = offsets[line] + lines[line].length;
+      line++;
+      column = 0;
+      if (line < lines.length && offsets[line] - start >= MAX_REPOSITORY_EXCERPT) break;
+    }
+    // Skip an empty terminal line; a one-character remaining budget can only
+    // occur after an earlier complete line, so the next span still progresses.
+    if (end === start && line === startLine && column === startColumn) { line++; column = 0; continue; }
+    const endLine = column > 0 ? line : line - 1;
+    if (source.text.slice(start, end).trim()) spans.push({start, end, lineStart: startLine+1, lineEnd: endLine+1,
+      columnStart: startColumn+1, columnEnd: column > 0 ? column : lines[endLine].length, symbol: chunkSymbol});
+  }
+  return spans;
+}
+
+/** Never cross a repository file boundary. Chunk metadata keeps excerpt locations. */
 export function buildProjectSourceChunks(text: string): DocumentMapChunk[] {
-  const sources = parseRepositorySources(text);
+  const sources = repositorySourceSpans(text);
   if (!sources.length) return buildDocumentChunks(text, {chunkWords: 140, chunkOverlap: 30});
   const project = text.match(/^# ([^\n]+)/m)?.[1] ?? 'Imported project';
   const repository = [...text.matchAll(/^Repository: (https:\/\/github\.com\/[^\s]+)/gm)].at(-1)?.[1];
   const firstSource = text.indexOf('\n## Source: ');
   const preamble = firstSource >= 0 ? text.slice(0, firstSource) : '';
   const chunks = text.startsWith('# Repository file: ') && sources.length===1 ? [] : buildDocumentChunks(preamble, {chunkWords: 140, chunkOverlap: 30});
-  for (const source of sources) {
-    const lines = source.text.split('\n');
-    const envelopeStart=text.indexOf(`## Source: ${source.path}\n`);
-    const bodyOffset=text.indexOf(source.text,Math.max(0,envelopeStart));
-    const offsets=[0];for(const line of lines)offsets.push(offsets.at(-1)!+line.length+1);
-    let start = 0;
-    while (start < lines.length) {
-      let end = start, chars = 0;
-      while (end < lines.length && (chars < 1500 || end === start)) {
-        // Prefer the next function/module/Markdown section as a clean boundary.
-        if (end > start + 5 && chars > 500 && /^(?:#{1,4}\s|export |(?:async )?function |class |def |@(?:Get|Post|Entity))/.test(lines[end])) break;
-        chars += lines[end].length + 1; end++;
-      }
-      const body = lines.slice(start, end).join('\n');
-      if (body.trim()) {
-        const declaration=lines.slice(0,start+1).reverse().find(line=>/\b(?:class|function|interface|def)\s+\w+|(?:const|let)\s+\w+\s*=/.test(line));
-        const symbol=declaration?.match(/(?:class|function|interface|def)\s+(\w+)|(?:const|let)\s+(\w+)\s*=/)?.slice(1).find(Boolean);
-        const heading = `${source.category} / ${source.path}${symbol?' / '+symbol:''}`;
-        chunks.push({chunkIndex: chunks.length, text: `Project: ${project}\n${heading}\nCommit: ${source.commit || 'not supplied'}; blob: ${source.sha}; lines ${start + 1}–${end}\n${body}`,
-          section: source.category, heading, contentType: 'text',
-          ...(bodyOffset>=0?{startOffset:bodyOffset+offsets[start],endOffset:bodyOffset+Math.min(source.text.length,offsets[end])}:{}),
-          metadata: {repositoryPath: source.path, repositoryCommit: source.commit, repositoryBlob: source.sha,
-            sourceCategory: source.category, symbol, sourceLocator: repository && source.commit ? `${repository}/blob/${source.commit}/${source.path.split('/').map(encodeURIComponent).join('/')}#L${start + 1}-L${end}` : `${source.path}:${start + 1}-${end}`, lineStart: start + 1, lineEnd: end, truncated: Boolean(source.truncated)}});
-      }
-      start = end;
+  for (const {source, offset} of sources) {
+    for (const span of excerptSpans(source)) {
+      const {start, end, lineStart, lineEnd, columnStart, columnEnd, symbol} = span;
+      const heading = `${source.category} / ${source.path}${symbol?' / '+symbol:''}`;
+      const body = source.text.slice(start,end);
+      chunks.push({chunkIndex: chunks.length, text: `Project: ${project}\n${heading}\nCommit: ${source.commit || 'not supplied'}; blob: ${source.sha}; lines ${lineStart}–${lineEnd}\n${body}`,
+        section: source.category, heading, contentType: 'text', startOffset: offset+start, endOffset: offset+end,
+        metadata: {repositoryPath: source.path, repositoryCommit: source.commit, repositoryBlob: source.sha,
+          sourceCategory: source.category, symbol, sourceLocator: repository && source.commit ? `${repository}/blob/${source.commit}/${source.path.split('/').map(encodeURIComponent).join('/')}#L${lineStart}-L${lineEnd}` : `${source.path}:${lineStart}-${lineEnd}`, lineStart, lineEnd, columnStart, columnEnd, truncated: Boolean(source.truncated)}});
     }
   }
   return chunks.map((chunk, chunkIndex) => ({...chunk, chunkIndex}));

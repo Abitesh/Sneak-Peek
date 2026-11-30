@@ -1,3 +1,4 @@
+import { interleaveProjectCandidates } from './ProjectCandidateRanking';
 import type { RagSearchResult } from '../storage/RagStorageTypes';
 import type { CanonicalRagStorage } from './CanonicalRagStorage';
 import { toLegacyRagSearchResult } from './CanonicalRagReadAdapter';
@@ -32,8 +33,9 @@ export interface CanonicalRagReadResult {
  * An empty canonical result falls back to the existing source reader.
  * Vector failures keep lexical hits. The fallback is source-local.
  *
- * This class does not write, rank, gate, or mutate either backend.
- * Canonical FTS+vector merge is union-by-chunk-id unless `ragRrfFusion` is on.
+ * This class does not write, gate, or mutate either backend.
+ * Scoped project candidate scheduling preserves both lexical and vector ranks
+ * for the existing reranker; other reads keep union order unless RRF is on.
  */
 export class CanonicalRagReadService {
   constructor(private readonly storage: CanonicalRagStorage) {}
@@ -81,9 +83,10 @@ export class CanonicalRagReadService {
               document: hit.document,
               score: -hit.distance,
             });
-            return { ...result, semanticScore: -hit.distance };
+            const { lexicalScore: _lexicalScore, ...vectorResult } = result;
+            return { ...vectorResult, semanticScore: -hit.distance };
           });
-          merged = this.mergeCanonicalHits(merged, vectorResults);
+          merged = this.mergeCanonicalHits(merged, vectorResults, request.sourceType === 'personal' && request.fileType === 'project' && (request.sourceId !== undefined || request.sourceIds !== undefined));
         } catch {
           // Retrieval errors can embed private question/document text.
           console.warn(`[CanonicalRagRead] ${request.sourceType} canonical vector read failed; keeping lexical hits`);
@@ -124,9 +127,9 @@ export class CanonicalRagReadService {
     return { results: scopedFallback, usedCanonical: false, fallbackReason };
   }
 
-  private mergeCanonicalHits(lexical: RagSearchResult[], vector: RagSearchResult[]): RagSearchResult[] {
+  private mergeCanonicalHits(lexical: RagSearchResult[], vector: RagSearchResult[], scopedProject = false): RagSearchResult[] {
     const united = unionCanonicalHits(lexical, vector);
-    if (!isRagRrfFusionEnabled()) return united;
+    if (!isRagRrfFusionEnabled()) return scopedProject && vector.length ? interleaveProjectCandidates(lexical, vector, united) : united;
     return mergeCanonicalHitsByRrf(lexical, vector, united);
   }
 }

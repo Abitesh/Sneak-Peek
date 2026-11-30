@@ -9,6 +9,7 @@
 // Extracted from electron/services/ModeReferenceFileIngestion.ts so a single
 // file owns the parser + safety contract.
 
+import { formatExtractedPdfPages } from './DocumentExtractionCoverage';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -215,15 +216,7 @@ export const extractSafeDocumentText = async (
             ? data.pages.length
             : undefined;
       if (Array.isArray(data?.pages) && data.pages.length > 0) {
-        extractedPageCount = data.pages.filter(
-          (page: any) => typeof page?.text === 'string' && page.text.trim(),
-        ).length;
-        content = data.pages
-          .map(
-            (page: any) =>
-              `[Page ${page.num}]\n${typeof page.text === 'string' ? page.text : ''}`,
-          )
-          .join('\n\n');
+        ({content, extractedPageCount} = formatExtractedPdfPages(data.pages, pageCount));
       } else {
         content = String(data?.text || '');
       }

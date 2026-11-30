@@ -1,5 +1,9 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-178–180 — A3 retrieval, chunk and extraction risks (WORK-0107)
+
+Static baseline findings: scoped project lexical candidate starvation, missing cache policy/revision readiness identity, unbounded single-line repository chunks and incomplete PDF page extraction treated as complete. Matched WORK-0106 replay failed all ten selected production-path tests; WORK-0107 passed all ten and three new extraction helper checks. 404 prior engine, 79 RAG, 30 repository and six PDF source-contract checks passed. Native and actual parser execution pending. [Report](../scripts/audit/work-0107-canonical-rag.md).
+
 ## ERR-177 — Project availability lookup breaks RAG regression harnesses (WORK-0106)
 
 Owner Mac WORK-0105 Electron suite: 12 failures (10 availability lookup failures, 2 outdated source assertions). Scoped correction skips irrelevant database reads, fails closed for unverifiable personal results, preserves nonpersonal results and final relevance gate. 12/12 owner-reported cases replayed green, 5/5 new safety cases; full native rerun pending. [Report](../scripts/audit/work-0106-project-availability-regression.md).

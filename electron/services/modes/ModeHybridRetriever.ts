@@ -1,3 +1,5 @@
+import { CanonicalRagStorage } from '../../rag/canonical/CanonicalRagStorage';
+import { incompletePageExtraction } from '../DocumentExtractionCoverage';
 // electron/services/modes/ModeHybridRetriever.ts
 // Hybrid retrieval for mode reference files combining FTS/BM25 + vector semantic search.
 // Falls back to lexical-only if embedding provider is unavailable (graceful degradation).
@@ -422,7 +424,8 @@ if (!content) return;
 const contentHash = hashContent(content);
 const activeSpace = this.embeddingPipeline.getActiveSpaceKey?.() ?? null;
 const state = this.getIndexState(file.id);
-if (state && state.status === 'ready' && state.fileHash === contentHash && state.embeddingSpace === activeSpace) {
+const incomplete = incompletePageExtraction(file.pageCount, file.extractedPageCount);
+if (!incomplete && state && state.status === 'ready' && state.fileHash === contentHash && state.embeddingSpace === activeSpace) {
 return; // up to date
 }
 // OCR_REQUIRED is terminal for this content hash — re-running cannot
@@ -462,12 +465,18 @@ errorMessage,
 // mode activation/prewarm, independently of RAGManager.indexDocument().
 // Clear any previous index first so a replacement cannot leave stale READY
 // chunks/vectors searchable while the file waits for OCR.
-if (isPlaceholderOnlyContent(content)) {
+if (isPlaceholderOnlyContent(content) || incomplete) {
+// Partial extraction can also be discovered during legacy prewarm.
+if (incomplete && this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='rag_documents'").get()) {
+  const storage = new CanonicalRagStorage(this.db);
+  const previous = storage.readDocumentBySource('mode', file.id);
+  if (previous) storage.deactivateCurrentRevision(previous.id);
+}
 this.vectorStore.deleteModeReferenceEmbeddingsForFile(file.id);
 this.persistChunks(file.id, [], null, null);
 this.updateIndexState(file.id, contentHash, 0, 'ocr_required', null);
-console.warn(`[ModeHybridRetriever] "${file.fileName}": no searchable text extracted (image-only PDF?) — marked OCR_REQUIRED; the file cannot be searched until it has text.`);
-emitIngestDebug('ocr_required', 0, 'no searchable text extracted — image-only or scanned PDF');
+console.warn(`[ModeHybridRetriever] "${file.fileName}": incomplete or missing searchable text — marked OCR_REQUIRED; the file cannot be searched until it has text.`);
+emitIngestDebug('ocr_required', 0, 'incomplete or missing searchable text — check scanned or blank pages');
 return;
 }
 const chunkRecords = this.chunkRecords(content);
@@ -991,7 +1000,7 @@ forceDocumentGrounding = false,
 // candidate it was retrieved, admitted, and answered from generically.
 // OCR_REQUIRED files are excluded from retrieval entirely; the ingest
 // audit already told the user why the file cannot answer anything.
-const files = rawFiles.filter((f) => !isPlaceholderOnlyContent(f.content || ''));
+const files = rawFiles.filter((f) => !isPlaceholderOnlyContent(f.content || '') && !incompletePageExtraction(f.pageCount, f.extractedPageCount));
 // Auto-upgrade limits for doc-grounded large PDFs (mirrors the guard in
 // ModeContextRetriever.retrieve()). Must be applied AFTER extracting
 // forceDocumentGrounding from params — JS destructuring can't reference

@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0107 — A3.1 canonical retrieval checkpoint (2026-11-30)
+
+**In progress.** Owner WORK-0106 local builds/typecheck and 71 focused / 2,350 intelligence / 9,055 Electron / 79 projects passed. WORK-0107 13 new tests, 532 selected passes. Native PDF parsing/SQLite/Electron, actual OCR, graph expansion, A3.2–A3.4 and production acceptance remain open. [Report](../scripts/audit/work-0107-canonical-rag.md).
+
 ## WORK-0106 / TASK-0013 — A2 availability regression correction (2026-11-30)
 
 **In progress.** Owner WORK-0105 builds/typecheck and intelligence passed; Electron 12 failed; Projects & Practice not reached. Corrective checkpoint 69 affected RAG + 404 engine + 30 repository selected passes, controlled SQL fixture. Full Mac rerun, live private import and real embedding reuse still required. [Report](../scripts/audit/work-0106-project-availability-regression.md).

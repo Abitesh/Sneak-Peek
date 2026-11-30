@@ -1,3 +1,4 @@
+import { projectLexicalTerms } from './ProjectCandidateRanking';
 import type Database from 'better-sqlite3';
 import { createHash, randomUUID } from 'node:crypto';
 import type {
@@ -314,7 +315,9 @@ export class CanonicalRagStorage {
     // Treat natural-language questions as text, never as an FTS5 query program.
     // Mirror the existing meeting VectorStore lexical normalization so punctuation,
     // quoted phrases and FTS operators cannot break the canonical read path.
-    const tokens = String(query ?? '')
+    const tokens = options.sourceType === 'personal' && options.fileType === 'project' && (options.sourceId !== undefined || options.sourceIds !== undefined)
+      ? projectLexicalTerms(query)
+      : String(query ?? '')
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .split(/\s+/)

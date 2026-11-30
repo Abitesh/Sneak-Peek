@@ -1,3 +1,4 @@
+import { extractionNeedsOcr, INCOMPLETE_EXTRACTION_MESSAGE } from '../services/DocumentExtractionCoverage';
 import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
 import { buildProjectSourceChunks } from '../projects/RepositoryEvidence';
 import { noteSourceChange } from './SourceChangeEpoch';
@@ -486,6 +487,11 @@ try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catc
 throw error;
 }
 let text = normalizeWhitespace(extracted.content);
+if (extractionNeedsOcr(text, extracted.pageCount, extracted.extractedPageCount)) {
+  this.ragManager?.setIndexStatus('personal', id, 'OCR_REQUIRED', { errorCode: 'OCR_REQUIRED', errorMessage: INCOMPLETE_EXTRACTION_MESSAGE, totalPageCount: extracted.pageCount, extractedPageCount: extracted.extractedPageCount });
+  try { DatabaseManager.getInstance().deleteRagIndexStatus('personal', id); } catch { /* no file row was created */ }
+  throw new Error(INCOMPLETE_EXTRACTION_MESSAGE);
+}
 if (!text) {
 this.ragManager?.setIndexStatus('personal', id, 'FAILED', {
 errorCode: 'EMPTY_CONTENT',
@@ -499,7 +505,7 @@ throw new Error('Extracted text exceeds 1.5 million characters. Split the docume
 }
 const now = new Date().toISOString();
 const pageCount = Number((extracted as any).pageCount) || null;
-const extractedPageCount = Number((extracted as any).extractedPageCount) || pageCount || null;
+const extractedPageCount = extracted.extractedPageCount ?? null;
 const mimeType = this.guessMimeType(ext);
 await fs.promises.mkdir(this.storageRoot, { recursive: true });
 const storedPath = path.join(this.storageRoot, `${id}${ext}`);
@@ -1231,7 +1237,7 @@ this.repairedFileIds.add(`legacy:${row.id}`);
 try {
 const extracted = await extractSafeDocumentText(row.file_path, {allowSourceText: true});
 let text = normalizeWhitespace(extracted.content);
-if (!text) continue;
+if (!text || extractionNeedsOcr(text, extracted.pageCount, extracted.extractedPageCount)) continue;
 if (text.length > MAX_EXTRACTED_CHARS) throw new Error('Extracted text exceeds 1.5 million characters. Split the document into smaller files; no partial index was saved.');
 const chunks = chunkDocument(text);
 const insert = this.db.prepare(`
@@ -1240,7 +1246,7 @@ INSERT INTO personal_file_chunks
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL)
 `);
 const pageCount = Number((extracted as any).pageCount) || null;
-const extractedPageCount = Number((extracted as any).extractedPageCount) || pageCount || null;
+const extractedPageCount = extracted.extractedPageCount ?? null;
 if (this.vectorStore) this.vectorStore.deletePersonalEmbeddingsForFile(row.id);
 this.db.transaction(() => {
 this.db.prepare('DELETE FROM personal_file_chunks WHERE file_id = ?').run(row.id);
@@ -1297,7 +1303,7 @@ this.repairedFileIds.add(row.id);
 try {
 const extracted = await extractSafeDocumentText(row.file_path, {allowSourceText: true});
 const text = normalizeWhitespace(extracted.content);
-if (!text) continue;
+if (!text || extractionNeedsOcr(text, extracted.pageCount, extracted.extractedPageCount)) continue;
 const chunks = chunkDocument(text);
 const insert = this.db.prepare(`
 INSERT INTO personal_file_chunks
@@ -1323,7 +1329,7 @@ SET page_count = ?, extracted_page_count = ?, updated_at = ?
 WHERE id = ?
 `).run(
 Number((extracted as any).pageCount) || null,
-Number((extracted as any).extractedPageCount) || Number((extracted as any).pageCount) || null,
+extracted.extractedPageCount ?? null,
 new Date().toISOString(),
 row.id,
 );
@@ -1392,7 +1398,7 @@ updatedAt: row.updated_at,
 chunkCount: Number(row.chunk_count) || 0,
 fileType: (PERSONAL_FILE_TYPES.has(row.file_type) ? row.file_type : 'general') as PersonalFileType,
 pageCount: Number(row.page_count) || undefined,
-extractedPageCount: Number(row.extracted_page_count) || undefined,
+extractedPageCount: row.extracted_page_count == null ? undefined : Number(row.extracted_page_count),
 indexStatus: legacyIndexStatus,
 ragIndexStatus,
 };

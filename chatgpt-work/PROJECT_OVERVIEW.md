@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0107 — Scoped canonical evidence retrieval (2026-11-30)
+
+Canonical project reads reserve lexical/vector candidate opportunity before the existing reranker, remove common question-word-only lexical decoys, and use revision/status/policy-aware completed retrieval keys. Newly indexed repository excerpts retain bounded symbol and offset metadata. Partial known PDF extraction is not published as complete. No new RAG engine or OCR runtime. [Report](../scripts/audit/work-0107-canonical-rag.md).
+
 ## WORK-0105 — Authorized repository snapshots (2026-11-30)
 
 Per-file sources use existing canonical personal-file indexing, stable immutable citation anchors and persisted Git manifest. Optional one-shot read credential with explicit local-copy/provider consent; no token storage or background refresh. [Report](../scripts/audit/work-0105-repository-indexing.md).

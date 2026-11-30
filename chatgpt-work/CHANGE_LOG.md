@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0107 — A3 canonical retrieval checkpoint (2026-11-30)
+
+Scoped keyword and hybrid candidate selection, revision/policy-aware cache keys, bounded code excerpts and incomplete PDF guards. 13 new tests; 10 reproduced defects corrected; 532 selected passes including six source-only PDF contracts. Actual document OCR, native/full regression and live retrieval/model measurements pending. [Report](../scripts/audit/work-0107-canonical-rag.md).
+
 ## WORK-0106 / TASK-0013 — A2 availability regression correction (2026-11-30)
 
 Scope project authority to actual personal candidates, preserve nonpersonal retrieval on authority failure, retain strict failure and pre/post-rerank gates. Correct fixture schema and source-contract assertions; five new safety regressions. Matched replay 0/12 to 12/12; 503 distinct selected passes. Native rerun pending. [Report](../scripts/audit/work-0106-project-availability-regression.md).
