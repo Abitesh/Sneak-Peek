@@ -28,7 +28,7 @@ export function parseRepositorySources(text: string): RepositorySource[] {
     const body = match[3].replace(/^Category: [^\n]+\n/, '');
     return { path: match[1].trim(), sha: match[2].trim(), commit, text: body.replace(/\n\[Import truncated:[^\n]*\]/g,'').trimEnd(),
       category: repositoryCategory(match[1]), truncated: body.includes('[Import truncated:') };
-  }).slice(0, 48);
+  }).slice(0, 80);
 }
 
 export interface ImplementationSignal {
@@ -101,7 +101,7 @@ export function buildProjectSourceChunks(text: string): DocumentMapChunk[] {
   const repository = [...text.matchAll(/^Repository: (https:\/\/github\.com\/[^\s]+)/gm)].at(-1)?.[1];
   const firstSource = text.indexOf('\n## Source: ');
   const preamble = firstSource >= 0 ? text.slice(0, firstSource) : '';
-  const chunks = buildDocumentChunks(preamble, {chunkWords: 140, chunkOverlap: 30});
+  const chunks = text.startsWith('# Repository file: ') && sources.length===1 ? [] : buildDocumentChunks(preamble, {chunkWords: 140, chunkOverlap: 30});
   for (const source of sources) {
     const lines = source.text.split('\n');
     const envelopeStart=text.indexOf(`## Source: ${source.path}\n`);

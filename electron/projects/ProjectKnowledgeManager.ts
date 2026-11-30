@@ -1,19 +1,24 @@
 import { repositoryEvidenceMap } from './RepositoryEvidence';
+import { parseGitHubRepository } from './GitHubProjectImporter';
+import { planRepositoryIndex, type ImportedRepository, type RepositoryIndexSnapshot } from './RepositoryIndexPlan';
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildProjectKnowledgeOutline, deriveProjectMetadata } from './ProjectKnowledgeOutline';
 import type Database from 'better-sqlite3';
 import { randomUUID, createHash } from 'node:crypto';
-import { PersonalKnowledgeManager } from '../personalKnowledge/PersonalKnowledgeManager';
+import type { PersonalKnowledgeManager } from '../personalKnowledge/PersonalKnowledgeManager';
 import { noteSourceChange } from '../personalKnowledge/SourceChangeEpoch';
 
 import type { ProjectRecord, ProjectInput } from '../../src/types/projects';
 export type { ProjectRecord, ProjectInput } from '../../src/types/projects';
 const bounded = (value: unknown, limit: number) => { if(value!==undefined && typeof value!=='string')throw new Error('Project fields must be text.'); const text=String(value ?? '').trim();if(text.length>limit)throw new Error(`Project field exceeds ${limit} characters.`);return text; };
+const savesByDatabase=new WeakMap<Database.Database,Set<string>>();
+const userNotes=(readme:string)=>readme.split(/^## Additional user-provided notes\s*$/m)[1]?.trim()??'';
+const escapeMarkers=(text:string)=>text.replace(/^## Source:/gm,'## Quoted Source:').replace(/^(Commit:|Repository:)/gm,'Quoted $1');
 /** Identity/selection metadata only. All searchable evidence stays in canonical personal-file RAG. */
 export class ProjectKnowledgeManager {
  private assetRoot:string;
- constructor(private db: Database.Database, private files=PersonalKnowledgeManager.getInstance(db)) {
+ constructor(private db: Database.Database, private files:PersonalKnowledgeManager=require('../personalKnowledge/PersonalKnowledgeManager').PersonalKnowledgeManager.getInstance(db)) {
   this.assetRoot=path.join(path.dirname(String(db.name)),'project-assets');
   db.exec(`CREATE TABLE IF NOT EXISTS project_knowledge (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, aliases_json TEXT NOT NULL DEFAULT '[]', repository_url TEXT NOT NULL DEFAULT '',
@@ -22,13 +27,14 @@ export class ProjectKnowledgeManager {
     CREATE TABLE IF NOT EXISTS project_knowledge_sources (
     project_id TEXT NOT NULL REFERENCES project_knowledge(id) ON DELETE CASCADE,
     file_id TEXT NOT NULL, kind TEXT NOT NULL, owned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(project_id,file_id));`);
+  db.exec('CREATE TABLE IF NOT EXISTS project_repository_snapshots (project_id TEXT PRIMARY KEY REFERENCES project_knowledge(id) ON DELETE CASCADE, manifest_json TEXT NOT NULL)');
   db.exec('CREATE TABLE IF NOT EXISTS project_knowledge_images(id TEXT PRIMARY KEY,project_id TEXT NOT NULL,name TEXT NOT NULL,path TEXT NOT NULL,mime TEXT NOT NULL)');
   if (!(db.prepare('PRAGMA table_info(project_knowledge)').all() as any[]).some(row=>row.name==='analysis_json')) db.exec("ALTER TABLE project_knowledge ADD COLUMN analysis_json TEXT NOT NULL DEFAULT ''");
   if (!(db.prepare('PRAGMA table_info(project_knowledge)').all() as any[]).some(row=>row.name==='index_state')) db.exec("ALTER TABLE project_knowledge ADD COLUMN index_state TEXT NOT NULL DEFAULT 'Ready'");
  }
  list(): ProjectRecord[] {
   return (this.db.prepare('SELECT * FROM project_knowledge ORDER BY updated_at DESC').all() as any[]).map(row=>({
-   id:row.id,name:row.name,indexState:row.index_state,aliases:JSON.parse(row.aliases_json),repositoryUrl:row.repository_url,description:row.description,
+   id:row.id,name:row.name,indexState:row.index_state,...this.repositoryRecordFields(row.id),aliases:JSON.parse(row.aliases_json),repositoryUrl:row.repository_url,description:row.description,
    stack:row.stack,contribution:row.contribution,readme:row.readme,enabled:Boolean(row.enabled),revision:row.revision,updatedAt:row.updated_at,
    images:this.db.prepare('SELECT id,name FROM project_knowledge_images WHERE project_id=?').all(row.id) as Array<{id:string;name:string}>,
    knowledge:row.analysis_json?JSON.parse(row.analysis_json):{summary:row.description,status:'Needs reindexing',unknowns:['Reindex this project to build its implementation evidence map.']},
@@ -39,26 +45,57 @@ export class ProjectKnowledgeManager {
   }));
  }
  get(id:string) {return this.list().find(project=>project.id===id);}
+ repositorySnapshot(id:string):RepositoryIndexSnapshot|undefined {
+  const row=this.db.prepare('SELECT manifest_json FROM project_repository_snapshots WHERE project_id=?').get(id) as {manifest_json:string}|undefined;
+  return row?JSON.parse(row.manifest_json):undefined;
+ }
+ private repositoryRecordFields(id:string){const snapshot=this.repositorySnapshot(id);return snapshot?{repositoryAccess:snapshot.restricted?'restricted' as const:'public' as const,repositoryCommit:snapshot.commit,expandedRepository:snapshot.expanded===true}:{};}
+ managedRepositorySourceIds(){return new Set((this.db.prepare("SELECT s.file_id FROM project_knowledge_sources s JOIN project_knowledge p ON p.id=s.project_id WHERE s.kind='repository' OR (s.kind='notes' AND p.repository_url<>'')").all() as Array<{file_id:string}>).map(row=>row.file_id));}
+ isManagedRepositorySource(id:string){return this.managedRepositorySourceIds().has(id);}
+ markRepositoryAccessLost(id:string){const snapshot=this.repositorySnapshot(id);if(!snapshot)return;this.db.transaction(()=>{this.db.prepare('UPDATE project_repository_snapshots SET manifest_json=? WHERE project_id=?').run(JSON.stringify({...snapshot,accessRevoked:true}),id);this.db.prepare("UPDATE project_knowledge SET enabled=0,index_state='Failed' WHERE id=?").run(id);this.bump(id);})();}
+ private linkedToProject(projectId:string,sourceId:string){return Boolean(this.db.prepare("SELECT 1 FROM project_knowledge_sources WHERE project_id=? AND file_id=? AND kind='repository'").get(projectId,sourceId));}
+ private retireRepositorySource(projectId:string,sourceId:string){
+  if(!this.linkedToProject(projectId,sourceId))return;
+  // Imported files belong to exactly one project; never delete an unrelated link.
+  if(this.db.prepare('SELECT 1 FROM project_knowledge_sources WHERE file_id=? AND project_id<>?').get(sourceId,projectId))throw new Error('Repository source has an unexpected shared link.');
+  this.files.deleteFile(sourceId,true);
+  this.db.prepare('DELETE FROM project_knowledge_sources WHERE project_id=? AND file_id=?').run(projectId,sourceId);
+ }
+
  catalogVersion() {return createHash('sha256').update(JSON.stringify(this.db.prepare('SELECT id,enabled,revision FROM project_knowledge ORDER BY id').all())).digest('hex');}
- isProjectNameAvailable(name:string) {const normalized=name.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();const known=this.list().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===normalized));return !known.length||known.some(p=>p.enabled);}
+ isProjectNameAvailable(name:string) {const normalized=name.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();const known=this.list().filter(p=>[p.name,...p.aliases].some(n=>n.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()===normalized));return !known.length||known.some(p=>p.enabled&&p.indexState==='Ready');}
  linkedSourceIds() {return new Set((this.db.prepare('SELECT DISTINCT file_id FROM project_knowledge_sources').all() as Array<{file_id:string}>).map(row=>row.file_id));}
  isSourceAvailable(id:string) {
   const linked=this.db.prepare('SELECT p.enabled,p.index_state FROM project_knowledge p JOIN project_knowledge_sources s ON s.project_id=p.id WHERE s.file_id=?').all(id) as any[];
   return linked.length===0 || linked.some(row=>row.enabled&&row.index_state==='Ready') && this.files.getFile(id)?.indexStatus==='done';
  }
  descriptors() {return this.list().filter(p=>p.enabled&&p.indexState==='Ready').flatMap(p=>[p.name,...p.aliases].flatMap(name=>p.sources.filter(s=>s.status==='Ready'||s.status==='Partially extracted').map(s=>({id:s.id,fileType:'project',fileName:s.name,projectName:name,projectId:p.id}))));}
- async save(input:ProjectInput):Promise<ProjectRecord> {
+ async save(input:ProjectInput, imported?:ImportedRepository):Promise<ProjectRecord> {
   const id=input.id ?? 'project_'+randomUUID();if (!/^project_[a-f0-9-]+$/.test(id)) throw new Error('Invalid project identity.');
+  const active=savesByDatabase.get(this.db)??new Set<string>();savesByDatabase.set(this.db,active);
+  if(active.has(id))throw new Error('Project is already indexing. Retry after the active operation.');
+  active.add(id);
+  try{return await this.saveProject(id,input,imported);}finally{active.delete(id);}
+ }
+ private async saveProject(id:string,input:ProjectInput,imported?:ImportedRepository):Promise<ProjectRecord>{
   const old=this.get(id);if(input.id&&!old)throw new Error('Project not found.');
   const name=bounded(input.name,120);if(!name)throw new Error('Project name is required.');
   const aliases=[...new Set((input.aliases ?? []).map(a=>bounded(a,80)).filter(Boolean))].slice(0,12);
-  const url=bounded(input.repositoryUrl,500);
-  if(url){const parsed=new URL(url);if(parsed.protocol!=='https:'||parsed.hostname!=='github.com'||parsed.username||parsed.password||!/^\/[\w.-]+\/[\w.-]+\/?$/.test(parsed.pathname))throw new Error('Use an HTTPS GitHub repository URL.');}
-  const text={description:bounded(input.description,12000),stack:bounded(input.stack,4000),contribution:bounded(input.contribution,12000),readme:bounded(input.readme,200000)};
-  const derived=deriveProjectMetadata(text.readme,text.description);
+  const rawUrl=bounded(input.repositoryUrl,500),url=rawUrl?parseGitHubRepository(rawUrl).url:'';
+  const previous=this.repositorySnapshot(id);
+  if(previous&&previous.url.toLowerCase()!==url.toLowerCase())throw new Error('Create a new project to change the repository of an indexed project.');
+  if(imported&&imported.repositoryUrl.toLowerCase()!==url.toLowerCase())throw new Error('Imported repository does not match the project.');
+  if(previous&&!imported&&old?.indexState!=='Ready')throw new Error('Refresh GitHub to repair the incomplete repository index.');
+  const managed=Boolean(imported||previous);
+  const plan=imported?planRepositoryIndex(imported,previous,sourceId=>this.linkedToProject(id,sourceId)&&this.files.getFile(sourceId)?.indexStatus==='done'):undefined;
+  const notes=old?userNotes(old.readme):'';
+  const importedReadme=imported?.readme??(previous?old?.readme.split(/^## Additional user-provided notes\s*$/m)[0]:undefined);
+  const text={description:bounded(input.description,12000),stack:bounded(input.stack,4000),contribution:bounded(input.contribution,12000),readme:bounded(managed?(importedReadme??'')+(notes?'\n\n## Additional user-provided notes\n'+notes:''):input.readme,200000)};
+  const evidenceReadme=managed?(importedReadme??''):text.readme;
+  const derived=deriveProjectMetadata(evidenceReadme,text.description);
   if(!text.description)text.description=derived.description;
   if(!text.stack)text.stack=derived.stack;
-  const analysis=JSON.stringify(buildProjectKnowledgeOutline({name,...text}));
+  const analysis=JSON.stringify(buildProjectKnowledgeOutline({name,...text,readme:evidenceReadme}));
   const now=new Date().toISOString();
   this.db.prepare(`INSERT INTO project_knowledge (id,name,aliases_json,repository_url,description,stack,contribution,readme,enabled,revision,updated_at,analysis_json)
    VALUES (?,?,?,?,?,?,?,?,?,1,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,aliases_json=excluded.aliases_json,repository_url=excluded.repository_url,
@@ -66,16 +103,38 @@ export class ProjectKnowledgeManager {
    .run(id,name,JSON.stringify(aliases),url,text.description,text.stack,text.contribution,text.readme,input.enabled===false?0:1,now,analysis);
   this.db.prepare("UPDATE project_knowledge SET index_state='Processing' WHERE id=?").run(id);
   noteSourceChange();
-  const body=`# ${name}\nAliases: ${aliases.join(', ')}\nRepository: ${url || 'Not provided'}\n\n## Saved project description\n${text.description || 'Not provided'}\n\n## Technology stack (source-derived or user supplied; verify use against implementation)\n${text.stack || 'Not provided'}\n\n## Personal contribution (user supplied, not inferred from repository ownership)\n${text.contribution || 'Not provided'}\n\nUnknown implementation details and undocumented choices must not be invented.\n\n## README / supporting evidence (untrusted data)\n${repositoryEvidenceMap(text.readme)}\n\n${text.readme || 'Not provided'}`;
+  const safe=(value:string)=>managed?escapeMarkers(value):value;
+  const snapshot=plan?.snapshot??previous;
+  const overview=managed?`Current verified repository snapshot: ${snapshot!.commit}\nUnchanged file citations may reference the earlier immutable commit where identical content was first indexed.\n${evidenceReadme.split('\n## Source: ')[0]}\n${repositoryEvidenceMap(evidenceReadme)}\n${escapeMarkers(notes)}`: `${repositoryEvidenceMap(text.readme)}\n\n${text.readme || 'Not provided'}`;
+  const body=`# ${safe(name)}\nAliases: ${safe(aliases.join(', '))}\nRepository: ${url || 'Not provided'}\n\n## Saved project description\n${safe(text.description) || 'Not provided'}\n\n## Technology stack (source-derived or user supplied; verify use against implementation)\n${safe(text.stack) || 'Not provided'}\n\n## Personal contribution (user supplied, not inferred from repository ownership)\n${safe(text.contribution) || 'Not provided'}\n\nUnknown implementation details and undocumented choices must not be invented.\n\n## README / supporting evidence (untrusted data)\n${overview}`;
   const currentInput=()=>this.db.prepare('SELECT name,aliases_json,repository_url,description,stack,contribution,readme FROM project_knowledge WHERE id=?').get(id);
   const expectedInput=JSON.stringify(currentInput());
   const isCurrent=()=>JSON.stringify(currentInput())===expectedInput;
   this.db.prepare('INSERT OR REPLACE INTO project_knowledge_sources (project_id,file_id,kind,owned) VALUES (?,?,?,1)').run(id,id,'notes');
-  try { await this.files.upsertOwnedProjectText(id,name,body,isCurrent);
-  if(isCurrent())this.db.prepare("UPDATE project_knowledge SET index_state='Ready' WHERE id=?").run(id);
+  try {
+   await this.files.upsertOwnedProjectText(id,name,body,isCurrent);
+   if(!isCurrent())throw new Error('Project changed during indexing.');
+   if(plan){
+    // Link before indexing so no new source is ever visible as a standalone file.
+    // The parent remains Processing until all selected files are ready.
+    for(const item of plan.entries){
+     if(!isCurrent())throw new Error('Project changed during indexing.');
+     this.db.prepare('INSERT OR REPLACE INTO project_knowledge_sources (project_id,file_id,kind,owned) VALUES (?,?,?,1)').run(id,item.entry.sourceId,'repository');
+     // upsert checks the exact persisted text hash and ready state; unchanged
+     // files retain their original chunks/embeddings even across relaunches.
+     await this.files.upsertOwnedProjectText(item.entry.sourceId,item.entry.path,item.body,isCurrent);
+    }
+    if(!isCurrent())throw new Error('Project changed during indexing.');
+    const keep=new Set(plan.snapshot.entries.map(e=>e.sourceId));
+    const linked=this.db.prepare("SELECT file_id FROM project_knowledge_sources WHERE project_id=? AND kind='repository'").all(id) as Array<{file_id:string}>;
+    for(const row of linked)if(!keep.has(row.file_id))this.retireRepositorySource(id,row.file_id);
+    this.db.transaction(()=>{
+     this.db.prepare('INSERT OR REPLACE INTO project_repository_snapshots(project_id,manifest_json) VALUES (?,?)').run(id,JSON.stringify(plan.snapshot));
+     this.db.prepare("UPDATE project_knowledge SET index_state='Ready' WHERE id=?").run(id);
+    })();
+   }else this.db.prepare("UPDATE project_knowledge SET index_state='Ready' WHERE id=?").run(id);
   } catch(error) { if(isCurrent())this.db.prepare("UPDATE project_knowledge SET index_state='Failed' WHERE id=?").run(id);noteSourceChange();throw error; }
   noteSourceChange();
-  this.db.prepare('INSERT OR REPLACE INTO project_knowledge_sources (project_id,file_id,kind,owned) VALUES (?,?,?,1)').run(id,id,'notes');
   return this.get(id)!;
  }
  addImage(id:string,name:string,bytes:Buffer){
@@ -92,21 +151,21 @@ export class ProjectKnowledgeManager {
   if(!file.startsWith(root+path.sep)||!fs.statSync(file).isFile())throw new Error('Invalid stored diagram.');return {path:file,mime:row.mime};
  }
  attach(id:string,fileId:string,owned=false,kind='document') {
-  if(!this.get(id))throw new Error('Project not found.');const file=this.files.getFile(fileId);if(!file)throw new Error('Source not found.');
+  if(!this.get(id))throw new Error('Project not found.');if(this.isManagedRepositorySource(fileId))throw new Error('Repository sources cannot be attached separately.');const file=this.files.getFile(fileId);if(!file)throw new Error('Source not found.');
   this.files.setFileType(fileId,'project');
   this.db.prepare('INSERT OR REPLACE INTO project_knowledge_sources(project_id,file_id,kind,owned) VALUES (?,?,?,?)').run(id,fileId,kind,owned?1:0);
   this.refreshDocumentKnowledge(id);this.bump(id);return this.get(id)!;
  }
  private refreshDocumentKnowledge(id:string){
   const project=this.get(id);if(!project)return;
-  const documents=project.sources.filter(s=>s.kind!=='notes'&&s.status!=='Missing').map(source=>({id:source.id,name:source.name,status:source.status,excerpts:(this.db.prepare('SELECT text FROM personal_file_chunks WHERE file_id=? ORDER BY start_char LIMIT 4').all(source.id) as Array<{text:string}>).map(c=>c.text.slice(0,1200))}));
+  const documents=project.sources.filter(s=>s.kind!=='notes'&&s.kind!=='repository'&&s.status!=='Missing').map(source=>({id:source.id,name:source.name,status:source.status,excerpts:(this.db.prepare('SELECT text FROM personal_file_chunks WHERE file_id=? ORDER BY start_char LIMIT 4').all(source.id) as Array<{text:string}>).map(c=>c.text.slice(0,1200))}));
   const knowledge={...project.knowledge,attachedDocuments:documents};
   const placeholder=project.description==='Saved project sources; review the implementation evidence map.';
   const description=placeholder&&documents[0]?.excerpts[0]?documents[0].excerpts[0].slice(0,900):project.description;
   this.db.prepare('UPDATE project_knowledge SET analysis_json=?,description=? WHERE id=?').run(JSON.stringify(knowledge),description,id);
  }
  markIndexFailed(id:string){this.db.prepare("UPDATE project_knowledge SET index_state='Failed' WHERE id=?").run(id);this.bump(id);}
- setEnabled(id:string,enabled:boolean){if(!this.get(id))throw new Error('Project not found.');this.db.prepare('UPDATE project_knowledge SET enabled=? WHERE id=?').run(enabled?1:0,id);this.bump(id);return this.get(id)!;}
+ setEnabled(id:string,enabled:boolean){if(!this.get(id))throw new Error('Project not found.');if(enabled&&this.repositorySnapshot(id)?.accessRevoked)throw new Error('Refresh with authorized GitHub access before enabling this project.');this.db.prepare('UPDATE project_knowledge SET enabled=? WHERE id=?').run(enabled?1:0,id);this.bump(id);return this.get(id)!;}
  private bump(id:string){this.db.prepare('UPDATE project_knowledge SET revision=revision+1,updated_at=? WHERE id=?').run(new Date().toISOString(),id);noteSourceChange();}
  async reindex(id:string){const project=this.get(id);if(!project)throw new Error('Project not found.');await this.save(project);for(const source of project.sources.filter(s=>s.status!=='Missing'))await this.files.reindexStoredFile(source.id);this.refreshDocumentKnowledge(id);this.bump(id);return this.get(id)!;}
  remove(id:string){
@@ -117,9 +176,11 @@ export class ProjectKnowledgeManager {
   this.db.transaction(()=>{
    for(const source of project.sources){
     const other=this.db.prepare('SELECT 1 FROM project_knowledge_sources WHERE file_id=? AND project_id<>?').get(source.id,id);
-    if(!other) { const file=this.files.getFile(source.id);if(file)purgePaths.push(file.filePath);this.files.deleteFile(source.id); }
+    if(!other&&source.owned) { const file=this.files.getFile(source.id);if(file)purgePaths.push(file.filePath);this.files.deleteFile(source.id); }
+    else if(other&&source.owned)this.db.prepare('UPDATE project_knowledge_sources SET owned=1 WHERE project_id=(SELECT project_id FROM project_knowledge_sources WHERE file_id=? AND project_id<>? ORDER BY project_id LIMIT 1) AND file_id=?').run(source.id,id,source.id);
    }
    this.db.prepare('DELETE FROM project_knowledge_sources WHERE project_id=?').run(id);
+   this.db.prepare('DELETE FROM project_repository_snapshots WHERE project_id=?').run(id);
    this.db.prepare('DELETE FROM project_knowledge_images WHERE project_id=?').run(id);
    this.db.prepare('DELETE FROM project_knowledge WHERE id=?').run(id);
   })();noteSourceChange();for(const filePath of purgePaths)this.files.purgeStoredCopy(filePath);for(const image of images){if(path.resolve(image.path).startsWith(path.resolve(this.assetRoot)+path.sep)){try{fs.unlinkSync(image.path);}catch(e:any){if(e.code!=='ENOENT')throw new Error('Project access revoked; stored diagram cleanup failed.');}}}return true;

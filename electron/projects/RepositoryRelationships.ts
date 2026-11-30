@@ -3,7 +3,7 @@ import type { RepositorySource } from './RepositoryEvidence';
 
 export interface RepositoryLocation {path: string; commit: string; blobSha: string; line: number}
 export interface RepositoryRelationship {
-  kind: 'declared-local-import' | 'route-handler-import' | 'literal-request-route';
+  kind: 'declared-local-import' | 'route-handler-import' | 'route-middleware-import' | 'literal-request-route';
   from: RepositoryLocation;
   to: RepositoryLocation;
   detail: string;
@@ -124,6 +124,10 @@ export function repositoryRelationships(sources: readonly RepositorySource[]): R
       }
       const route=r.code.match(/^(?:router|app|route)\.(get|post|put|patch|delete)\(\s*(['"])([^'"]+)\2\s*,\s*([\w$]+)\s*\)\s*;?$/i);
       const binding=route&&bindings.get(route[4]);if(route&&binding)add('route-handler-import',location(s,r.line),location(binding.target,binding.line),`${route[1].toUpperCase()} ${route[3]} → ${route[4]}`);
+      // A direct named middleware chain is an observed registration, not proof of enforcement.
+      const chain=r.code.match(/^(?:router|app|route)\.(get|post|put|patch|delete)\(\s*(['"])([^'"]+)\2\s*,\s*([\w$]+(?:\s*,\s*[\w$]+)+)\s*\)\s*;?$/i);
+      if(chain){const names=chain[4].split(',').map(n=>n.trim());for(const [i,name] of names.entries()){const target=bindings.get(name);if(target)add(i===names.length-1?'route-handler-import':'route-middleware-import',location(s,r.line),location(target.target,target.line),`${chain[1].toUpperCase()} ${chain[3]} → ${name} (declared chain position ${i+1}; runtime enforcement unknown)`);}}
+
     }
   }
   return result;

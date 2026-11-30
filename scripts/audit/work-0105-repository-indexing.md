@@ -1,0 +1,17 @@
+# WORK-0105 / TASK-0013 — A2 repository indexing and authorization (2026-11-30)
+
+Baseline: uploaded WORK-0099 plus accepted WORK-0100–0104 patches. Owner's WORK-0104 Mac log: builds and typechecks passed, intelligence 2350, Electron 9050, projects/practice 67, no failures; 9 TODO and 88 skips remain.
+
+## Implementation
+- Explicit one-shot fine-grained GitHub PAT with local-copy and configured-provider consent. Main-process fixed GitHub API GET requests, no redirects, verified repository identity, visibility, pinned revision and blob integrity. No persisted credential or authenticated blob cache. Local private snapshots are not encrypted by this feature and may be used by configured providers under existing privacy policy. GitHub-side revocation is not automatically polled; a failed restricted refresh disables retrieval until a successful authorized refresh. Local disable/delete is separate from remote history erasure.
+- Persist per-file managed source IDs, original immutable citation anchor and sanitized excerpt hashes in a project snapshot manifest. Identical admitted excerpts reuse exact content and the existing owned-text hash short circuit. Changed/removed/omitted files retire their old active sources. The parent is Processing until the selected snapshot is indexed; failure blocks retrieval. No new embedding pipeline or background GitHub operation. Existing aggregate imports migrate on explicit refresh. No reuse across repositories or restricted/public visibility changes.
+- Preserve independent uploads on project deletion, transfer shared ownership when appropriate, hide managed repo sources from independent My Files editing/deletion, filter unavailable project sources in lexical, semantic and RAG result paths. No complete physical erasure claim for canonical historical revisions or past generated outputs.
+- Optional bounded 80-file selection (default 40; existing text and network time limits). Static named middleware chains linked to imported declarations; runtime enforcement and dynamic call graph remain unknown.
+
+## Evidence
+- 404 prior selected engine tests, 30 importer/relationship tests (10 new), 15 selected older project cases: 449 passes, zero final failures. Source-only transpilation and strict narrow importer/plan/relationships typecheck passed.
+- Real Node SQLite reopen fixture with injected indexing service: initial 4 writes, changed revision 2 additional (notes + changed file), same revision 0; unchanged identity/body preserved, old source rows retired, access-loss and reauthorization passed. This is not a measured native RAG embedding benchmark.
+- Two new native SQLite integration cases included; attempted suite blocked by absent better-sqlite3 dependency. Broad strict check blocked by missing installed Electron/native/dependency types; full Mac build, tests and runtime acceptance required. No live GitHub/private credential or AI provider calls.
+
+## Remaining acceptance
+A2 remains in progress. Live private import and revocation, real canonical/legacy persisted embedding reuse under a configured embedding space, model/source accuracy, large monorepo traversal beyond the bounded inventory, full dynamic authentication/call flow, central schema migration/versioning and broader provenance/ownership audit remain open. No assertion of meeting Phase 1 latency or quality targets. A3.2/A3.3 stay open. Do not assume a token remains valid because an offline snapshot exists. Never send credentials in chat.

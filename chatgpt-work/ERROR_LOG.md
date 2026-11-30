@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-175 — Repository aggregate revision invalidation / authorization (WORK-0105)
+
+Implemented per-file source identity and trusted persisted snapshot metadata, authenticated import and unavailable-source filters. Controlled SQLite reopen and importer regressions passed; actual native RAG/credentialed acceptance pending.
+
+## ERR-176 — Project-owned source mutation and independent-document deletion (WORK-0105)
+
+Managed repository sources blocked in My Files mutation paths; project removal consults ownership and preserves independent uploads. Native ownership regression pending. [Report](../scripts/audit/work-0105-repository-indexing.md).
+
 ## ERR-171 — Missing repository deployment/entrypoint coverage (WORK-0104)
 
 Controlled baseline selects none of four deployment configs; patched selection admits all four within existing 40-file limit. Regular executable source eligibility, category coverage, secret path/manifest exclusions and bounded priority.

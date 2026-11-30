@@ -1,3 +1,9 @@
+WORK-0105 source inventory update (2026-11-30)
+Added electron/projects/RepositoryIndexPlan.ts, electron/projects/ProjectSourceAvailability.ts, electron/projects/__tests__/RepositoryIncrementalIndex.test.mjs, electron/projects/__tests__/RepositorySnapshotPersistence.test.mjs and scripts/audit/work-0105-repository-indexing.md.
+
+WORK-0104 source inventory update (2026-11-30)
+Added electron/projects/RepositoryRelationships.ts, electron/projects/__tests__/RepositoryRevisionUnderstanding.test.mjs and scripts/audit/work-0104-repository-understanding.md.
+
 WORK-0103 source inventory update (2026-11-30)
 Added electron/intelligence/engine/__tests__/AdaptivePresentation.test.mjs and scripts/audit/work-0103-adaptive-response.md.
 

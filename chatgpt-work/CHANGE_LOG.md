@@ -1,5 +1,9 @@
 # Sneak-Peek — agent work log
 
+## WORK-0105 / TASK-0013 — Repository indexing and authorization
+
+One-shot authorized private import, managed per-file revision snapshots, availability gates, independent-file ownership and bounded expanded selection; static middleware relationships. 449 selected passes; native integration pending. [Report](../scripts/audit/work-0105-repository-indexing.md).
+
 ## WORK-0104 / TASK-0013 — Repository understanding checkpoint 1 (2026-11-30)
 
 Improved public import coverage, raw Git blob validation, bounded public blob transfer reuse, same-revision source relationships, deployment/authentication retrieval and stale refresh rejection. 439 selected tests passed (20 new executed; one additional native SQLite test pending). A2 remains In progress. [Report](../scripts/audit/work-0104-repository-understanding.md).

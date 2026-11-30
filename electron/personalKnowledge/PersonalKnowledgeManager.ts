@@ -1,3 +1,4 @@
+import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
 import { buildProjectSourceChunks } from '../projects/RepositoryEvidence';
 import { noteSourceChange } from './SourceChangeEpoch';
 // electron/personalKnowledge/PersonalKnowledgeManager.ts
@@ -628,11 +629,14 @@ const text = String(content).trim();
 if (!text || text.length > MAX_EXTRACTED_CHARS) throw new Error('Project text is empty or too large.');
 const hash = crypto.createHash('sha256').update(id + '\n' + text).digest('hex');
 const existing = this.getFile(id);
-if (existing?.indexStatus === 'done' && (this.db.prepare('SELECT content_hash FROM personal_files WHERE id=?').get(id) as any)?.content_hash === hash) return existing;
-await fs.promises.mkdir(this.storageRoot, {recursive:true});
-const storedPath = path.join(this.storageRoot, id + '.md');
-await fs.promises.writeFile(storedPath, text, {encoding:'utf8',mode:0o600});
 if (!isCurrent()) throw new Error('Project changed during indexing.');
+if (existing?.indexStatus === 'done' && (this.db.prepare('SELECT content_hash FROM personal_files WHERE id=?').get(id) as any)?.content_hash === hash) return existing;
+// Bounded owned text write and source-row replacement must not yield between
+// ownership validation and registration. Deletion during embedding is handled
+// by the existing index-attempt invalidation and the post-await check.
+fs.mkdirSync(this.storageRoot, {recursive:true});
+const storedPath = path.join(this.storageRoot, id + '.md');
+fs.writeFileSync(storedPath, text, {encoding:'utf8',mode:0o600});
 const now = new Date().toISOString();
 this.db.transaction(() => {
   if (this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='rag_documents'").get()) {
@@ -790,7 +794,8 @@ private parseChunkMetadata(value: unknown): Record<string, unknown> {
 search(query: string, limit = MAX_RESULTS, scopedFileIds?:readonly string[]): PersonalFileSearchResult[] {
 const q = query.trim();
 if (!q) return [];
-const ids=scopedFileIds?[...new Set(scopedFileIds)]:undefined;
+const unavailable=unavailableProjectSourceIds(this.db);
+const ids=scopedFileIds?[...new Set(scopedFileIds)].filter(id=>!unavailable.has(id)):unavailable.size?this.listFiles().filter(f=>!unavailable.has(f.id)).map(f=>f.id):undefined;
 if(ids?.length===0)return [];
 const scopeSql=ids?` AND f.file_id IN (${ids.map(()=>'?').join(',')})`:'';
 const safeLimit = Math.max(1, Math.min(MAX_RESULTS, limit));
@@ -966,7 +971,8 @@ searchRelevant(query: string, limit = MAX_RESULTS, fileType?: PersonalFileType, 
 const q = String(query ?? '').trim();
 if (!q) return [];
 const selectedIds = scopedFileIds ? new Set(scopedFileIds) : null;
-const files = this.listFiles().filter((file) => (!fileType || file.fileType === fileType)
+const unavailable=unavailableProjectSourceIds(this.db);
+const files = this.listFiles().filter((file) => !unavailable.has(file.id) && (!fileType || file.fileType === fileType)
   && (!selectedIds || selectedIds.has(file.id)));
 if (selectedIds && files.length === 0) return [];
 // An explicit portfolio overview asks for a synthesis of the documents
@@ -977,7 +983,9 @@ if (selectedIds && files.length === 0) return [];
 if (isBroadCandidateProjectsQuestion(q)
   && files.length > 0
   && (fileType === 'project' || (selectedIds !== null && files.every((file) => file.fileType === 'resume')))) {
-  return this.getPortfolioOverviewExcerpts(files, limit);
+  const selected=new Set(files.map(f=>f.id));
+  const perFileSources=new Set(this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='project_knowledge_sources'").get()?(this.db.prepare("SELECT file_id,project_id FROM project_knowledge_sources WHERE kind='repository'").all() as Array<{file_id:string;project_id:string}>).filter(row=>selected.has(row.project_id)).map(row=>row.file_id):[]);
+  return this.getPortfolioOverviewExcerpts(files.filter(f=>!perFileSources.has(f.id)), limit);
 }
 // Repository structural follow-ups need representative components, rather
 // than eight chunks that all happen to repeat the project name. Read only
@@ -1144,7 +1152,7 @@ const scopedFiles = (fileType || allowedIds)
   ? this.listFiles().filter((file) => (!fileType || file.fileType === fileType)
       && (!allowedIds || allowedIds.has(file.id))) : undefined;
 if (scopedFiles && scopedFiles.length === 0) return [];
-const lexical = this.searchRelevant(query, limit * 2, fileType, scopedFileIds);
+let lexical = this.searchRelevant(query, limit * 2, fileType, scopedFileIds);
 // Broad candidate-portfolio questions have a different retrieval contract:
 // the user asked for a representative summary of the *authorized documents*,
 // not a semantic nearest-neighbour match against the literal question. The
@@ -1163,6 +1171,8 @@ if (isAuthorizedPortfolioOverview || isAuthorizedRepositoryStructure) {
 }
 const semantic = await this.searchSemantic(String(query ?? '').trim(), limit * 2, scopedFiles?.map((file) => file.id), signal);
 if (signal?.aborted) return [];
+const unavailable=unavailableProjectSourceIds(this.db);
+lexical=lexical.filter(r=>!unavailable.has(r.fileId));
 if (!semantic.length) return lexical.slice(0, Math.max(1, Math.min(MAX_RESULTS, limit)));
 
 const merged = new Map<string, PersonalFileSearchResult>();
@@ -1173,6 +1183,7 @@ score: Math.min(1, Math.max(0, result.score)) * 0.4,
 });
 }
 for (const result of semantic) {
+if(unavailable.has(result.fileId))continue;
 const previous = merged.get(result.chunkId);
 const lexicalScore = previous?.score ?? 0;
 const semanticScore = result.semanticScore ?? result.score;

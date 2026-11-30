@@ -3,7 +3,7 @@ import { parseRepositorySources, implementationSignals } from './RepositoryEvide
 /** Bounded, deterministic source map. Signals are attributed, not invented implementation facts. */
 export function buildProjectKnowledgeOutline(input:{name:string;description?:string;stack?:string;contribution?:string;readme?:string}) {
  const text=String(input.readme ?? '');
- const paths=[...text.matchAll(/^## Source: (.+)$/gm)].map(m=>m[1]).slice(0,48);
+ const paths=[...text.matchAll(/^## Source: (.+)$/gm)].map(m=>m[1]).slice(0,80);
  const section=(names:string)=>{const re=new RegExp('^#{1,4}\\s+(?:'+names+')\\s*[:\\r]?\\n([\\s\\S]*?)(?=^#{1,4}\\s|$(?![\\s\\S]))','gim');return [...text.matchAll(re)].map(m=>m[1].trim().slice(0,1600)).filter(Boolean).slice(0,3);};
  const sources=parseRepositorySources(text);
  const signals=implementationSignals(sources);

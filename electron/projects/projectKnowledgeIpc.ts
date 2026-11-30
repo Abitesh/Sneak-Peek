@@ -4,7 +4,7 @@ import path from 'node:path';
 import { dialog, nativeImage } from 'electron';
 import { getPersonalKnowledgeManager } from '../personalKnowledge';
 import { getProjectKnowledgeManager, type ProjectInput } from './ProjectKnowledgeManager';
-import { clearPublicRepositoryBlobCache, importPublicGitHubProject, parseGitHubRepository } from './GitHubProjectImporter';
+import { clearPublicRepositoryBlobCache, importPublicGitHubProject, importAuthorizedGitHubProject, parseGitHubRepository, validateGitHubImportAuthorization } from './GitHubProjectImporter';
 const pendingDocuments=new Map<string,{path:string;expires:number}>();
 const DOCUMENT_EXTENSIONS=['pdf','docx','txt','md','markdown','json','csv','html','xml','ts','tsx','js','jsx','py','java','sql','go','rs','c','cpp','yaml','yml','toml'];
 type Register=(channel:string,handler:(event:any,...args:any[])=>any)=>void;
@@ -34,24 +34,39 @@ export function registerProjectKnowledgeIpc(register:Register, analyzeDiagram?:(
   if(selected.filePaths.length>12)throw new Error('Choose up to 12 documents per save.');
   return selected.filePaths.map(file=>{const stat=fs.lstatSync(file);if(!stat.isFile()||stat.isSymbolicLink()||stat.size>20*1024*1024)throw new Error('Use regular documents up to 20 MB.');const token=randomUUID();pendingDocuments.set(token,{path:file,expires:Date.now()+30*60_000});return {token,name:path.basename(file)};});
  }));
- register('projects:save',guard(async(input:ProjectInput)=>{
+ register('projects:save',guard(async(input:ProjectInput,authorization?:unknown)=>{
   if(!input||typeof input!=='object')throw new Error('Invalid project.');
   const tokens=input.uploadTokens??[];
   if(!Array.isArray(tokens)||tokens.length>12||tokens.some(t=>typeof t!=='string'||!pendingDocuments.has(t)||pendingDocuments.get(t)!.expires<Date.now()))throw new Error('Upload selection expired. Choose the files again.');
   const paths=[...new Set(tokens)].map(t=>pendingDocuments.get(t)!.path);
   const projects=getProjectKnowledgeManager();
   const prior=input.id?projects.get(input.id):undefined;
+  const priorSnapshot=prior?projects.repositorySnapshot(prior.id):undefined;
+  const auth=authorization===undefined?undefined:validateGitHubImportAuthorization(authorization);
+  const repository=input.repositoryUrl?parseGitHubRepository(input.repositoryUrl).url:undefined;
+  if(auth&&!repository)throw new Error('Repository URL required for authorized import.');
+  if(priorSnapshot&&priorSnapshot.url.toLowerCase()!==repository?.toLowerCase())throw new Error('Create a new project to change its indexed repository.');
+  if(auth&&JSON.stringify(input).includes(auth.token))throw new Error('Enter the credential only in the dedicated token field.');
   let ready={...input};
-  if(input.repositoryUrl&&(input.refreshRepository===true||!input.readme?.includes(`Repository: ${parseGitHubRepository(input.repositoryUrl).url}\n`)||!input.readme?.includes('Commit: ')||!input.readme.includes('## Source: '))){
-   const imported=await importPublicGitHubProject(input.repositoryUrl);
+  let imported:Awaited<ReturnType<typeof importPublicGitHubProject>>|undefined;
+  // Never accept renderer-supplied README markers as evidence of a previous import.
+  if(repository&&(auth||input.refreshRepository===true||!priorSnapshot||prior?.indexState!=='Ready')){
+   if(priorSnapshot?.restricted&&!auth)throw new Error('Enter a fresh authorized GitHub token to refresh this restricted repository.');
+   const options={expanded:input.expandedRepository??priorSnapshot?.expanded??false};
+   try{imported=auth?await importAuthorizedGitHubProject(repository,auth,options):await importPublicGitHubProject(repository,options);}
+   catch(error){
+    // A failed restricted refresh cannot silently continue serving the old copy.
+    if(priorSnapshot&&prior&&projects.get(prior.id)?.revision===prior.revision&&(priorSnapshot.restricted||error instanceof Error&&/unavailable\/private|cannot read private repositories|GitHub access restriction/.test(error.message)))projects.markRepositoryAccessLost(prior.id);
+    throw error;
+   }
    // A slow network refresh must not overwrite a newer edit, disable or deletion.
    if(input.id&&(!prior||projects.get(input.id)?.revision!==prior.revision)){
-    clearPublicRepositoryBlobCache(input.repositoryUrl);
+    clearPublicRepositoryBlobCache(repository);
     throw new Error('Project changed during GitHub import. Reopen the project and refresh again.');
    }
-   ready={...input,name:input.name||imported.name,description:imported.description,readme:imported.readme};
+   ready={...input,repositoryUrl:repository,name:input.name||imported.name,description:imported.description,readme:imported.readme};
   }
-  const saved=await projects.save(ready);
+  const saved=await projects.save(ready,imported);
   if(prior?.repositoryUrl && prior.repositoryUrl!==saved.repositoryUrl)clearPublicRepositoryBlobCache(prior.repositoryUrl);
   const files=getPersonalKnowledgeManager();
   try {for(let i=0;i<paths.length;i++){
@@ -65,7 +80,7 @@ export function registerProjectKnowledgeIpc(register:Register, analyzeDiagram?:(
   tokens.forEach(t=>pendingDocuments.delete(t));
   return projects.get(saved.id);
  }));
- register('projects:import-github',guard((url:string)=>{if(typeof url!=='string')throw new Error('Repository URL required.');return importPublicGitHubProject(url);}));
+ register('projects:import-github',guard(async(url:string)=>{if(typeof url!=='string')throw new Error('Repository URL required.');const {sourceContents,...result}=await importPublicGitHubProject(url);return result;}));
  register('projects:set-enabled',guard((id:string,enabled:boolean)=>{if(typeof enabled!=='boolean')throw new Error('Invalid selection.');return getProjectKnowledgeManager().setEnabled(id,enabled);}));
  register('projects:delete',guard((id:string)=>{const manager=getProjectKnowledgeManager();const url=manager.get(id)?.repositoryUrl; if(url)clearPublicRepositoryBlobCache(url);return manager.remove(id);}));
  register('projects:reindex',guard((id:string)=>getProjectKnowledgeManager().reindex(id)));

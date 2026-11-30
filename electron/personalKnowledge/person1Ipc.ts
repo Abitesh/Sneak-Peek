@@ -8,6 +8,7 @@
 import { dialog } from 'electron';
 import path from 'path';
 import { getPersonalKnowledgeManager } from './index';
+import { getProjectKnowledgeManager } from '../projects/ProjectKnowledgeManager';
 import { observeCanonicalRagShadowIfEnabled } from '../rag/canonical/CanonicalRagShadowService';
 
 type SafeHandle = (channel: string, handler: (...args: any[]) => any) => void;
@@ -24,6 +25,9 @@ const FILE_FILTERS = [
 export function registerPerson1Ipc(safeHandle: SafeHandle): void {
     const errorMessage = (error: unknown, fallback: string): string =>
         error instanceof Error && error.message ? error.message : fallback;
+
+    const managedRepositorySource=(id:string)=>getProjectKnowledgeManager().isManagedRepositorySource(id);
+    const requireIndependentSource=(id:string)=>{if(managedRepositorySource(id))throw new Error('Manage imported repository files from Projects.');};
 
     safeHandle('personal-files:pick-and-ingest', async () => {
         try {
@@ -47,7 +51,8 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
 
     safeHandle('personal-files:list', async () => {
         try {
-            return { success: true, files: getPersonalKnowledgeManager().listFiles() };
+            const managed=getProjectKnowledgeManager().managedRepositorySourceIds();
+            return { success: true, files: getPersonalKnowledgeManager().listFiles().filter((file:{id:string})=>!managed.has(file.id)) };
         } catch (error) {
             return { success: false, error: errorMessage(error, 'Could not load My Files.'), files: [] };
         }
@@ -56,6 +61,7 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
     safeHandle('personal-files:preview', async (_event: unknown, fileId: unknown) => {
         if (typeof fileId !== 'string' || !fileId.trim() || fileId.length > 200) return { success: false, error: 'Invalid file id.' };
         try {
+            requireIndependentSource(fileId);
             const text = getPersonalKnowledgeManager().getStoredFilePreview(fileId);
             return text === null ? { success: false, error: 'File not found.' } : { success: true, text };
         } catch (error) {
@@ -66,6 +72,7 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
     safeHandle('personal-files:reindex', async (_event: unknown, fileId: unknown) => {
         if (typeof fileId !== 'string' || !fileId.trim() || fileId.length > 200) return { success: false, error: 'Invalid file id.' };
         try {
+            requireIndependentSource(fileId);
             await getPersonalKnowledgeManager().reindexStoredFile(fileId);
             return { success: true };
         } catch (error) {
@@ -78,6 +85,7 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
             return { success: false, error: 'Invalid file id.' };
         }
         try {
+            requireIndependentSource(fileId);
             const file = getPersonalKnowledgeManager().setFileType(fileId, fileType);
             return { success: true, file };
         } catch (error) {
@@ -90,6 +98,7 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
             return { success: false, error: 'Invalid file id.' };
         }
         try {
+            requireIndependentSource(fileId);
             const deleted = getPersonalKnowledgeManager().deleteFile(fileId);
             return deleted ? { success: true } : { success: false, error: 'File not found.' };
         } catch (error) {
@@ -100,7 +109,9 @@ export function registerPerson1Ipc(safeHandle: SafeHandle): void {
     safeHandle('personal-files:search', async (_event: unknown, query: string, observe = true) => {
         if (typeof query !== 'string') return { success: true, results: [] };
         try {
-            const results = getPersonalKnowledgeManager().search(query);
+            const managed=getProjectKnowledgeManager().managedRepositorySourceIds();
+            const independent=getPersonalKnowledgeManager().listFiles().filter((file:{id:string})=>!managed.has(file.id)).map((file:{id:string})=>file.id);
+            const results = getPersonalKnowledgeManager().search(query,undefined,independent);
             if (observe !== false) void observeCanonicalRagShadowIfEnabled(query, {
                 sourceTypes: ['personal'],
                 sourceFilters: {

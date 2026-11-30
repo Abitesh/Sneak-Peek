@@ -1,3 +1,4 @@
+import { unavailableProjectSourceIds } from '../projects/ProjectSourceAvailability';
 import { ProjectRetrievalCache } from './ProjectRetrievalCache';
 import { buildProjectSourceChunks } from '../projects/RepositoryEvidence';
 // electron/rag/RAGManager.ts
@@ -837,6 +838,7 @@ if (input.projectFilesOnly && input.projectFileIds?.length === 0) {
 
 const query = String(input.query ?? '').trim();
 if (!query) return cancelled();
+const available=(results:RagSearchResult[])=>{if(input.sourceType!=='personal')return results;const blocked=unavailableProjectSourceIds(this.db);return results.filter(r=>!blocked.has(String(r.source?.id??'')));};
 const cacheIds = input.sourceType === 'personal' && input.projectFilesOnly && input.projectFileIds?.length ? [...new Set(input.projectFileIds)].sort() : undefined;
 let cacheSpace: string | undefined;
 try {cacheSpace = this.embeddingPipeline?.getActiveSpaceKey?.();} catch { /* cold embedder: cache key remains local and bounded */ }
@@ -923,7 +925,7 @@ fallback,
 }
 if (input.signal?.aborted) return cancelled();
 
-let candidates = dedupeRagSearchResults(readResult.results);
+let candidates = dedupeRagSearchResults(available(readResult.results));
 try {
 candidates = await this.rerankCanonicalResults(
 query,
@@ -934,7 +936,7 @@ input.signal,
 );
 } catch (error) {
 if (!readResult.usedCanonical) throw error;
-candidates = dedupeRagSearchResults(await fallback());
+candidates = dedupeRagSearchResults(available(await fallback()));
 if (input.signal?.aborted) return cancelled();
 candidates = await this.rerankCanonicalResults(query, candidates, rerankCandidatePoolSize, false, input.signal);
 readResult = { results: candidates, usedCanonical: false, fallbackReason: 'error' };
@@ -946,7 +948,7 @@ let spaceKey: string | null = null;
 try { spaceKey = this.embeddingPipeline?.getActiveSpaceKey?.() ?? null; } catch { spaceKey = null; }
 let finalResults = this.gateCanonicalResults(candidates.slice(0, topK), query, spaceKey);
 if (readResult.usedCanonical && finalResults.length === 0) {
-const fallbackResults = dedupeRagSearchResults(await fallback());
+const fallbackResults = dedupeRagSearchResults(available(await fallback()));
 if (input.signal?.aborted) return cancelled();
 const rerankedFallback = await this.rerankCanonicalResults(query, fallbackResults, rerankCandidatePoolSize, false, input.signal);
 if (input.signal?.aborted) return cancelled();
@@ -955,7 +957,7 @@ finalResults = this.gateCanonicalResults(rerankedFallback.slice(0, topK), query,
 readResult = { results: finalResults, usedCanonical: false, fallbackReason: 'empty' };
 }
 if (input.signal?.aborted) return cancelled();
-const result = { ...readResult, results: finalResults };
+const result = { ...readResult, results: available(finalResults) };
 if (cache && cacheKey && cacheIds) {
   if(cache.key(cacheIds,requestKey) !== cacheKey) throw new Error('Project source changed during retrieval. Please ask again.');
   // Do not memoize failure-derived fallbacks or misses as authoritative evidence.
@@ -1359,7 +1361,7 @@ void observeCanonicalRagShadowIfEnabled(normalizedQuery, {
 // Final common-layer fusion boundary: source adapters provide candidates,
 // then cross-source union-by-chunk-id, then the shared BGE reranker, then
 // the public top-K / relevance gate.
-results.splice(0, results.length, ...dedupeRagSearchResults(results));
+{const blocked=unavailableProjectSourceIds(this.db);results.splice(0, results.length, ...dedupeRagSearchResults(results.filter(r=>r.source?.sourceType!=='personal'||!blocked.has(String(r.source.id)))));}
 if (options.allowRerank !== false) {
 try {
 const reranked = await this.rerankCanonicalResults(
@@ -1387,7 +1389,7 @@ if (canonicalReadEnabled && canonicalReadFallbacks.length > 0) {
       );
     }
   }
-  results.splice(0, results.length, ...dedupeRagSearchResults(results));
+  {const blocked=unavailableProjectSourceIds(this.db);results.splice(0, results.length, ...dedupeRagSearchResults(results.filter(r=>r.source?.sourceType!=='personal'||!blocked.has(String(r.source.id)))));}
 } else {
   console.warn('[RAGManager] Canonical rerank failure without canonical fallback source:', error);
 }
@@ -1396,7 +1398,8 @@ if (canonicalReadEnabled && canonicalReadFallbacks.length > 0) {
 results.sort((a, b) => b.score - a.score);
 let spaceKey: string | null = null;
 try { spaceKey = this.embeddingPipeline?.getActiveSpaceKey?.() ?? null; } catch { spaceKey = null; }
-const finalResults = this.gateCanonicalResults(results.slice(0, topK), normalizedQuery, spaceKey);
+const blocked=unavailableProjectSourceIds(this.db);
+const finalResults = this.gateCanonicalResults(results.filter(r=>r.source?.sourceType!=='personal'||!blocked.has(String(r.source.id))).slice(0, topK), normalizedQuery, spaceKey);
 if (finalResults.length === 0) {
 return finishSearch({
 originalQuery,

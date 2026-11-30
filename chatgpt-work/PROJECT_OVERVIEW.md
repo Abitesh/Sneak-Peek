@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0105 — Authorized repository snapshots (2026-11-30)
+
+Per-file sources use existing canonical personal-file indexing, stable immutable citation anchors and persisted Git manifest. Optional one-shot read credential with explicit local-copy/provider consent; no token storage or background refresh. [Report](../scripts/audit/work-0105-repository-indexing.md).
+
 ## WORK-0104 — Source-backed repository relationships (2026-11-30)
 
 The existing public importer validates Git blob bytes before source admission, balances deployment and implementation coverage and reuses bounded complete public blobs after fresh repository/tree reads. The project outline and evidence map now include same-revision static module/route relationships with both source locations; the canonical authorized project read handles deployment/authentication topics. No persistent graph store, private import or file-level embedding reuse yet. [Report](../scripts/audit/work-0104-repository-understanding.md).

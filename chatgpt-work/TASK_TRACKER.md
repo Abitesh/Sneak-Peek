@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0105 / TASK-0013 — A2 checkpoint 2 (2026-11-30)
+
+**In progress.** WORK-0104 owner Mac verification passed. Implemented private import and persistent revision identity/reuse, with explicit authorization and local storage/provider consent. 449 selected passes, controlled SQLite reopen passed, native integration and live acceptance pending. [Report](../scripts/audit/work-0105-repository-indexing.md).
+
 ## WORK-0104 / TASK-0013 — Repository understanding checkpoint 1 (2026-11-30)
 
 **In progress.** Owner reported successful WORK-0103 Mac regression. WORK-0104 expands bounded repository selection and source observations, verifies raw blob identity, reuses complete public blobs after fresh tree authorization, adds scoped structural topics and stale refresh guard. 404 prior engine + 20 new + 15 existing selected project tests passed; native SQLite integration/full Mac, private authorization, persistent changed-file indexing, deeper call graph and live acceptance remain open. [Report](../scripts/audit/work-0104-repository-understanding.md).

@@ -290,7 +290,7 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
           const files = require('../../personalKnowledge').getPersonalKnowledgeManager().listFiles();
           for (const id of ids) {
             const file = files.find((file: { id: string }) => String(file.id) === id);
-            if (!file || file.updatedAt !== versions[id]) throw new Error('Personal source changed during this request. Ask again.');
+            if (!file || file.updatedAt !== versions[id] || !require('../../projects/ProjectKnowledgeManager').getProjectKnowledgeManager().isSourceAvailable(id)) throw new Error('Personal source changed during this request. Ask again.');
           }
         }
       };

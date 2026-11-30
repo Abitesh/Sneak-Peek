@@ -23,7 +23,7 @@ export class ProjectRetrievalCache<T> {
   }
   /** Fresh SQLite state, not a previously captured project selection. */
   key(ids: readonly string[], requestKey: unknown): string | undefined {
-    if (!ids.length || ids.length > 64) return undefined;
+    if (!ids.length || ids.length > 128) return undefined;
     try {
       const files = this.db.prepare(`SELECT id,content_hash,updated_at,file_type FROM personal_files WHERE id IN (${ids.map(() => '?').join(',')}) ORDER BY id`).all(...ids) as any[];
       if (files.length !== new Set(ids).size || files.some(file => file.file_type !== 'project')) return undefined;
