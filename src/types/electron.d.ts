@@ -462,6 +462,8 @@ removeRetainedMemory: (id: string) => Promise<boolean>;
 clearRetainedMemory: () => Promise<boolean>;
 getSessionPreparation: () => Promise<import('../../electron/session/SessionPreparationTypes').PreparationView>;
 saveSessionPreparation: (input: import('../../electron/session/SessionPreparationTypes').PreparationDraft, id?: string) => Promise<import('../../electron/session/SessionPreparationTypes').PreparationResult>;
+getSessionBriefing: (id: string, research: boolean) => Promise<import('../../electron/session/PreparationBriefing').PreparationBriefingResponse>;
+cancelSessionBriefing: () => Promise<boolean>;
 startMeeting: (metadata?: any) => Promise<{ success: boolean; error?: string; code?: string }>
 endMeeting: () => Promise<{ success: boolean; error?: string }>
 debugInjectTranscript: (segments: Array<{ speaker?: string; text: string; timestamp?: number; confidence?: number }>)

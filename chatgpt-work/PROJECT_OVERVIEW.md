@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0123 — Change 14 preparation briefing checkpoint (2026-12-01)
+
+Owner WORK-0122 native verification: production/Electron builds and typecheck passed, Intelligence 2,366 pass/9 TODO, Electron 9,100 pass/88 skip, Projects & Practice 119 pass, library 394 pass/1 skip (11,979 total, zero failures/cancellations). Owner live General research confirmation and six PostgreSQL excerpts succeeded; main commit 6ed3716993c1e0e67f3e322e05db84da6f87c712 verified. Live cache, STOP, Company Intel and broader synthesis acceptance remain open. WORK-0123 extends existing saved preparation with an explicitly requested local briefing, bounded ready project references, JD-topic practice questions and optional company-only Tavily research under the existing consent dialog and key-scoped cache. Current snapshot and provider rechecked before search and before release; owner cancellation and supersession bound jobs. Preview only, no new persistent research, automatic scheduling, live prompt injection, model calls or source-authority changes. 13 new and 160 selected controlled tests pass including 6 existing storage tests with Node SQLite bridge; five ordinary prompt hashes identical. Narrow strict helper check and IPC/preload/renderer transpilation pass; native build blocked by missing esbuild. Native desktop, connected calendar, actual prep research, scheduled jobs, richer project pack and production acceptance remain open. [Report](../scripts/audit/work-0123-preparation-briefing.md).
+
 
 ## WORK-0122 — General research compatibility correction
 

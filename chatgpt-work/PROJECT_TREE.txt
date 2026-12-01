@@ -1,3 +1,9 @@
+WORK-0123
+  electron/session/PreparationBriefing.ts
+  electron/services/__tests__/PreparationBriefing123.test.mjs
+  scripts/audit/work-0123-preparation-briefing.md
+  Existing preparation dialog, IPC and preload/type contract updated in place.
+
 WORK-0122
   scripts/audit/work-0122-general-research-compatibility.md
   Existing PublicResearch.ts, ipcHandlers.ts and PublicResearch120.test.mjs updated in place.

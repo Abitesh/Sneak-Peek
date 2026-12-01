@@ -497,6 +497,8 @@ removeRetainedMemory: (id: string) => Promise<boolean>;
 clearRetainedMemory: () => Promise<boolean>;
 getSessionPreparation: () => Promise<import('./session/SessionPreparationTypes').PreparationView>;
 saveSessionPreparation: (input: import('./session/SessionPreparationTypes').PreparationDraft, id?: string) => Promise<import('./session/SessionPreparationTypes').PreparationResult>;
+getSessionBriefing: (id: string, research: boolean) => Promise<import('./session/PreparationBriefing').PreparationBriefingResponse>;
+cancelSessionBriefing: () => Promise<boolean>;
 startMeeting: (metadata?: any) => Promise<{ success: boolean; error?: string }>;
 endMeeting: () => Promise<{ success: boolean; error?: string }>;
 /** Test-only (deep-run 2 issue 10): inject transcript segments with origin
@@ -1916,6 +1918,8 @@ removeRetainedMemory: id => ipcRenderer.invoke('retained-memory:remove', id),
 clearRetainedMemory: () => ipcRenderer.invoke('retained-memory:clear'),
 getSessionPreparation: () => ipcRenderer.invoke('session-preparation:view'),
 saveSessionPreparation: (input, id) => ipcRenderer.invoke('session-preparation:save', input, id),
+getSessionBriefing: (id, research) => ipcRenderer.invoke('session-preparation:briefing', id, research),
+cancelSessionBriefing: () => ipcRenderer.invoke('session-preparation:cancel-briefing'),
 startMeeting: (metadata?: any) => ipcRenderer.invoke('start-meeting', metadata),
 endMeeting: () => ipcRenderer.invoke('end-meeting'),
 debugInjectTranscript: (segments: Array<{ speaker?: string; text: string; timestamp?: number; confidence?: number }>) =>

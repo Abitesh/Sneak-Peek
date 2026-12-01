@@ -4,6 +4,7 @@ import { registerPracticeIpc } from './practice/practiceIpc';
 import { registerProjectKnowledgeIpc } from './projects/projectKnowledgeIpc';
 import { captureAnswerContext, buildAnswerRequest } from './intelligence/engine/AnswerRequest';
 import { sessionPreparationStore } from './session/SessionPreparation';
+import { PreparationBriefingJobs } from './session/PreparationBriefing';
 import { createAnswerExecution } from './intelligence/engine/AnswerExecution';
 import { createPrimaryManualSneakPeekEngine } from './intelligence/engine/CanonicalRuntime';
 import { isExplicitResearchCommand, parseExplicitResearchCommand, companyResearchQuery, researchStatusMessage, publicResearchModeBlockReason } from './services/PublicResearch';
@@ -10333,9 +10334,31 @@ safeHandle('retained-memory:clear', () => {
 });
 safeHandle('session-preparation:view', () =>
 sessionPreparationStore(appState.processingHelper.getLLMHelper()).getView());
-safeHandle('session-preparation:save', (_event, input: unknown, id: unknown) =>
-sessionPreparationStore(appState.processingHelper.getLLMHelper()).save(input, typeof id === 'string' ? id : undefined));
+const preparationBriefingJobs = new PreparationBriefingJobs();
+safeHandle('session-preparation:save', (event, input: unknown, id: unknown) => {
+preparationBriefingJobs.cancel(event.sender.id);
+return sessionPreparationStore(appState.processingHelper.getLLMHelper()).save(input, typeof id === 'string' ? id : undefined);
+});
+safeHandle('session-preparation:briefing', async (event, id: unknown, research: unknown) => {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id) || typeof research !== 'boolean') {
+    return { success: false, error: 'Choose a saved preparation.' };
+  }
+  const owner = event.sender.id;
+  const destroyed = () => preparationBriefingJobs.cancel(owner);
+  event.sender.once('destroyed', destroyed);
+  try {
+    const { resolveCompanySearchProvider } = require('./services/resolveCompanySearchProvider') as typeof import('./services/resolveCompanySearchProvider');
+    return await preparationBriefingJobs.run(owner, research, {
+      load: () => sessionPreparationStore(appState.processingHelper.getLLMHelper()).start(id),
+      resolveProvider: resolveCompanySearchProvider,
+      confirm: (query, signal) => confirmPublicResearch(event, query, signal),
+      ownerAlive: () => !event.sender.isDestroyed() && BrowserWindow.fromWebContents(event.sender)?.isVisible() === true,
+    });
+  } finally { event.sender.removeListener('destroyed', destroyed); }
+});
+safeHandle('session-preparation:cancel-briefing', event => { preparationBriefingJobs.cancel(event.sender.id); return true; });
 safeHandle('start-meeting', async (event, metadata?: any) => {
+preparationBriefingJobs.cancel(event.sender.id);
 try {
 await appState.startMeeting(metadata);
 return { success: true };
