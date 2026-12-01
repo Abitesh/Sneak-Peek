@@ -1,5 +1,22 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-205 — Practice click acknowledgement and duplicate action race (WORK-0126)
+
+Owner observed no press/saved/feedback acknowledgement. Actual controlled component reproduced duplicate save IPC calls before React commit and three redundant read IPCs after a single save. The renderer now acquires a synchronous lease, disables conflicting controls, shows pending labels, and emits success only from acknowledged result. STOP/invalidation suppress late UI success; an already committed result can remain saved. Six matched component cases red before, green after. Actual GUI paint, toast duration and hardware acceptance pending.
+
+## ERR-206 — ElevenLabs implicit development PCM dump and provider payload logging (WORK-0126)
+
+Owner startup log showed both channels opening the same home-directory raw debug file. Source inspection confirmed the development constructor creates the file, write() stores PCM, and raw websocket payloads were logged. Removed implicit file creation/writes and payload logging, typed safe actionable error categories. Three controlled adapter regressions red before/green after; unchanged outgoing PCM and partial/final transcript events verified. No existing owner file removed; no physical audio run. Other providers and broader diagnostics still require privacy audit.
+
+## ERR-207 — Missing Projects & Practice CI gate and stale script assertion (WORK-0126)
+
+Build Smoke lacked the dedicated test:projects-practice command. Added enforcing step to existing macOS/Windows matrix with !cancelled() semantics, no change to current Windows Electron advisory. Existing script assertion expected validateAnswerStructure as sole import; now verifies named identity and actual invocation, 2/2 after. Hosted execution unverified. Full isolated library and scripts blocked by unified/Playwright dependencies, native Electron build by esbuild. See report for exact counts and failed attempts.
+
+## ERR-208 — Phase 5 startup/resource investigation (open)
+
+Owner current development log reports two embedding initialization sequences, duplicate OpenAI probe retries then Gemini selection; Hindsight companion ready after about 45 seconds in normal profile (prior disposable profile exited 1); Calendar placeholder client ID; prewarmed renderer windows and RSS samples. These are observations, not proof of the answer-latency root cause, memory leak, Hindsight recall, or connected Calendar success. Measure matched real model latency, CPU/RSS/battery, startup jobs, consent and request counts before changing behavior. Keep V2-05, A4–A6, V2-03 and external/physical acceptance open. [WORK-0126](../scripts/audit/work-0126-production-action-reliability.md).
+
+
 ## ERR-204 — WORK-0125 stale practice feedback and isolated verification
 
 Matched SQLite fixture: editing answer retained old feedback on WORK-0124; WORK-0125 invalidates it. Existing shared chat-event feedback path was not request-bound at the renderer; new explicit main-process canonical feedback invocation returns and persists only the owning completed response. Project and document identity checks reject stale saves. Initial controlled project suite missing emitted SourceStreamGuard; compiled unchanged source and rerun succeeded. Native build lacks esbuild. Hindsight startup error in owner disposable profile remains external-service acceptance, not a demonstrated practice regression. [Report](../scripts/audit/work-0125-adaptive-practice.md).

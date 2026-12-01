@@ -1,3 +1,11 @@
+WORK-0126
+  src/lib/practiceActionState.ts
+  src/lib/__tests__/practiceActionState126.test.mjs
+  src/lib/__tests__/practicePanelInteraction126.test.mjs
+  electron/services/__tests__/ElevenLabsPrivacy126.test.mjs
+  scripts/audit/work-0126-production-action-reliability.md
+  Existing PracticePanel, desktop stylesheet, ElevenLabs adapter, CI workflow and build wiring regression updated in place.
+
 WORK-0124
   electron/services/meeting/MeetingActionReview.ts
   electron/services/__tests__/MeetingActionReview124.test.mjs

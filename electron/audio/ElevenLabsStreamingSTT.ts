@@ -1,9 +1,6 @@
 import { EventEmitter } from 'events';
 import WebSocket from 'ws';
 import { safeDetachAndClose } from './wsSafeTeardown';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { RECOGNITION_LANGUAGES } from '../config/languages';
 import { streamingStttWsOptions } from './dnsHelpers';
 
@@ -13,6 +10,19 @@ const ELEVENLABS_WS_URL = 'wss://api.elevenlabs.io/v1/speech-to-text/realtime';
 // the cap, emit 'error' so the orchestrator can surface a UI prompt; a
 // user-triggered restart via stop()/start() resets the counter to 0.
 const RECONNECT_MAX_ATTEMPTS = 10;
+
+// Provider error bodies and socket reasons can contain transcript or account data.
+// Keep only stable actionable categories; main expects a real Error with a message.
+function safeElevenLabsError(type: unknown, detail: unknown): Error {
+    const fields = typeof detail === 'object' && detail !== null ? detail as Record<string, unknown> : {};
+    const signal = [type, typeof detail === 'string' ? detail : '', fields.code, fields.message]
+        .filter((value): value is string => typeof value === 'string').map(value => value.slice(0, 512)).join(' ');
+    if (/\b(?:401|403)\b|authentication|auth_error|auth_timeout|invalid[_ ](?:api[_ ])?key/i.test(signal)) return new Error('ElevenLabs authentication failed. Check key scope and permissions.');
+    if (/quota|insufficient[_ ]credits/i.test(signal)) return new Error('ElevenLabs transcription quota exceeded. Check account usage.');
+    if (/\b429\b|rate[_ -]?limit/i.test(signal)) return new Error('ElevenLabs rate limited. Retry later.');
+    if (/timeout|timed out/i.test(signal)) return new Error('ElevenLabs connection timed out. Check network availability.');
+    return new Error('ElevenLabs transcription provider failed. Check network and provider settings.');
+}
 
 export class ElevenLabsStreamingSTT extends EventEmitter {
     private apiKey: string;
@@ -29,29 +39,15 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
     private isSessionReady = false;
     private languageCode = 'en'; // Default to English
     
-    private debugWriteStream: fs.WriteStream | null = null;
-    
     // Chunk buffering properties (250ms @ 16k = 4000 samples)
     private pcmAccumulator: Int16Array[] = [];
     private pcmAccumulatorLen = 0;
     private readonly SEND_THRESHOLD_SAMPLES = 4000;
     
-    private debugMessageCount = 0;
-
     constructor(apiKey: string) {
         super();
         this.apiKey = apiKey;
-        
-        // Open a debug file only in development to avoid disk fill-up in production
-        if (process.env.NODE_ENV === 'development') {
-            try {
-                const debugPath = path.join(os.homedir(), 'elevenlabs_debug.raw');
-                this.debugWriteStream = fs.createWriteStream(debugPath);
-                console.log(`[ElevenLabsStreaming] Audio debug stream opened at: ${debugPath}`);
-            } catch (e) {
-                console.error('[ElevenLabsStreaming] Failed to open debug stream:', e);
-            }
-        }
+
     }
 
     public setSampleRate(rate: number): void {
@@ -108,10 +104,6 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
         this.buffer = [];
         this.pcmAccumulator = [];
         this.pcmAccumulatorLen = 0;
-        if (this.debugWriteStream) {
-            this.debugWriteStream.end();
-            this.debugWriteStream = null;
-        }
         console.log('[ElevenLabsStreaming] Stopped');
     }
 
@@ -133,8 +125,8 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                     audio_base_64: Buffer.from(combined.buffer, combined.byteOffset, combined.byteLength).toString('base64'),
                 }));
                 console.log('[ElevenLabsStreaming] Finalize — flushed pending accumulator');
-            } catch (err) {
-                console.error('[ElevenLabsStreaming] Finalize flush failed:', err);
+            } catch {
+                console.error('[ElevenLabsStreaming] Finalize flush failed');
             }
         }
     }
@@ -186,12 +178,6 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                 }
             }
 
-            // Write to debug file
-            if (this.debugWriteStream) {
-                // Use full slice args to avoid copying the whole backing ArrayBuffer
-                this.debugWriteStream.write(Buffer.from(outputS16.buffer, outputS16.byteOffset, outputS16.byteLength));
-            }
-
             // Accumulate
             this.pcmAccumulator.push(outputS16);
             this.pcmAccumulatorLen += outputS16.length;
@@ -219,8 +205,8 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                     }));
                 }
             }
-        } catch (err) {
-            console.warn('[ElevenLabsStreaming] write failed:', err);
+        } catch {
+            console.warn('[ElevenLabsStreaming] write failed');
         }
     }
 
@@ -269,11 +255,6 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
         this.ws.on('message', (data: WebSocket.RawData) => {
             try {
                 const rawStr = data.toString();
-                if (this.debugMessageCount < 10) {
-                    console.log(`[ElevenLabsStreaming] RAW[${this.debugMessageCount}]:`, rawStr);
-                    this.debugMessageCount++;
-                }
-
                 const msg = JSON.parse(rawStr);
 
                 // Note: The websocket API might use "type" or "message_type"
@@ -281,7 +262,7 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
 
                 switch (msgType) {
                     case 'session_started':
-                        console.log('[ElevenLabsStreaming] Session started:', msg.config);
+                        console.log('[ElevenLabsStreaming] Session started');
                         this.isSessionReady = true;
                         
                         // Flush buffered audio now that session is strictly ready
@@ -314,8 +295,7 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                         break;
 
                     case 'auth_error':
-                        console.error('[ElevenLabsStreaming] Auth error — check key scope/permissions in ElevenLabs dashboard:', msg);
-                        this.emit('error', msg);
+                        console.error('[ElevenLabsStreaming] Authentication failed — check key scope/permissions in ElevenLabs dashboard');
                         // Stop reconnection loops for auth failures to save API credits.
                         // Also clear any queued reconnect timer (write()'s lazy-connect or
                         // a prior close-handler enqueue) so we don't get a stray connect()
@@ -328,28 +308,30 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
                         if (this.ws) {
                             this.ws.close();
                         }
+                        this.emit('error', new Error('ElevenLabs authentication failed. Check key scope and permissions.'));
                         break;
 
                     default:
                         // Log other messages for debugging (e.g. metadata or unknowns)
                         if (msg.error) {
-                            console.error('[ElevenLabsStreaming] Server error:', msg.error);
-                            this.emit('error', msg.error);
+                            const error = safeElevenLabsError(msgType, msg.error);
+                            console.error('[ElevenLabsStreaming] Server error:', error.message);
+                            this.emit('error', error);
                         } else {
-                            console.log('[ElevenLabsStreaming] Received message:', msgType, Object.keys(msg));
+                            console.log('[ElevenLabsStreaming] Received other message');
                         }
                 }
-            } catch (err) {
-                console.error('[ElevenLabsStreaming] Failed to parse message:', err);
+            } catch {
+                console.error('[ElevenLabsStreaming] Could not process provider message');
             }
         });
 
-        this.ws.on('close', (code, reason) => {
+        this.ws.on('close', (code) => {
             // Null out the ws reference immediately to prevent stale reuse
             this.ws = null;
             this.isConnecting = false;
             this.isSessionReady = false;
-            console.log(`[ElevenLabsStreaming] Closed: code=${code} reason=${reason}`);
+            console.log(`[ElevenLabsStreaming] Closed: code=${code}`);
             if (this.shouldReconnect && code !== 1000) {
                 this.scheduleReconnect();
             } else {
@@ -359,8 +341,9 @@ export class ElevenLabsStreamingSTT extends EventEmitter {
         });
 
         this.ws.on('error', (err) => {
-            console.error('[ElevenLabsStreaming] WS error:', err);
-            this.emit('error', err);
+            const error = safeElevenLabsError('socket_error', err);
+            console.error('[ElevenLabsStreaming] WS error:', error.message);
+            this.emit('error', error);
         });
     }
 

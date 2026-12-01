@@ -21,7 +21,9 @@ test('canonical manual route is runtime-unconditional without making legacy disp
 });
 
 test('canonical answer validation imports the real structural validator', () => {
-  assert.match(validation, /import \{ validateAnswerStructure \} from '\.\.\/\.\.\/llm\/AnswerValidator';/);
+  // Multiple named imports from the same validator are valid; pin identity and actual invocation.
+  assert.match(validation, /import\s*\{[^}]*\bvalidateAnswerStructure\b(?=\s*[,}])[^}]*\}\s*from '\.\.\/\.\.\/llm\/AnswerValidator';/);
+  assert.match(validation, /\bvalidateAnswerStructure\(effectiveType, answer, explicitContract\)/);
   assert.match(validation, /import \{ isCodingAnswerType \} from '\.\.\/\.\.\/llm\/AnswerPlanner';/);
   assert.match(validator, /export const validateAnswerStructure\s*=/);
 });

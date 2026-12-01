@@ -497,3 +497,20 @@
 .sp-dialog[data-state="closed"] { animation: sp-dialog-out 120ms ease-in both; }
 @keyframes sp-dialog-out { to { opacity: 0; scale: .98; } }
 html[data-sp-reduced] :is(.sp-dialog,.sp-model-popup,.sp-preferences-toast) { animation: none !important; transition: none !important; }
+
+/* WORK-0126: functional press/pending feedback, limited to practice actions. */
+.sp-practice-action { cursor: pointer; transition: transform 100ms ease, box-shadow 100ms ease, filter 100ms ease; }
+.sp-practice-action:not(:disabled):hover { filter: brightness(1.12); }
+.sp-practice-action:not(:disabled):active { transform: scale(.97); filter: brightness(.88); box-shadow: inset 0 1px 4px rgba(0,0,0,.28); }
+.sp-practice-action:focus-visible { outline: 2px solid var(--sp-primary-hover, #3478d4); outline-offset: 3px; }
+.sp-practice-action:disabled { cursor: not-allowed; opacity: .55; }
+.sp-practice-action-toast[data-state] { position: relative; inset: auto; align-self: flex-end; padding: 12px 36px 12px 14px; border: 1px solid #42678d; background: #182943; color: #f3f7ff; }
+.sp-practice-action-toast[data-outcome="success"] { border-left: 4px solid #4ade80; }
+.sp-practice-action-toast[data-outcome="error"] { border-left: 4px solid #f87171; }
+.sp-practice-action-toast[data-outcome="neutral"] { border-left: 4px solid #93c5fd; }
+@media (prefers-reduced-motion: reduce) {
+    .sp-practice-action, .sp-practice-action-toast[data-state] { transition: none; animation: none; }
+    .sp-practice-action:not(:disabled):active { transform: none; }
+}
+html[data-sp-reduced] .sp-practice-action, html[data-sp-reduced] .sp-practice-action-toast[data-state] { transition: none !important; animation: none !important; }
+html[data-sp-reduced] .sp-practice-action:not(:disabled):active { transform: none; }

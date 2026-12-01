@@ -316,6 +316,12 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run test:lib
 
+      # A4: project ownership/provenance, personal files and practice have a
+      # separate suite. Run it on both matrix legs even after an earlier failure.
+      - name: Run Projects and Practice unit tests
+        if: ${{ !cancelled() }}
+        run: npm run test:projects-practice
+
       # Runs on BOTH legs by design. scripts/package-app.js and
       # scripts/run-with-env.mjs exist solely to reconcile /bin/sh and cmd.exe
       # behavior for `npm run dist` and `test:electron`; verifying them on one
