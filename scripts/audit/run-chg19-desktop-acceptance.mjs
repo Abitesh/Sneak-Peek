@@ -55,7 +55,7 @@ try {
   git(['diff', 'HEAD', '--check']); git(['diff', '--cached', '--check']);
   assert.equal(after.indexHash, before.indexHash, 'existing staged changes must remain byte-identical');
   assert.equal(after.head, before.head, 'no commit or reset');
-  const allowed = /^(?:ROADMAP[.]md|chatgpt-work\/[^/]+[.]md|scripts\/audit\/[^/]+|electron\/intelligence\/__tests__\/HindsightMemory[.]test[.]mjs|electron\/intelligence\/engine\/SneakPeekIntelligenceEngine[.]ts|electron\/intelligence\/engine\/__tests__\/SneakPeekIntelligenceEngine[.]test[.]mjs)$/;
+  const allowed = /^(?:ROADMAP[.]md|work-logs\/[^/]+[.]md|scripts\/audit\/[^/]+|electron\/intelligence\/__tests__\/HindsightMemory[.]test[.]mjs|electron\/intelligence\/engine\/SneakPeekIntelligenceEngine[.]ts|electron\/intelligence\/engine\/__tests__\/SneakPeekIntelligenceEngine[.]test[.]mjs)$/;
   assert.ok(after.paths.every(p => allowed.test(p)), 'protected path changed outside acceptance scope');
   const retained = ['electron/IntelligenceEngine.ts', 'electron/intelligence/ContextRouter.ts', 'electron/intelligence/ContextFusionEngine.ts', 'electron/intelligence/PromptAssemblerV2.ts', 'electron/llm/WhatToAnswerLLM.ts', 'electron/context-intelligence/orchestration/orchestrator.ts'];
   assert.ok(retained.every(p => fs.existsSync(path.join(root, p))));

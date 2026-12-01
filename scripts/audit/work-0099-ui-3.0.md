@@ -37,11 +37,11 @@ Screenshots, runtime logs and the test run summary are in `/Users/abitesh/Downlo
 ## Changed files
 
 - `ROADMAP.md`
-- `chatgpt-work/CHANGE_LOG.md`
-- `chatgpt-work/ERROR_LOG.md`
-- `chatgpt-work/HANDOFF.md`
-- `chatgpt-work/PROJECT_OVERVIEW.md`
-- `chatgpt-work/TASK_TRACKER.md`
+- `work-logs/CHANGE_LOG.md`
+- `work-logs/ERROR_LOG.md`
+- `work-logs/HANDOFF.md`
+- `work-logs/PROJECT_OVERVIEW.md`
+- `work-logs/TASK_TRACKER.md`
 - `electron/audio/whisper/__tests__/NemotronCatalog.test.mjs`
 - `electron/audio/whisper/modelManager.ts`
 - `electron/ipcHandlers.ts`

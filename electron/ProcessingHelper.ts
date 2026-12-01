@@ -5,6 +5,7 @@ import { LLMHelper } from "./LLMHelper"
 import { CredentialsManager } from "./services/CredentialsManager"
 import { resolveDefaultOllamaUrl } from "./services/OllamaManager"
 import { app } from "electron"
+import { startupEmbeddingConfig } from "./rag/StartupEmbeddingConfig"
 // import dotenv from "dotenv" // Removed static import
 
 if (!app.isPackaged) {
@@ -105,13 +106,14 @@ export class ProcessingHelper {
     const ragManager = this.appState.getRAGManager();
     if (ragManager) {
       console.log("[ProcessingHelper] Initializing RAGManager embeddings with available keys");
-      ragManager.initializeEmbeddings({
+      // Match the application-owned RAGManager's startup configuration. A
+      // different representation of the same key pool triggered duplicate
+      // provider probes while the first initialization was still in flight.
+      const providerDataScopes = (() => { try { const { SettingsManager } = require('./services/SettingsManager'); return SettingsManager.getInstance().get('providerDataScopes'); } catch { return undefined; } })();
+      ragManager.initializeEmbeddings(startupEmbeddingConfig({
           openaiKey: openaiKey || undefined,
           geminiKey: geminiKey || undefined,
-          ollamaUrl: process.env.OLLAMA_URL || "http://localhost:11434",
-          // ollamaUrl is not fetched in CredentialsManager yet by default, but we pass these keys
-          providerDataScopes: (() => { try { const { SettingsManager } = require('./services/SettingsManager'); return SettingsManager.getInstance().get('providerDataScopes'); } catch { return undefined; } })()
-      });
+      }, providerDataScopes));
 
       // CRITICAL: Retry pending embeddings now that we have a key
       // This ensures any meetings that failed or were queued during startup get processed

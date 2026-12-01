@@ -73,12 +73,12 @@ The final inventory is recorded below; generated build output and local evidence
 
 ```text
 ROADMAP.md
-chatgpt-work/CHANGE_LOG.md
-chatgpt-work/ERROR_LOG.md
-chatgpt-work/HANDOFF.md
-chatgpt-work/PROJECT_OVERVIEW.md
-chatgpt-work/PROJECT_TREE.txt
-chatgpt-work/TASK_TRACKER.md
+work-logs/CHANGE_LOG.md
+work-logs/ERROR_LOG.md
+work-logs/HANDOFF.md
+work-logs/PROJECT_OVERVIEW.md
+work-logs/PROJECT_TREE.txt
+work-logs/TASK_TRACKER.md
 electron/LLMHelper.ts
 electron/ModelSelectorWindowHelper.ts
 electron/context-intelligence/__tests__/BuiltinModeAdoption2026_08_09.test.mjs

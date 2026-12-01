@@ -1,3 +1,10 @@
+WORK-0127
+  work-logs/ (nine original records moved; references updated)
+  electron/rag/StartupEmbeddingConfig.ts
+  electron/rag/__tests__/StartupEmbeddingConfig127.test.mjs
+  scripts/audit/work-0127-startup-embedding-dedup.md
+  Existing main and ProcessingHelper startup callers updated; RetainedMemory.test.mjs teardown corrected.
+
 WORK-0126
   src/lib/practiceActionState.ts
   src/lib/__tests__/practiceActionState126.test.mjs
@@ -139,7 +146,7 @@ Removed source: src/components/NotesPage.tsx (owner-authorized standalone Notes 
 │   ├── entitlements.mac.inherit.plist
 │   └── entitlements.mac.plist
 ├── CHANGELOG.md
-├── chatgpt-work
+├── work-logs
 │   ├── CHANGE_LOG.md
 │   ├── ERROR_LOG.md
 │   ├── HANDOFF.md

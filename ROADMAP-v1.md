@@ -1,6 +1,6 @@
 # Sneak-Peek — authoritative roadmap
 
-Updated: 2026-11-01. Owner-defined scope plus proposed acceptance criteria. Edit desired outcomes here; agents maintain execution in [TASK_TRACKER.md](chatgpt-work/TASK_TRACKER.md).
+Updated: 2026-11-01. Owner-defined scope plus proposed acceptance criteria. Edit desired outcomes here; agents maintain execution in [TASK_TRACKER.md](work-logs/TASK_TRACKER.md).
 
 ## Current focus and truth boundary
 
@@ -12,7 +12,7 @@ Source: owner's current message and `Changes-roadmap.rtf`, supplied 2026-11-01. 
 
 ## Scope and ownership
 
-- This root file is the single active roadmap. Do not create a competing roadmap inside chatgpt-work.
+- This root file is the single active roadmap. Do not create a competing roadmap inside work-logs.
 - Keep Changes 1–22 IDs and intended dependency order. New feature/error work receives separate IDs and explicit priority decisions.
 - The prior root roadmap contains unrelated historical ideas. Preserve it through Git history or a deliberate approved documentation merge; do not delete its contents silently. Its legacy themes are diagrams, personas, community/token access and other expansion ideas. They are not approved ahead of the current repair work.
 - No blanket repository rewrite, no dependency changes merely to modernize, and no unverified “complete” reports.

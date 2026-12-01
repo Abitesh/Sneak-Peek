@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-209 — Duplicate startup embedding provider resolution (WORK-0127)
+
+Reproduced with actual extracted boot caller blocks and transpiled EmbeddingPipeline plus stub resolver/DB: two overlapping resolutions for stored keys and env pool, now one. Both callers use the same startup config builder; real settings changes still reinitialize. No change to provider probe retries, embedding space or explicit Settings key policy. Startup/network cost reduction bounded to these two callers; no measured real inference timing. [Report](../scripts/audit/work-0127-startup-embedding-dedup.md).
+
+## ERR-210 — WORK-0126 hosted Windows acceptance failure (open)
+
+[Build Smoke run 46650627364](https://github.com/Abitesh/Sneak-Peek/actions/runs/46650627364) on d6723f87: macOS job succeeded; Windows required intelligence 2,365 pass/1 fail/9 TODO. `RetainedMemory.test.mjs` registered directory removal before closing the reopened SQLite handle; hosted failure EPERM from `rmSync` in the after hook. WORK-0127 test-only cleanup closes original/reopened handles before deleting the temp directory, preserves all original assertions, and passes controlled open-handle deletion simulation (old teardown fails; candidate and early-assertion cleanup pass). Native Windows rerun remains required. Windows advisory Electron 9,087 pass/18 fail/94 skip; examples include drive-letter ESM imports, credential fixtures, optional reranker tokenizer and personal projection. These are not an exhaustive root-cause inventory. Windows Projects & Practice 133/133 passed. No workflow/gate changes. Archive lacks hidden workflow files; 19 adjacent focused checks passed, one CI source check blocked by missing file.
+
 ## ERR-205 — Practice click acknowledgement and duplicate action race (WORK-0126)
 
 Owner observed no press/saved/feedback acknowledgement. Actual controlled component reproduced duplicate save IPC calls before React commit and three redundant read IPCs after a single save. The renderer now acquires a synchronous lease, disables conflicting controls, shows pending labels, and emits success only from acknowledged result. STOP/invalidation suppress late UI success; an already committed result can remain saved. Six matched component cases red before, green after. Actual GUI paint, toast duration and hardware acceptance pending.

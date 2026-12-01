@@ -60,4 +60,4 @@ Verbatim output, per-turn review, timings, prompt tokens and raw logs are under 
 - `electron/intelligence/engine/__tests__/AnswerQuality.test.mjs`, `DedicatedSessionModes.test.mjs`, `StabilizationPortfolioRetrieval.test.mjs`
 - `electron/context-intelligence/question/ProjectOverviewIntent.ts`, `electron/ipcHandlers.ts`, `electron/llm/AnswerPlanner.ts`, `electron/llm/promptSystemV2.ts`
 - `scripts/audit/real-world-v205.cjs`, `scripts/audit/run-real-world-v205.mjs`, `scripts/audit/work-0096-answer-verification.md`
-- `ROADMAP.md`, `chatgpt-work/CHANGE_LOG.md`, `ERROR_LOG.md`, `TASK_TRACKER.md`, `HANDOFF.md`, `PROJECT_OVERVIEW.md`, `PROJECT_TREE.txt`
+- `ROADMAP.md`, `work-logs/CHANGE_LOG.md`, `ERROR_LOG.md`, `TASK_TRACKER.md`, `HANDOFF.md`, `PROJECT_OVERVIEW.md`, `PROJECT_TREE.txt`

@@ -39,12 +39,12 @@ Two older Review and two model-picker source assertions used the retired display
 ## Changed file inventory and local evidence
 
 - `ROADMAP.md`
-- `chatgpt-work/CHANGE_LOG.md`
-- `chatgpt-work/ERROR_LOG.md`
-- `chatgpt-work/HANDOFF.md`
-- `chatgpt-work/PROJECT_OVERVIEW.md`
-- `chatgpt-work/TASK_TRACKER.md`
-- `chatgpt-work/UI-2.0-CHECKLIST.md`
+- `work-logs/CHANGE_LOG.md`
+- `work-logs/ERROR_LOG.md`
+- `work-logs/HANDOFF.md`
+- `work-logs/PROJECT_OVERVIEW.md`
+- `work-logs/TASK_TRACKER.md`
+- `work-logs/UI-2.0-CHECKLIST.md`
 - `electron/db/DatabaseManager.ts`
 - `electron/intelligence/engine/PromptAssembler.ts`
 - `electron/ipcHandlers.ts`

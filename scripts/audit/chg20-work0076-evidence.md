@@ -26,7 +26,7 @@ Owner Mac: `main` HEAD `c7d1f790dbddb4c6f937c3c8c45f219149de94c1`, with WORK-007
 
 ## Recorded paths
 
-`electron/llm/WhatToAnswerLLM.ts`, `electron/llm/__tests__/suggestionPromptAssembly.test.mjs`, `chatgpt-work/ERROR_LOG.md`, `TASK_TRACKER.md`, `CHANGE_LOG.md`, `HANDOFF.md`, and this audit report.
+`electron/llm/WhatToAnswerLLM.ts`, `electron/llm/__tests__/suggestionPromptAssembly.test.mjs`, `work-logs/ERROR_LOG.md`, `TASK_TRACKER.md`, `CHANGE_LOG.md`, `HANDOFF.md`, and this audit report.
 
 ## Local checks
 

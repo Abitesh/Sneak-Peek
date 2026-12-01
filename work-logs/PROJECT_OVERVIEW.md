@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0127 — Change 17.2 / V2-05 first performance checkpoint (2026-12-01)
+
+Owner archive WORK-0126 matches GitHub main d6723f87 for 20 existing tracked rename/startup paths; local ignored AGENTS.md included. User-directed move to `work-logs/` preserves all nine log files, normalizes documentation/path references and the historical audit runner allowlist; local AGENTS remains ignored. ERR-209: main startup supplies ordered Gemini pool and env fallback, credential helper previously omitted pool/env OpenAI fallback; same effective startup inputs caused two resolver executions. Both callers now use one shared pure startup config builder preserving original main key order, default endpoint and scope. Explicit Settings key management, provider routing, RAG and answer pipeline unchanged. Matched boot-block/real pipeline controlled test 4 failures/1 pass before, 5/5 after; 31 selected passing including state-awareness/private scope/router; 19/20 adjacent WORK-0126 checks (one missing workflow file in archive); native build blocked by missing esbuild. Hosted WORK-0126 macOS success, Windows required intelligence step failed on retained-memory test directory cleanup (EPERM with reopened SQLite still open); test-only teardown correction closes both handles before deletion, controlled lock simulation passes. Windows Electron advisory had 18 failures; native rerun remains open under ERR-210. No provider requests, real latency claims, new dependencies, migrations or remote writes. V2-05/17.2 and overall Change 17 remain in progress. [Report](../scripts/audit/work-0127-startup-embedding-dedup.md).
+
 ## WORK-0126 — Change 17 / A4–A6 first reliability, privacy and CI checkpoint (2026-12-01)
 
 Owner WORK-0125 native focused 16/16; builds/typecheck passed; Intelligence 2,366, Electron 9,129, Projects & Practice 133, library 394 = 12,022 passing, zero failed/cancelled, 89 skips and 9 TODOs. Owner screenshots show local coaching, adaptive follow-up, saved progress and actual configured-model feedback; full provider matrix, voice and technical execution remain open. WORK-0126 opens Change 17 (A4–A6) with practice action acknowledgement, duplicate-click lock and settled-only success/error/cancel notifications using existing toast provider, reduced-motion-aware press/focus states and no redundant list reload after acknowledged local writes. Removed ElevenLabs implicit development PCM dump and raw provider payload/error logging; preserved transcript and PCM delivery, emits safe typed errors. Existing file not removed. Added enforcing Projects & Practice smoke step on both platforms; Windows Electron advisory unchanged. Corrected stale structural-validator import-only script assertion to verify named import and actual invocation. 18 new tests (15 library, 3 Electron), 9 matched baseline failures pass after. 15 focused renderer + 12 audio/privacy + 133 project/practice + 160 engine/prep/research + 120 meeting + 2 build-wiring = 442 selected controlled passes. Full isolated library 345 pass/1 dependency failure/1 skip (unified unavailable); scripts 102 pass/1 dependency failure (Playwright unavailable); native build missing esbuild. Strict helper/TS emit pass; five ordinary prompt hashes match. Native renderer/toast and speech acceptance and hosted CI pending. No model/provider calls, new deps, schema changes or automatic user-data removal. [Report](../scripts/audit/work-0126-production-action-reliability.md).
@@ -249,7 +253,7 @@ Proposed installed layout:
 ```text
 AGENTS.md
 ROADMAP.md                         # existing repository file: merge carefully
-chatgpt-work/
+work-logs/
   PROJECT_OVERVIEW.md
   PROJECT_TREE.txt
   TASK_TRACKER.md
@@ -269,7 +273,7 @@ chatgpt-work/
 Suggested first prompt:
 
 ```text
-Read the proposed AGENTS.md and chatgpt-work files, and inspect the current
+Read the proposed AGENTS.md and work-logs files, and inspect the current
 repository guidance, branch, HEAD, and uncommitted edits.
 
 First propose a documentation-only merge of this workpack. Preserve my

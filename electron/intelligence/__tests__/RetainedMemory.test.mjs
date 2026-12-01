@@ -33,16 +33,29 @@ function fixture(t, filename = ':memory:') {
 
 test('explicit opt-in, SQLite restart, correction, historical comparison and deletion', t => {
   const directory = mkdtempSync(join(tmpdir(), 'sneak-memory-test-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  let initial, reopened;
+  // Windows will not remove a directory with an open SQLite handle. Close
+  // both handles before removal, including when an assertion fails early.
+  t.after(() => {
+    try {
+      if (reopened?.open) reopened.close();
+    } finally {
+      try {
+        if (initial?.db.open) initial.db.close();
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    }
+  });
   const filename = join(directory, 'memory.db');
-  const { db, memory, config, authority } = fixture(t, filename);
+  initial = fixture(t, filename);
+  const { db, memory, config, authority } = initial;
   config.enabled = false;
   assert.throws(() => memory.save(note), /enable/i);
   config.enabled = true;
   const { id } = memory.save({ ...note, text: 'MongoDB' });
   db.close();
-  const reopened = new Database(filename);
-  t.after(() => reopened.close());
+  reopened = new Database(filename);
   const state = new RetainedMemoryStore(reopened, authority, () => config.now);
   assert.equal(state.recall('database')[0].text, 'MongoDB');
   assert.equal(state.recall('impossible-topic').length, 0);

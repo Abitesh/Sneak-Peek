@@ -1,6 +1,6 @@
 # WORK-0097 desktop UI checkpoint
 
-2026-11-28 · V2-03 · TASK-0019 · ERR-159. Starting HEAD 63d973d7, plus existing logo work. The [34-state reference checklist](../../chatgpt-work/UI-2.0-CHECKLIST.md) remains open for full visual and functional acceptance.
+2026-11-28 · V2-03 · TASK-0019 · ERR-159. Starting HEAD 63d973d7, plus existing logo work. The [34-state reference checklist](../../work-logs/UI-2.0-CHECKLIST.md) remains open for full visual and functional acceptance.
 
 ## Implementation
 
@@ -30,6 +30,6 @@ Evidence directory: `/Users/abitesh/Downloads/sneak-peek-ui-2.0`. It contains ca
 - Shell and launcher: `src/App.tsx`, `src/components/Launcher.tsx`, `src/components/desktop/{DesktopShell.tsx,CommandPalette.tsx,SessionHistory.tsx,desktop.css}`
 - Desktop features: `src/components/{GlobalChatOverlay.tsx,MeetingChatOverlay.tsx,MeetingDetails.tsx,ProfileIntelligenceSettings.tsx,ReviewModal.tsx,ReviewModal.css,SessionControlsPage.tsx,SettingsOverlay.tsx}`, `src/components/settings/{AIProvidersSettings.tsx,MyFilesPanel.tsx}`, `src/components/ui/ModelChoiceDropdown.tsx`
 - Existing data integrations: `electron/{preload.ts,ipcHandlers.ts}`, `electron/db/DatabaseManager.ts`, `electron/personalKnowledge/{PersonalKnowledgeManager.ts,person1Ipc.ts}`, `src/types/electron.d.ts`
-- Records: `ROADMAP.md`, `chatgpt-work/{UI-2.0-CHECKLIST,TASK_TRACKER,CHANGE_LOG,ERROR_LOG,PROJECT_OVERVIEW,HANDOFF}.md`, this report.
+- Records: `ROADMAP.md`, `work-logs/{UI-2.0-CHECKLIST,TASK_TRACKER,CHANGE_LOG,ERROR_LOG,PROJECT_OVERVIEW,HANDOFF}.md`, this report.
 
 Full acceptance remains open. Existing staged logo changes and the staged copy of the checklist were preserved. See the checklist for remaining visual work and runtime gaps.
