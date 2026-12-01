@@ -189,6 +189,8 @@ export interface CanonicalAnswerContext {
 }
 
 export interface SneakPeekIntelligenceRequest {
+  /** Main-process confirmation only; never derived from history, audio or source text. */
+  publicResearchQuery?: string;
   /** Frozen at submission for meeting/search requests before retrieval awaits. */
   providerRoute?: import('../../llm/ProviderRouter').ProviderRouteOptions | null;
   answerContext?: CanonicalAnswerContext;

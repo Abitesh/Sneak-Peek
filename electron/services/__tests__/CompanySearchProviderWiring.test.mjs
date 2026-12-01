@@ -11,10 +11,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const read = (p) => fs.readFileSync(path.join(root,p),'utf8');
 const compiled = (f) => pathToFileURL(path.join(root,'dist-electron',f)).href;
 const { searchCompanyInfo, CompanyResearchEngine } = await import(compiled('premium/electron/knowledge/CompanyResearchEngine.js'));
-const { resolveCompanySearchProvider } = await import(compiled('electron/services/resolveCompanySearchProvider.js'));
+const { createCompanySearchProviderResolver } = await import(compiled('electron/services/resolveCompanySearchProvider.js'));
 
 test('standalone policy has no implicit premium or hosted search provider', () => {
-  assert.equal(resolveCompanySearchProvider(), null);
+  assert.equal(createCompanySearchProviderResolver(() => undefined).resolve(), null);
 });
 
 test('missing provider and blank company fail closed: no fabricated dossier', async () => {
@@ -41,7 +41,7 @@ test('successful research includes only search-grounded details and source URLs'
 
 test('existing CompanyResearchEngine caches only sourced results and clears them',async()=>{
   const engine=new CompanyResearchEngine();let calls=0;
-  const provider={search:async()=>{calls++;return [{text:'Technology employer using Python',url:'https://example.test'}]}};
+  const provider={search:async()=>{calls++;return [{text:'Acme technology employer using Python',url:'https://example.test'}]}};
   assert.equal(await engine.research('Acme',null),null);
   assert.ok(await engine.research('Acme',provider));
   assert.ok(await engine.research('Acme',provider));
@@ -56,7 +56,7 @@ test('premium profile facade honors IPC provider setter without fabricating fall
   assert.match(src,/getCompanyResearchEngine\(\)/);
   assert.match(src,/setSearchProvider\(provider:/);
   assert.match(src,/if \(!api\.searchProvider\) return null;/);
-  assert.match(src,/await searchCompanyInfo\(company, api\.searchProvider\)/);
+  assert.match(src,/await searchCompanyInfo\(name, provider, \{signal\}\)/);
   assert.doesNotMatch(src,/hiring_strategy:\s*['"]Placeholder research data/);
 });
 
@@ -71,7 +71,7 @@ test('manual research-company IPC uses same resolver and no inline hosted provid
   assert.ok(start>=0);
   const next=src.indexOf('safeHandle(',start+1);
   const body=src.slice(start,next);
-  assert.match(body,/engine\.setSearchProvider\(resolveCompanySearchProvider\(\)\)/);
+  assert.match(body,/engine\.setSearchProvider\(provider\)/);
   assert.doesNotMatch(body,/new TavilySearchProvider/);
 });
 

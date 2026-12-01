@@ -27,7 +27,8 @@ import { isProfileGroundingV2Enabled } from '../../../electron/llm/profileGround
 import { classifyIntentWithContext, isGenericKnowledgeQuestion } from './IntentClassifier';
 import { coerceSkills, flattenSkills, isLegacyFlatSkills } from './skillsUtil';
 import { heuristicResumeExtract, heuristicJDExtract } from './HeuristicExtractor';
-import { searchCompanyInfo } from './CompanyResearchEngine';
+import { companyResultFromSources, searchCompanyInfo } from './CompanyResearchEngine';
+import { companyResearchQuery, type PublicResearchProvider, type ResearchStatus } from '../../../electron/services/PublicResearch';
 
 export class KnowledgeOrchestrator {
   private db: DatabaseManager;
@@ -38,7 +39,6 @@ export class KnowledgeOrchestrator {
   private negotiationScript: string | null = null;
   private coverLetter: string | null = null;
   private negotiationTracker: any = null;
-  private companyDossier: Map<string, any> = new Map();
   private companyResearchApi: any = null;
   private generateContentFn: ((contents: any[]) => Promise<any>) | null = null;
   private liveCoachingContentFn: ((contents: any[]) => Promise<any>) | null = null;
@@ -1179,50 +1179,44 @@ Return ONLY valid JSON, no markdown or extra text.`;
     console.log(`[KnowledgeOrchestrator] Deleted ${docType} documents`);
   }
 
-  /**
-   * The manual company-research IPC expects a stable provider-aware facade.
-   * Never fabricate a dossier when no search provider is configured. The
-   * standalone app currently disables network company search by policy.
-   */
+  /** The existing Company Intel facade shares the explicit public search cache.
+   * Never send the JD/resume or generate ungrounded company claims. */
   getCompanyResearchEngine(): any {
     if (this.companyResearchApi) return this.companyResearchApi;
-    const dossiers = this.companyDossier;
+    const dossierFrom = (company: string, result: ReturnType<typeof companyResultFromSources>, cached: boolean) => result ? ({
+      company_name: company, description: result.research.description ?? '',
+      observed_technologies: result.research.technologies ?? [],
+      sources: result.sources ?? [], source_excerpts: result.sourceExcerpts ?? [],
+      research_timestamp: result.timestamp, cached, degraded: false,
+    }) : null;
     const api = {
-      searchProvider: null as any,
-      quotaExhausted: false,
+      searchProvider: null as (PublicResearchProvider & {search?: Function}) | null,
       setSearchProvider(provider: any): void {
-        api.searchProvider = provider && typeof provider.search === 'function' ? provider : null;
+        api.searchProvider = provider && (typeof provider.searchResearch === 'function' || typeof provider.search === 'function') ? provider : null;
       },
       getCachedDossier(name: string): any {
-        const key = String(name || '').trim().toLowerCase();
-        const cached = dossiers.get(key);
-        if (!cached || Date.now() - cached.cachedAt > 24 * 60 * 60 * 1000) return null;
-        return cached.dossier;
+        const query = companyResearchQuery(name);
+        const result = query && api.searchProvider?.getCachedResearch?.(query);
+        return result && result.status === 'ok' ? dossierFrom(name, companyResultFromSources(name, result.sources), true) : null;
+      },
+      async researchCompanyWithStatus(name: string, refresh: boolean, signal?: AbortSignal): Promise<{status: ResearchStatus; dossier: any}> {
+        const provider = api.searchProvider;
+        const query = companyResearchQuery(name);
+        if (!query) return {status:'invalid_query', dossier:null};
+        if (!provider) return {status:'not_configured', dossier:null};
+        if (signal?.aborted) return {status:'cancelled', dossier:null};
+        if (typeof provider.searchResearch === 'function') {
+          const result = await provider.searchResearch(query, { refresh, signal });
+          if (signal?.aborted || api.searchProvider !== provider) return {status:'cancelled', dossier:null};
+          return {status:result.status, dossier:dossierFrom(name, companyResultFromSources(name, result.sources), result.cached)};
+        }
+        const result = await searchCompanyInfo(name, provider, {signal});
+        if (signal?.aborted || api.searchProvider !== provider) return {status:'cancelled', dossier:null};
+        return {status:result ? 'ok' : 'empty', dossier:dossierFrom(name, result, false)};
       },
       async researchCompany(name: string, _jobContext?: any, useCache = true): Promise<any> {
-        const company = String(name || '').trim();
-        if (!company) return null;
-        if (useCache) {
-          const cached = api.getCachedDossier(company);
-          if (cached) return cached;
-        }
         if (!api.searchProvider) return null;
-        const result = await searchCompanyInfo(company, api.searchProvider);
-        if (!result) return null;
-        // Only fields that the actual search returned are populated. In
-        // particular, do not invent a hiring strategy, values, or salary data.
-        const dossier = {
-          company_name: company,
-          description: result.research.description ?? '',
-          industry: result.research.industry ?? null,
-          technologies: result.research.technologies ?? [],
-          locations: result.research.locations ?? [],
-          sources: result.sources ?? [],
-          research_timestamp: result.timestamp,
-          degraded: false,
-        };
-        if (useCache) dossiers.set(company.toLowerCase(), { dossier, cachedAt: Date.now() });
-        return dossier;
+        return (await api.researchCompanyWithStatus(name, !useCache)).dossier;
       },
     };
     this.companyResearchApi = api;

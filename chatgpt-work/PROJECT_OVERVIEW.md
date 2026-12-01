@@ -1,5 +1,15 @@
 # Sneak-Peek — project overview and setup
 
+
+## WORK-0122 — General research compatibility correction
+
+Reproduced the real empty-mode migration and saved mixed/clarify contracts being rejected by the research eligibility gate. Admit those nonexclusive policies only for empty General, retain rejection of custom/strict/private/file modes and explicit attachments, reject required grounding, and surface a specific safe denial reason. No policy writes, new provider operations, model selection or ordinary prompt changes. Exact owner persisted mode state not inspected, so the reproduction is a demonstrated possible cause, not confirmation of the specific runtime state. Three targeted tests red on WORK-0121 and green after correction; 70 affected tests and 141 selected tests pass under controlled Node 22.16.0; strict research helper typecheck and IPC transpilation pass. Five ordinary prompt outputs match WORK-0120 byte-for-byte. Native and live acceptance of WORK-0122 pending. [Report](../scripts/audit/work-0122-general-research-compatibility.md).
+
+## WORK-0120 — Public Research Engine (Change 13, first checkpoint; 2026-12-01)
+
+Explicit confirmed public queries use the existing canonical planner and retrieval coordinator; cited provider excerpts are presented deterministically with no answer-model generation. Company Intel shares the bounded in-memory user-key search cache. Ordinary answers retain their existing path. [WORK-0120 research checkpoint](../scripts/audit/work-0120-public-research.md).
+
+
 ## WORK-0119 — Phase 3 recovery and final verification (2026-12-01)
 
 Phase 3 uses the existing canonical engine, SQLite data and provider routing. Prepared scopes now check mode-file revisions and exact project selection. The real macOS app passed prepared Ambient Chat start/end and the saved-memory lifecycle in an isolated profile. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).

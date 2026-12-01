@@ -1,5 +1,19 @@
 # Sneak-Peek — error and investigation register
 
+
+## ERR-201 — General research rejects valid nonexclusive mode policies (WORK-0122)
+
+Owner WORK-0121 native verification: focused 67/67; build, Electron build and typecheck passed; Intelligence 2,366 pass/9 TODO, Electron 9,097 pass/88 skip, Projects & Practice 119 pass, library 394 pass/1 skip (11,976 total, zero failed or cancelled). Owner manual General research was denied; ordinary stack/queue response succeeded; live Tavily, cache, STOP and Company Intel remain unverified. Reproduced the real empty-mode migration and saved mixed/clarify contracts being rejected by the research eligibility gate. Admit those nonexclusive policies only for empty General, retain rejection of custom/strict/private/file modes and explicit attachments, reject required grounding, and surface a specific safe denial reason. No policy writes, new provider operations, model selection or ordinary prompt changes. Exact owner persisted mode state not inspected, so the reproduction is a demonstrated possible cause, not confirmation of the specific runtime state. Three targeted tests red on WORK-0121 and green after correction; 70 affected tests and 141 selected tests pass under controlled Node 22.16.0; strict research helper typecheck and IPC transpilation pass. Five ordinary prompt outputs match WORK-0120 byte-for-byte. Native and live acceptance of WORK-0122 pending. [Report](../scripts/audit/work-0122-general-research-compatibility.md).
+
+## ERR-200 — Stale company research wiring assertion (WORK-0121)
+
+Owner native Electron failed one source assertion at ManualRealSessionFixes2026_06_12.test.mjs:316. WORK-0120 uses the typed searchResearch route and shared rankResearchSources; the old regex expected the compatibility-only pre-change call and results.filter. Updated the same wiring test, preserving deadline/abort and source grounding checks and adding current consent and provider pins. Reproduced before; affected controlled suite 67/67 after. Native rerun pending.
+
+## ERR-198 / ERR-199 — Research enablement and verification limits (WORK-0120)
+
+ERR-198: baseline company resolver was intentionally null and the UI advertised AI-only fallback and speculative dossier categories. The explicitly confirmed user-key search now returns cited snippets and truthful failure states, not unsupported ratings. ERR-199: native Electron/esbuild dependencies unavailable in isolated archive; first engine test load failed at native SQLite/Electron, then pure engine checks passed with fail-on-use unavailable module guards. Native acceptance remains open. [WORK-0120 research checkpoint](../scripts/audit/work-0120-public-research.md).
+
+
 ## ERR-197 — Prepared source revision and scope (WORK-0119)
 
 A prepared session could read newer mode references than the selected revision, and a shared source ID could expose an unselected project descriptor. Preparation now compares revision hashes, rejects stale starts, and narrows the canonical request to the selected projects. Two new regressions failed before and passed after. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).

@@ -1,3 +1,4 @@
+import { hasPublicResearchGrant, formatPublicResearchResult } from './PublicResearchRequest';
 import { parseSavedMemoryQuery } from '../memory/RetainedMemoryTypes';
 import { deterministicChatResponse } from './DeterministicChatResponse';
 import { freezeAnswerRequest } from './AnswerRequest';
@@ -154,7 +155,10 @@ export class SneakPeekIntelligenceEngine {
               && /\b(?:project|projects|repo|repository|codebase|compare|explain|describe|meant)\b/i.test(request.manualQuestion ?? request.userMessage));
         const memoryResponse = result.diagnostics.localMemoryRecall ? engine.localMemoryResponse?.(request)
           ?? 'Saved memory is unavailable for this request.' : undefined;
-        const directResponse = memoryResponse ?? (englishClarification
+        const researchResponse = request.publicResearchQuery !== undefined
+          ? hasPublicResearchGrant(request) ? formatPublicResearchResult(result) : 'Public research was not authorized for this request.'
+          : undefined;
+        const directResponse = researchResponse ?? memoryResponse ?? (englishClarification
           ? 'Which project do you mean? Please specify its exact name before I use its project information.'
           : missingProjectClaim
           ? 'I don’t have an authorized source for that project or the stated result. Share the project notes or measurement and I can help explain what changed.'
@@ -171,7 +175,7 @@ export class SneakPeekIntelligenceEngine {
           || result.contextPlan.requiredSources.some(source => source === 'profile' || source === 'project_knowledge'));
         // Claims about an actual choice or a quantified achievement can cause
         // harm if the provider's premise is wrong. Hold only those turns.
-        const reviewBeforeDisplay = memoryResponse === undefined && !result.contextPlan.ambiguousProject && (result.prompt.includedSections?.includes('project_decision_policy')
+        const reviewBeforeDisplay = researchResponse === undefined && memoryResponse === undefined && !result.contextPlan.ambiguousProject && (result.prompt.includedSections?.includes('project_decision_policy')
           || (grounded && quantifiedQuestion && !missingProjectClaim));
         for await (const chunk of providerStream) {
           if (request.cancellationSignal?.aborted) break;
@@ -190,7 +194,7 @@ export class SneakPeekIntelligenceEngine {
           || (item.canonicalSource === 'profile' && request.activeContext?.profileProjectName)).map(item => item.text);
         const namedProject = Boolean(request.activeContext?.projectName
           && request.activeContext.projectSourceIds !== undefined);
-        const findings = memoryResponse === undefined && completed && result.responsePlan.kind !== 'coding' && !request.action && !request.documentDraft
+        const findings = researchResponse === undefined && memoryResponse === undefined && completed && result.responsePlan.kind !== 'coding' && !request.action && !request.documentDraft
           ? inspectAnswerQuality({
               question: result.resolvedQuestion, answer: text, grounded,
               candidate: result.responsePlan.candidateVoice === true,
@@ -362,17 +366,17 @@ export class SneakPeekIntelligenceEngine {
 
     stages.push('plan-retrieval');
     pipelineStages.push('RetrievalCoordinator');
-    const retrievalQuery = contextPlan.requiredSources.includes('project_knowledge')
+    const retrievalQuery = request.publicResearchQuery ?? (contextPlan.requiredSources.includes('project_knowledge')
       ? projectRetrievalQuery(turnUnderstanding.question || resolvedQuestion, request.activeContext?.projectName, request.activeContext?.projectSourceIds)
       : request.retrievalScope
         ? meetingRetrievalQuery(turnUnderstanding.question || resolvedQuestion)
-        : turnUnderstanding.question || resolvedQuestion;
+        : turnUnderstanding.question || resolvedQuestion);
     const retrievalPlan = this.planRetrieval(retrievalQuery, contextPlan);
 
     if (lifecycle?.state === 'PLANNING') lifecycle.transition('RETRIEVING', 'context plan created; retrieval started');
     endStage('plan');
     stages.push('retrieve');
-    const localMemoryRecall = Boolean(this.localMemoryResponse && !request.repair && !request.action
+    const localMemoryRecall = Boolean(request.publicResearchQuery === undefined && this.localMemoryResponse && !request.repair && !request.action
       && !request.documentDraft && !request.screenContext
       && (request.surface === 'manual-chat' || request.retrievalScope?.kind === 'global-meetings' || request.retrievalScope?.kind === 'meeting')
       && parseSavedMemoryQuery(originalQuestion));
@@ -465,6 +469,7 @@ export class SneakPeekIntelligenceEngine {
   pinRequest(request:SneakPeekIntelligenceRequest):SneakPeekIntelligenceRequest {return freezeAnswerRequest(this.withPreferences(request));}
 
   private withPreferences(request:SneakPeekIntelligenceRequest):SneakPeekIntelligenceRequest {
+    if (request.publicResearchQuery !== undefined) return request;
     const mode=request.activeContext?.modeTemplateType;
     const p=request.activeContext?.sessionPreferences??this.preferences?.();
     if(['coding-dsa','cs-fundamentals'].includes(mode??'')){

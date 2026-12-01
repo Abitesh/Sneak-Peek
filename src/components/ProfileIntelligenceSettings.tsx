@@ -4,7 +4,7 @@ import { ProjectsPanel } from './ProjectsPanel';
 import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import {
     X, RefreshCw, Upload, Briefcase, Trash2, Check, Globe,
-    Building2, Search, AlertCircle, AlertTriangle, Gift, Info, Star, Sparkles,
+    Building2, Search, AlertCircle, AlertTriangle, Gift, Info, Sparkles,
     User, CheckCircle, Paperclip, FileText,
     GraduationCap, FolderKanban, Layers, Mail, MessageSquare, Target,
 } from 'lucide-react';
@@ -552,22 +552,6 @@ const PI_CSS = `
     }
 `;
 
-// ─── StarRating ───────────────────────────────────────────────────────────────
-const StarRating = ({ value, size = 11 }: { value: number; size?: number }) => {
-    const clamped = Math.min(5, Math.max(0, value ?? 0));
-    const rounded = Math.round(clamped * 2) / 2;
-    const full = Math.floor(rounded);
-    const half = rounded - full === 0.5;
-    const empty = 5 - full - (half ? 1 : 0);
-    return (
-        <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-            {Array.from({ length: full }).map((_, i) => <Star key={`f${i}`} size={size} style={{ color: '#facc15', fill: '#facc15' }} />)}
-            {half && <Star size={size} style={{ color: '#facc15', fill: 'rgba(250,204,21,0.4)' }} />}
-            {Array.from({ length: empty }).map((_, i) => <Star key={`e${i}`} size={size} style={{ color: 'rgba(255,255,255,0.15)', fill: 'transparent' }} />)}
-        </span>
-    );
-};
-
 // ─── Divider ──────────────────────────────────────────────────────────────────
 const Divider = () => (
     <div style={{ height: 1, background: 'var(--pi-border)', margin: '24px 0' }} />
@@ -856,7 +840,9 @@ export function ProfileIntelligenceSettings({
     // Company
     const [companyResearching, setCompanyResearching] = useState(false);
     const [companyDossier, setCompanyDossier] = useState<any>(null);
-    const [companySearchQuotaExhausted, setCompanySearchQuotaExhausted] = useState(false);
+    const [companyResearchError, setCompanyResearchError] = useState('');
+    const companyResearchEpoch = useRef(0);
+    const activeCompanyName = profileData?.activeJD?.company?.trim();
 
     // Cover Letter
     const [coverLetter, setCoverLetter] = useState<any>(null);
@@ -903,30 +889,34 @@ export function ProfileIntelligenceSettings({
         window.electronAPI?.profileGetProfile?.().then((data: any) => {
             setProfileData(data);
             if (data?.coverLetter) setCoverLetter(data.coverLetter);
-            // Rehydrate the cached company-research dossier on mount so it persists
-            // across app restarts (engine saves every successful research to the
-            // company_dossiers table; we just surface what's already on disk).
-            // Normalize: profileGetCompanyDossier returns the wrapper { dossier,
-            // sources, last_checked }; getProfileData's payload carries the inner
-            // dossier directly. Unwrap so the Company Intel panel always sees the
-            // inner dossier shape — required by the live-search vs LLM-only branch.
-            if (data?.companyDossier) {
-                const cd = data.companyDossier;
-                setCompanyDossier(cd?.dossier ?? cd);
-            }
-            // Fallback path — if the full profile payload's companyDossier is
-            // missing for any reason (cache race, schema mismatch), fetch it
-            // directly off disk via the dedicated channel.
-            if (!data?.companyDossier) {
-                window.electronAPI?.profileGetCompanyDossier?.().then(d => {
-                    if (d) setCompanyDossier(d?.dossier ?? d);
-                }).catch(() => {});
-            }
         }).catch(() => {});
         window.electronAPI?.getStoredCredentials?.().then((creds: any) => {
-            if (creds?.hasTavilyKey) setHasStoredTavilyKey(true);
+            setHasStoredTavilyKey(!!creds?.hasTavilyKey);
         }).catch(() => {});
     }, []);
+
+    useEffect(() => {
+        const epoch = ++companyResearchEpoch.current;
+        setCompanyDossier(null); setCompanyResearchError(''); setCompanyResearching(false);
+        if (activeCompanyName && hasStoredTavilyKey) {
+            window.electronAPI?.profileGetCompanyDossier?.().then(d => {
+                if (companyResearchEpoch.current === epoch && d) setCompanyDossier(d.dossier ?? d);
+            }).catch(() => {});
+        }
+        return () => { companyResearchEpoch.current++; void window.electronAPI?.profileCancelCompanyResearch?.().catch(() => {}); };
+    }, [activeCompanyName, hasStoredTavilyKey]);
+    useEffect(() => window.electronAPI?.onCredentialsChanged?.(() => {
+        companyResearchEpoch.current++;
+        setCompanyDossier(null); setCompanyResearching(false); setCompanyResearchError('');
+        void window.electronAPI?.profileCancelCompanyResearch?.().catch(() => {});
+        void window.electronAPI?.getStoredCredentials?.().then(creds => setHasStoredTavilyKey(!!creds?.hasTavilyKey)).catch(() => {});
+    }), []);
+    useEffect(() => {
+        if (!companyDossier) return;
+        const expiry = Date.parse(companyDossier.research_timestamp) + 600000;
+        const timer = setTimeout(() => setCompanyDossier(null), Math.max(0, Math.min(600000, expiry - Date.now()) || 0));
+        return () => clearTimeout(timer);
+    }, [companyDossier]);
 
     // Finalize an ADOPTED ingest. Only runs for uploads this mount inherited —
     // when doResumeUpload/doJdUpload own the request their awaited promise
@@ -1080,16 +1070,21 @@ export function ProfileIntelligenceSettings({
         await doJdUpload(fileResult.filePath);
     };
 
-    const doCompanyResearch = async () => {
-        const company = profileData?.activeJD?.company;
-        if (!company) return;
-        setCompanyResearching(true); setCompanySearchQuotaExhausted(false);
+    const doCompanyResearch = async (refresh = false) => {
+        if (!activeCompanyName) return;
+        const epoch = ++companyResearchEpoch.current;
+        setCompanyResearching(true); setCompanyResearchError(''); setCompanyDossier(null);
         try {
-            const result = await window.electronAPI?.profileResearchCompany?.(company);
+            const result = await window.electronAPI?.profileResearchCompany?.(activeCompanyName, refresh);
+            if (companyResearchEpoch.current !== epoch) return;
             if (result?.success && result.dossier) setCompanyDossier(result.dossier);
-            if (result?.searchQuotaExhausted) setCompanySearchQuotaExhausted(true);
-        } catch { /**/ }
-        finally { setCompanyResearching(false); }
+            else setCompanyResearchError(result?.error ?? 'Public research is unavailable.');
+        } catch { if (companyResearchEpoch.current === epoch) setCompanyResearchError('Public research is unavailable.'); }
+        finally { if (companyResearchEpoch.current === epoch) setCompanyResearching(false); }
+    };
+    const cancelCompanyResearch = () => {
+        companyResearchEpoch.current++; setCompanyResearching(false); setCompanyResearchError('Research cancelled.');
+        void window.electronAPI?.profileCancelCompanyResearch?.().catch(() => {});
     };
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -1692,12 +1687,12 @@ export function ProfileIntelligenceSettings({
                 <h3 className="pi-section-label" style={{ margin: 0 }}>Tavily Search API</h3>
                 {hasStoredTavilyKey && (
                     <span style={{ fontSize: 10, fontWeight: 700, color: '#22c55e', padding: '2px 7px', borderRadius: 4, background: 'rgba(34,197,94,0.10)', border: '1px solid rgba(34,197,94,0.20)', display: 'flex', alignItems: 'center', gap: 3 }}>
-                        <Check size={9} strokeWidth={2.5} /> Connected
+                        <Check size={9} strokeWidth={2.5} /> Key saved
                     </span>
                 )}
             </div>
             <p style={{ fontSize: 12, color: 'var(--pi-secondary)', margin: '0 0 16px', lineHeight: 1.6 }}>
-                Powers live web search for company research. If not provided, LLM general knowledge is used (may be outdated).
+                Enables explicitly confirmed public searches using your Tavily account. Searches may consume credits. There is no automatic AI-only fallback. In General manual chat, use <code>Research: public topic</code>.
             </p>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
                 <label style={{ fontSize: 11, fontWeight: 600, color: 'var(--pi-secondary)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>API Key</label>
@@ -1726,8 +1721,8 @@ export function ProfileIntelligenceSettings({
                     setTavilyError(''); setTavilySaving(true);
                     try {
                         const result = await window.electronAPI?.setTavilyApiKey?.(tavilyApiKey.trim());
-                        if (result && !result.success) { setTavilyError(result.error ?? 'Failed to save API key.'); }
-                        else { setHasStoredTavilyKey(true); setTavilyApiKey(''); }
+                        if (!result?.success) { setTavilyError(result?.error ?? 'Failed to save API key.'); }
+                        else { setHasStoredTavilyKey(true); setTavilyApiKey(''); setCompanyDossier(null); }
                     } catch (e: any) { setTavilyError(e?.message ?? 'Unexpected error.'); }
                     finally { setTavilySaving(false); }
                 }}
@@ -1748,441 +1743,32 @@ export function ProfileIntelligenceSettings({
     );
 
     const renderCompany = () => {
-        const hasJD = !!profileData?.hasActiveJD;
-        const companyName = profileData?.activeJD?.company?.trim();
-
-        // Header is always shown (Cover Letter parity) — empty-state cards
-        // render below it instead of replacing it. Company research keys off
-        // the active JD's company, not the resume.
-        const loaded = !!companyDossier;
-        return (
-            <>
-                {/* Header — Refresh pill sits next to the title once the dossier is
-                    loaded (Cover Letter parity). In the empty state, the CTA stays
-                    inline inside its own card via the "Research Now" button below. */}
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-                    <div>
-                        <h3 className="pi-section-label" style={{ margin: 0 }}>Company Intel</h3>
-                        <p style={{ fontSize: 12, color: 'var(--pi-secondary)', margin: '4px 0 0', lineHeight: 1.5 }}>
-                            {companyName
-                                ? <>Culture, salary, hiring signal and interview difficulty for {companyName}.</>
-                                : <>Culture, salary, hiring signal and interview difficulty for the target company.</>}
-                        </p>
-                    </div>
-                    {loaded && (
-                        <button className="pi-pill-btn pi-press" disabled={companyResearching} onClick={doCompanyResearch}>
-                            <RefreshCw size={12} className={companyResearching ? 'pi-spinner' : ''} />
-                            {companyResearching ? 'Refreshing' : 'Refresh'}
-                        </button>
-                    )}
+        const excerpts = Array.isArray(companyDossier?.source_excerpts) ? companyDossier.source_excerpts : [];
+        return <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                <div><h3 className="pi-section-label" style={{ margin: 0 }}>Company Intel</h3>
+                    <p style={{ fontSize: 12, color: 'var(--pi-secondary)', margin: '4px 0 0' }}>
+                        {activeCompanyName ? `Public research for ${activeCompanyName}` : 'Research the company in your active job description.'}
+                    </p>
                 </div>
-
-                {/* No JD — surface this as its own card so the header still reads
-                    (Cover Letter parity), but the user gets a clear next step. */}
-                {!hasJD && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '32px 24px', border: '1px dashed var(--pi-border)', borderRadius: 12, gap: 12 }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 20, background: 'var(--pi-accent-subtle)', border: '1px solid var(--pi-badge-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Building2 size={18} style={{ color: 'var(--pi-accent-icon)' }} />
-                        </div>
-                        <div>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--pi-primary)', marginBottom: 4 }}>No job description yet</div>
-                            <div style={{ fontSize: 12, color: 'var(--pi-secondary)', lineHeight: 1.6, maxWidth: 260 }}>
-                                Upload a job description in <strong style={{ color: 'var(--pi-primary)' }}>Identity</strong> so I can research the target company.
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {/* JD present but no company name extracted — same pattern: header
-                    stays, the missing-name card explains the gap. */}
-                {hasJD && !companyName && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '32px 24px', border: '1px dashed var(--pi-border)', borderRadius: 12, gap: 12 }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 20, background: 'var(--pi-accent-subtle)', border: '1px solid var(--pi-badge-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Building2 size={18} style={{ color: 'var(--pi-accent-icon)' }} />
-                        </div>
-                        <div>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--pi-primary)', marginBottom: 4 }}>Company name not detected</div>
-                            <div style={{ fontSize: 12, color: 'var(--pi-secondary)', lineHeight: 1.6, maxWidth: 260 }}>
-                                Your JD didn't name a company clearly. Re-upload a JD with the company in the first few lines, or ask for company research directly.
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-                {companySearchQuotaExhausted && (
-                    <div style={{ display: 'flex', gap: 8, padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', marginBottom: 12, fontSize: 11, color: '#f59e0b', lineHeight: 1.5 }}>
-                        <span style={{ flexShrink: 0 }}>⚠</span>
-                        Web search credits exhausted — showing AI-only research.
-                    </div>
-                )}
-                {!companyDossier && !companyResearching && companyName && (
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', padding: '32px 24px', border: '1px dashed var(--pi-border)', borderRadius: 12, gap: 12 }}>
-                        <div style={{ width: 40, height: 40, borderRadius: 20, background: 'var(--pi-accent-subtle)', border: '1px solid var(--pi-badge-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                            <Building2 size={18} style={{ color: 'var(--pi-accent-icon)' }} />
-                        </div>
-                        <div>
-                            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--pi-primary)', marginBottom: 4 }}>Ready to research</div>
-                            <div style={{ fontSize: 12, color: 'var(--pi-secondary)', lineHeight: 1.6, maxWidth: 260 }}>
-                                Hiring strategy, interview focus, salary signals and culture for <strong style={{ color: 'var(--pi-primary)' }}>{companyName}</strong>.
-                            </div>
-                        </div>
-                        <button
-                            className="pi-pill-btn pi-press"
-                            style={{ color: 'var(--pi-cta-accent-text)', borderColor: 'var(--pi-cta-accent-border)', background: 'var(--pi-accent-subtle)', fontWeight: 600, padding: '8px 20px' }}
-                            onClick={doCompanyResearch}
-                        >
-                            Research Now
-                        </button>
-                    </div>
-                )}
-                {companyResearching && companyName && (
-                    <div className="pi-cascade" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                        {/* Work Culture skeleton — overall rating + 4 sub-ratings grid.
-                            Card shell is solid (no pulse); only the inner text placeholders breathe. */}
-                        <div>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Work Culture</div>
-                            <div style={{ border: '1px solid var(--pi-border)', borderRadius: 8, padding: '12px 14px' }}>
-                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid var(--pi-border)' }}>
-                                    <div className="pi-skeleton" style={{ height: 18, width: 64, borderRadius: 4 }} />
-                                    <div className="pi-skeleton" style={{ height: 14, width: 70, borderRadius: 4 }} />
-                                </div>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 16px' }}>
-                                    {[1, 2, 3, 4].map(i => (
-                                        <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                            <div className="pi-skeleton" style={{ height: 9, width: 80, borderRadius: 3 }} />
-                                            <div className="pi-skeleton" style={{ height: 9, width: 56, borderRadius: 3 }} />
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Salary Estimates skeleton — list of role rows */}
-                        <div>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Salary Estimates</div>
-                            <div style={{ border: '1px solid var(--pi-border)', borderRadius: 8, overflow: 'hidden' }}>
-                                {[1, 2].map(i => (
-                                    <div key={i} style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                                        padding: '10px 14px',
-                                        borderBottom: i < 1 ? '1px solid var(--pi-border)' : 'none',
-                                    }}>
-                                        <div className="pi-skeleton" style={{ height: 10, width: 180, borderRadius: 3 }} />
-                                        <div className="pi-skeleton" style={{ height: 10, width: 120, borderRadius: 3 }} />
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Hiring Strategy skeleton — prose block.
-                            Card shell solid, 3 line placeholders inside breathe like real text lines. */}
-                        <div>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Hiring Strategy</div>
-                            <div style={{ border: '1px solid var(--pi-border)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                <div className="pi-skeleton" style={{ height: 9, width: '95%', borderRadius: 3 }} />
-                                <div className="pi-skeleton" style={{ height: 9, width: '88%', borderRadius: 3 }} />
-                                <div className="pi-skeleton" style={{ height: 9, width: '60%', borderRadius: 3 }} />
-                            </div>
-                        </div>
-
-                        {/* Interview Focus skeleton — prose block + difficulty bar */}
-                        <div>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Interview Focus</div>
-                            <div style={{ borderRadius: 8, border: '1px solid var(--pi-border)', padding: '10px 12px' }}>
-                                <div className="pi-skeleton" style={{ height: 10, width: '95%', borderRadius: 3, marginBottom: 6 }} />
-                                <div className="pi-skeleton" style={{ height: 10, width: '70%', borderRadius: 3 }} />
-                                <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pi-border)' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                        <div className="pi-skeleton" style={{ height: 9, width: 56, borderRadius: 3 }} />
-                                        <div className="pi-skeleton" style={{ height: 10, width: 48, borderRadius: 3 }} />
-                                    </div>
-                                    <div style={{ height: 6, borderRadius: 3, background: 'var(--pi-btn-bg)', overflow: 'hidden' }}>
-                                        <div className="pi-skeleton" style={{ height: '100%', width: '60%', borderRadius: 3 }} />
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Benefits skeleton — chip-row */}
-                        <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                <Gift size={11} style={{ color: '#22c55e' }} />
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Benefits</div>
-                            </div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                {[1, 2, 3, 4].map(i => (
-                                    <div key={i} className="pi-skeleton" style={{ height: 22, width: 60 + (i * 12), borderRadius: 20 }} />
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Core Values skeleton — chip-row (purple pills like the real section) */}
-                        <div>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Core Values</div>
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                {[1, 2, 3].map(i => (
-                                    <div key={i} className="pi-skeleton" style={{ height: 22, width: 70 + (i * 14), borderRadius: 20 }} />
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Common Complaints skeleton — prose-card stack */}
-                        <div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                                <AlertCircle size={11} style={{ color: '#fb923c' }} />
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>Common Complaints</div>
-                            </div>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                {[1, 2].map(i => (
-                                    <div key={i} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--pi-border)' }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <div className="pi-skeleton" style={{ height: 11, width: 90, borderRadius: 3 }} />
-                                            <div className="pi-skeleton" style={{ height: 9, width: 50, borderRadius: 3 }} />
-                                        </div>
-                                        <div className="pi-skeleton" style={{ height: 9, width: '90%', borderRadius: 3, marginBottom: 4 }} />
-                                        <div className="pi-skeleton" style={{ height: 9, width: '70%', borderRadius: 3 }} />
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Recent News skeleton — prose block.
-                            Card shell solid, two line placeholders breathe like real text lines. */}
-                        <div>
-                            <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-tertiary)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Recent News</div>
-                            <div style={{ border: '1px solid var(--pi-border)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                <div className="pi-skeleton" style={{ height: 9, width: '90%', borderRadius: 3 }} />
-                                <div className="pi-skeleton" style={{ height: 9, width: '70%', borderRadius: 3 }} />
-                            </div>
-                        </div>
-
-                        {/* Source-of-truth disclaimer — green "Scraped / Live Web Data" when
-                            Tavily ran, amber "LLM-Generated / Training Data Only" otherwise. */}
-                        <div style={{ border: '1px solid var(--pi-badge-border)', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
-                            <div className="pi-skeleton" style={{ height: 11, width: 11, borderRadius: '50%', flexShrink: 0 }} />
-                            <div className="pi-skeleton" style={{ height: 9, width: '70%', borderRadius: 3 }} />
-                        </div>
-                    </div>
-                )}
-                {companyDossier && !companyResearching && companyName && (
-                    <div className="pi-cascade" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                        {companyDossier.culture_ratings && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Work Culture</div>
-                                <div style={{ border: '1px solid var(--pi-border)', borderRadius: 8, padding: '12px 14px' }}>
-                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, paddingBottom: 10, borderBottom: '1px solid var(--pi-border)' }}>
-                                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-                                            <span style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-0.03em', lineHeight: 1, color: 'var(--pi-hero)', fontVariantNumeric: 'tabular-nums' }}>{companyDossier.culture_ratings.overall?.toFixed(1)}</span>
-                                            <span style={{ fontSize: 14, color: 'var(--pi-tertiary)' }}> / 5</span>
-                                        </div>
-                                        <StarRating value={companyDossier.culture_ratings.overall} size={14} />
-                                    </div>
-                                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 16px' }}>
-                                        {[
-                                            { label: 'Work-Life Balance', key: 'work_life_balance' },
-                                            { label: 'Career Growth', key: 'career_growth' },
-                                            { label: 'Compensation', key: 'compensation' },
-                                            { label: 'Management', key: 'management' },
-                                        ].map(({ label, key }) => {
-                                            const val = typeof (companyDossier.culture_ratings as any)[key] === 'number' ? (companyDossier.culture_ratings as any)[key] : 0;
-                                            return val > 0 ? (
-                                                <div key={key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                                    <span style={{ fontSize: 12, color: 'var(--pi-primary)', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
-                                                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                                                        <StarRating value={val} size={11} />
-                                                        <span style={{ fontSize: 12, color: 'var(--pi-secondary)', fontWeight: 500 }}>{val.toFixed(1)}</span>
-                                                    </div>
-                                                </div>
-                                            ) : null;
-                                        })}
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                        {companyDossier.salary_estimates?.length > 0 && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Salary Estimates</div>
-                                <div style={{ border: '1px solid var(--pi-border)', borderRadius: 8, overflow: 'hidden' }}>
-                                    {companyDossier.salary_estimates.map((s: any, i: number) => {
-                                        // Confidence is now encoded by the amount's color + weight
-                                        // instead of a separate badge that gets orphaned when the row
-                                        // is long. high = solid, medium = 65% opacity, low = 45%.
-                                        const confOpacity = s.confidence === 'high' ? 1 : s.confidence === 'medium' ? 0.65 : 0.45;
-                                        return (
-                                            <div key={i} style={{
-                                                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-                                                padding: '10px 14px',
-                                                borderBottom: i < companyDossier.salary_estimates.length - 1 ? '1px solid var(--pi-border)' : 'none',
-                                            }}>
-                                                <span style={{ fontSize: 12, color: 'var(--pi-primary)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                                    {s.title} <span style={{ color: 'var(--pi-tertiary)' }}>({s.location})</span>
-                                                </span>
-                                                <span style={{
-                                                    fontSize: 12, fontWeight: 700,
-                                                    color: '#22c55e',
-                                                    opacity: confOpacity,
-                                                    flexShrink: 0, fontVariantNumeric: 'tabular-nums' as const,
-                                                }}>
-                                                    {s.currency} {s.min?.toLocaleString()} – {s.max?.toLocaleString()}
-                                                </span>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
-                        )}
-                        {companyDossier.hiring_strategy && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Hiring Strategy</div>
-                                <p style={{ fontSize: 12, color: 'var(--pi-secondary)', margin: 0, lineHeight: 1.6, padding: '10px 12px', borderRadius: 8, background: 'var(--pi-btn-bg)', border: '1px solid var(--pi-border)' }}>
-                                    {companyDossier.hiring_strategy}
-                                </p>
-                            </div>
-                        )}
-                        {companyDossier.interview_focus && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Interview Focus</div>
-                                <p style={{ fontSize: 12, color: 'var(--pi-secondary)', margin: 0, lineHeight: 1.6, padding: '10px 12px', borderRadius: 8, background: 'var(--pi-btn-bg)', border: '1px solid var(--pi-border)' }}>
-                                    {companyDossier.interview_focus}
-                                    {/* Difficulty progress bar — sits inline at the bottom of the
-                                        description card so the rating lives with the text it qualifies.
-                                        Fill % = (level index + 1) / 4 * 100. Track is muted, filled
-                                        portion is the level's accent color. Active level label
-                                        (Easy / Medium / Hard / Extreme) is shown in the header row
-                                        above the bar — no per-step labels under the bar. */}
-                                    {companyDossier.interview_difficulty && (() => {
-                                        const LEVEL: Array<{ key: string; label: string; color: string }> = [
-                                            { key: 'easy',      label: 'Easy',    color: '#22c55e' },
-                                            { key: 'medium',    label: 'Medium',  color: '#f59e0b' },
-                                            { key: 'hard',      label: 'Hard',    color: '#fb923c' },
-                                            { key: 'very_hard', label: 'Extreme', color: '#ef4444' },
-                                        ];
-                                        const idx = LEVEL.findIndex(l => l.key === companyDossier.interview_difficulty);
-                                        const current = idx >= 0 ? LEVEL[idx] : LEVEL[1];
-                                        const fillPct = idx >= 0 ? ((idx + 1) / LEVEL.length) * 100 : 50;
-                                        return (
-                                            <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--pi-border)' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                                    <span style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--pi-tertiary)' }}>Difficulty</span>
-                                                    <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: current.color }}>{current.label}</span>
-                                                </div>
-                                                <div style={{ position: 'relative', height: 6, borderRadius: 3, background: 'var(--pi-btn-bg)', overflow: 'hidden' }}>
-                                                    <div style={{
-                                                        position: 'absolute', top: 0, bottom: 0, left: 0,
-                                                        width: `${fillPct}%`,
-                                                        background: current.color,
-                                                        borderRadius: 3,
-                                                        transition: 'width 360ms cubic-bezier(0.23, 1, 0.32, 1)',
-                                                    }} />
-                                                </div>
-                                            </div>
-                                        );
-                                    })()}
-                                </p>
-                            </div>
-                        )}
-                        {companyDossier.benefits?.length > 0 && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Benefits</div>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                    {companyDossier.benefits.map((b: string, i: number) => (
-                                        <span key={i} style={{ fontSize: 11, color: '#34d399', padding: '3px 10px', borderRadius: 20, background: 'rgba(52,211,153,0.08)', border: '1px solid rgba(52,211,153,0.18)' }}>{b}</span>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        {companyDossier.core_values?.length > 0 && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Core Values</div>
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                    {companyDossier.core_values.map((v: string, i: number) => (
-                                        <span key={i} style={{ fontSize: 11, color: 'var(--pi-badge-text)', padding: '3px 10px', borderRadius: 20, background: 'var(--pi-accent-subtle)', border: '1px solid var(--pi-badge-border)' }}>{v}</span>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        {companyDossier.critics?.length > 0 && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Common Complaints</div>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                                    {companyDossier.critics.map((c: any, i: number) => (
-                                        <div key={i} style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--pi-btn-bg)', border: '1px solid var(--pi-border)' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
-                                                <span style={{ fontSize: 11, fontWeight: 600, color: '#fb923c' }}>{c.category}</span>
-                                                <span style={{ fontSize: 9, fontWeight: 700, textTransform: 'uppercase', color: 'var(--pi-tertiary)' }}>{c.frequency}</span>
-                                            </div>
-                                            <p style={{ fontSize: 11, color: 'var(--pi-secondary)', margin: 0, lineHeight: 1.5 }}>{c.complaint}</p>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                        {companyDossier.recent_news && (
-                            <div>
-                                <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--pi-hero)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Recent News</div>
-                                <p style={{ fontSize: 12, color: 'var(--pi-secondary)', margin: 0, lineHeight: 1.6, padding: '10px 12px', borderRadius: 8, background: 'var(--pi-btn-bg)', border: '1px solid var(--pi-border)' }}>
-                                    {companyDossier.recent_news}
-                                </p>
-                            </div>
-                        )}
-                        {(() => {
-                            // Two truths about a Company Intel dossier:
-                            //   1. dossier.sources.length > 0  → live web scrape ran
-                            //      (Tavily hit, page text fetched, LLM summarized over real URLs).
-                            //   2. dossier.sources.length === 0 → LLM-only dossier
-                            //      (no search provider, quota exhausted, OR all searches returned empty).
-                            // The disclaimer must reflect which world the user is reading.
-                            const sourcesLen: number = Array.isArray(companyDossier?.sources)
-                                ? companyDossier.sources.length
-                                : 0;
-                            const isLive = sourcesLen > 0;
-                            const accent = isLive ? '#34d399' : '#f59e0b';
-                            const accentBg = isLive ? 'rgba(52,211,153,0.12)' : 'rgba(245,158,11,0.12)';
-                            const accentBorder = isLive ? 'rgba(52,211,153,0.22)' : 'rgba(245,158,11,0.22)';
-                            const cardBg = isLive ? 'rgba(52,211,153,0.06)' : 'rgba(245,158,11,0.06)';
-                            const cardBorder = isLive ? 'rgba(52,211,153,0.18)' : 'rgba(245,158,11,0.18)';
-                            return (
-                                <div style={{
-                                    display: 'flex', alignItems: 'flex-start', gap: 10,
-                                    padding: '12px 14px', borderRadius: 'var(--pi-r-md)',
-                                    background: cardBg, border: `1px solid ${cardBorder}`,
-                                }}>
-                                    <span style={{
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        width: 24, height: 24, borderRadius: 'var(--pi-r-sm)',
-                                        background: accentBg, color: accent, flexShrink: 0,
-                                    }}>
-                                        <AlertTriangle size={12} strokeWidth={2.25} />
-                                    </span>
-                                    <div style={{ minWidth: 0, flex: 1 }}>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-                                            <span style={{
-                                                fontSize: 9, fontWeight: 700, letterSpacing: '0.08em',
-                                                textTransform: 'uppercase' as const,
-                                                color: accent,
-                                                padding: '1px 6px', borderRadius: 999,
-                                                background: accentBg,
-                                                border: `1px solid ${accentBorder}`,
-                                            }}>{isLive ? 'Scraped' : 'LLM-Generated'}</span>
-                                            <span style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.08em', color: 'var(--pi-secondary)' }}>
-                                                {isLive ? 'Live Web Data' : 'Training Data Only'}
-                                            </span>
-                                        </div>
-                                        <p style={{ fontSize: 11.5, color: 'var(--pi-secondary)', margin: 0, lineHeight: 1.55 }}>
-                                            {isLive
-                                                ? 'Compiled from recent web sources. Verify before relying on it.'
-                                                : 'No live search ran — figures come from general knowledge and may be outdated.'}
-                                        </p>
-                                    </div>
-                                </div>
-                            );
-                        })()}
-                    </div>
-                )}
-            </>
-        );
+                {companyResearching ? <button className="pi-pill-btn pi-press" onClick={cancelCompanyResearch}>Cancel</button>
+                    : <button className="pi-pill-btn pi-press" disabled={!activeCompanyName || !hasStoredTavilyKey} onClick={() => void doCompanyResearch(!!companyDossier)}>
+                        <RefreshCw size={12} /> {companyDossier ? 'Refresh' : 'Research Now'}
+                    </button>}
+            </div>
+            {!activeCompanyName && <div className="pi-content-box">Select a job description with a public company name in Identity.</div>}
+            {!hasStoredTavilyKey && <div className="pi-content-box">Save your Tavily key in Tavily Search. No research runs without a confirmed public query.</div>}
+            {companyResearching && <p style={{ fontSize: 12 }} role="status">Waiting for confirmation or searching…</p>}
+            {companyResearchError && <p role="alert" style={{ color: 'var(--pi-danger)', fontSize: 12 }}>{companyResearchError}</p>}
+            <p style={{ fontSize: 12, color: 'var(--pi-secondary)', lineHeight: 1.6 }}>Ranked search-provider excerpts, not verified page contents or AI-generated ratings. Check original sources; publication dates may be unknown. Results are cached for up to ten minutes.</p>
+            {excerpts.map((source: any) => <div key={source.id} className="pi-content-box" style={{ marginBottom: 10, padding: 12, overflowWrap: 'anywhere' }}>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{source.title}</div>
+                <p style={{ fontSize: 12, lineHeight: 1.6 }}>{source.text}</p>
+                <p style={{ fontSize: 11, color: 'var(--pi-secondary)' }}>Published: {source.publishedAt ? String(source.publishedAt).slice(0,10) : 'Unknown'} · Retrieved: {String(source.fetchedAt).slice(0,10)}{companyDossier.cached ? ' (cached)' : ''}</p>
+                {typeof source.url === 'string' && source.url.startsWith('https://') && <button className="pi-pill-btn pi-press" title={source.url} onClick={() => void window.electronAPI?.openExternal?.(source.url)}>Open source</button>}
+            </div>)}
+        </>;
     };
-
 
     const renderCoverLetter = () => {
         const doGenerate = async (regen: boolean) => {

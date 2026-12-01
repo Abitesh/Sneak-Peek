@@ -233,6 +233,7 @@ export function buildEvidencePackFromSneakPeekEvidence(input: {
       case 'recent_conversation':
       case 'longer_conversation': return 'prior_assistant_message';
       case 'rag': return 'meeting_rag_chunk';
+      case 'web_research': return 'public_web_excerpt';
       case 'none': return 'system_instruction';
     }
   };

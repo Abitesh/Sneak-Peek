@@ -56,7 +56,7 @@ const DEFAULT_SYSTEM_INSTRUCTIONS = [
 
 const GROUNDING_SOURCES = new Set<ContextSource>([
   'project_knowledge', 'personal_knowledge', 'profile', 'my_files',
-  'mode_documents', 'structured_knowledge', 'meeting_transcript', 'rag',
+  'mode_documents', 'structured_knowledge', 'meeting_transcript', 'rag', 'web_research',
 ]);
 
 const MISSING_EVIDENCE_INSTRUCTION =

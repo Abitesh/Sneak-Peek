@@ -1203,12 +1203,13 @@ export class CredentialsManager {
         return persisted;
     }
 
-    public setTavilyApiKey(key: string): void {
-        if (this.refuseWriteWhileDegraded('set tavily api key')) return;
-        // Store undefined (not empty string) when removing, so hasKey() checks stay consistent
+    public setTavilyApiKey(key: string): boolean {
+        if (this.refuseWriteWhileDegraded('set tavily api key')) return false;
+        const previous = this.credentials.tavilyApiKey;
         this.credentials.tavilyApiKey = key.trim() || undefined;
-        this.saveCredentials();
+        if (!this.saveCredentials()) { this.credentials.tavilyApiKey = previous; return false; }
         console.log('[CredentialsManager] Tavily API Key updated');
+        return true;
     }
 
     public setSttLanguage(language: string): void {

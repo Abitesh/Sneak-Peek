@@ -24,7 +24,8 @@ export type ContextSource =
   | 'rag'
   | 'screen'
   | 'profile'
-  | 'structured_knowledge';
+  | 'structured_knowledge'
+  | 'web_research';
 
 export type ContextRequirement = 'required' | 'optional' | 'not_required' | 'forbidden';
 

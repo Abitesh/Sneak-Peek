@@ -5,6 +5,8 @@
  * about companies mentioned in job descriptions or interviews.
  */
 
+import { companyResearchQuery, rankResearchSources, RESEARCH_TTL_MS, type ResearchSource } from '../../../electron/services/PublicResearch';
+
 export interface CompanyResearch {
   companyName: string;
   description?: string;
@@ -26,6 +28,7 @@ export interface ResearchResult {
   sources?: string[];
   timestamp?: string;
   confidence?: number;
+  sourceExcerpts?: ResearchSource[];
 }
 
 /**
@@ -61,7 +64,8 @@ export async function searchCompanyInfo(
   let onParentAbort: (() => void) | undefined;
 
   try {
-    const query = `${companyName} company culture technology stack`;
+    const query = companyResearchQuery(companyName);
+    if (!query) return null;
     const abortPromise = new Promise<null>((resolve) => {
       if (options.signal) {
         onParentAbort = () => { controller.abort(); resolve(null); };
@@ -81,30 +85,9 @@ export async function searchCompanyInfo(
 
     // Only cited search hits may ground company claims. A provider returning
     // an unsourced snippet, malformed row or local/file URL is not evidence.
-    const cited = results.filter((row: any) =>
-      typeof row?.text === 'string' && row.text.trim().length > 0
-      && typeof row?.url === 'string' && /^https?:\/\//i.test(row.url));
-    if (cited.length === 0) return null;
-
-    const research: CompanyResearch = {
-      companyName,
-      description: cited[0].text.slice(0, 500),
-      industry: extractIndustry(cited),
-      technologies: extractTechnologies(cited),
-      locations: extractLocations(cited),
-    };
-
-    return {
-      company: companyName,
-      research,
-      sources: [...new Set(cited.map((row: any) => row.url))],
-      timestamp: new Date().toISOString(),
-      confidence: 0.7,
-    };
-  } catch (error: any) {
-    if (!controller.signal.aborted) {
-      console.error('[CompanyResearchEngine] Research failed:', error?.message ?? 'unknown');
-    }
+    const cited = rankResearchSources(query, results);
+    return companyResultFromSources(companyName, cited);
+  } catch {
     return null;
   } finally {
     if (timeout) clearTimeout(timeout);
@@ -112,26 +95,15 @@ export async function searchCompanyInfo(
   }
 }
 
-/**
- * Extract industry from search results
- */
-function extractIndustry(results: any[]): string | undefined {
-  if (!results || results.length === 0) return undefined;
-
-  const text = (results[0]?.text || '').toLowerCase();
-
-  const industries = [
-    'technology', 'fintech', 'healthcare', 'retail', 'manufacturing',
-    'education', 'consulting', 'media', 'energy', 'telecommunications'
-  ];
-
-  for (const industry of industries) {
-    if (text.includes(industry)) {
-      return industry;
-    }
-  }
-
-  return undefined;
+/** Observed snippet terms are not verified employer facts. Keep citations attached. */
+export function companyResultFromSources(companyName: string, cited: ResearchSource[]): ResearchResult | null {
+  if (!cited.length) return null;
+  return {
+    company: companyName,
+    research: { companyName, description: cited[0].text.slice(0,500), technologies: extractTechnologies(cited) },
+    sources: cited.map(row => row.url), timestamp: cited[0].fetchedAt,
+    sourceExcerpts: cited.map(row => ({...row})),
+  };
 }
 
 /**
@@ -151,7 +123,7 @@ function extractTechnologies(results: any[]): string[] {
   for (const result of results || []) {
     const text = (result.text || '').toLowerCase();
     for (const keyword of techKeywords) {
-      if (text.includes(keyword)) {
+      if (new RegExp(`(?:^|[^\\p{L}\\p{N}_])${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:$|[^\\p{L}\\p{N}_])`, 'u').test(text)) {
         tech.add(keyword);
       }
     }
@@ -160,28 +132,10 @@ function extractTechnologies(results: any[]): string[] {
   return Array.from(tech);
 }
 
-/**
- * Extract locations from search results
- */
-function extractLocations(results: any[]): string[] {
-  const locations: Set<string> = new Set();
-  const geoPattern = /(\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)*,?\s(?:[A-Z]{2}|[A-Z][a-z]{1,})\b)/g;
-
-  for (const result of results || []) {
-    // Search-provider rows are untrusted; a concrete string gives match()
-    // a typed RegExpMatchArray and avoids accidental non-text values.
-    const text: string = typeof result?.text === 'string' ? result.text : '';
-    const matches = text.match(geoPattern);
-    if (matches) {
-      matches.forEach(m => locations.add(m.trim()));
-    }
-  }
-
-  return Array.from(locations).slice(0, 5);  // Limit to 5 locations
-}
-
 export class CompanyResearchEngine {
-  private cache: Map<string, ResearchResult> = new Map();
+  private cache = new Map<string, {result: ResearchResult; savedAt: number}>();
+  private provider: unknown;
+  private epoch = 0;
 
   /**
    * Research a company with caching
@@ -192,17 +146,19 @@ export class CompanyResearchEngine {
     useCache: boolean = true,
     options: CompanyResearchOptions = {},
   ): Promise<ResearchResult | null> {
-    if (options.signal?.aborted) return null;
-    if (useCache && this.cache.has(companyName)) {
-      return this.cache.get(companyName) || null;
-    }
+    if (searchProvider !== this.provider) { this.clearCache(); this.provider = searchProvider; }
+    if (options.signal?.aborted || !searchProvider) return null;
+    const epoch = this.epoch;
+    const cached = useCache ? this.getCached(companyName) : undefined;
+    if (cached) return cached;
 
     const result = await searchCompanyInfo(companyName, searchProvider, options);
 
-    if (result && useCache && !options.signal?.aborted) {
-      this.cache.set(companyName, result);
+    if (epoch !== this.epoch || options.signal?.aborted) return null;
+    if (result && useCache) {
+      this.cache.set(companyName, { result: structuredClone(result), savedAt: Date.now() });
+      while (this.cache.size > 32) this.cache.delete(this.cache.keys().next().value!);
     }
-
     return result;
   }
 
@@ -210,14 +166,17 @@ export class CompanyResearchEngine {
    * Clear research cache
    */
   clearCache(): void {
-    this.cache.clear();
+    this.epoch++; this.cache.clear();
   }
 
   /**
    * Get cached research result
    */
   getCached(companyName: string): ResearchResult | undefined {
-    return this.cache.get(companyName);
+    const entry = this.cache.get(companyName);
+    if (!entry) return undefined;
+    if (Date.now() - entry.savedAt >= RESEARCH_TTL_MS || Date.now() < entry.savedAt) { this.cache.delete(companyName); return undefined; }
+    return structuredClone(entry.result);
   }
 }
 

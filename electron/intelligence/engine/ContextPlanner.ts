@@ -1,3 +1,4 @@
+import { planPublicResearch } from './PublicResearchRequest';
 import { isProjectFollowupQuestion, questionNamesResolvedProject } from './ProjectFileScope';
 import { isProjectOnlyProfileRequest, resolveExplicitSourceRequests } from '../context-os/explicitSourceSwitch';
 import { resolveTurnSourceDecision } from '../../llm/turnSourceDecision';
@@ -61,6 +62,7 @@ function available(request: SneakPeekIntelligenceRequest, source: ContextSource,
       return Boolean(request.contextPermissions.profile && (a.profile ?? Boolean(request.activeContext?.profileId)));
     case 'structured_knowledge':
       return Boolean(request.contextPermissions.memory && (a.structuredKnowledge ?? false));
+    case 'web_research': return false; // only the isolated explicit plan may grant research
     case 'none':
       return true;
   }
@@ -88,6 +90,7 @@ function permissionAllows(request: SneakPeekIntelligenceRequest, source: Context
       return request.contextPermissions.profile;
     case 'rag':
       return true;
+    case 'web_research': return false; // only the isolated explicit plan may grant research
     case 'none':
       return true;
   }
@@ -126,6 +129,7 @@ function sourceReason(source: ContextSource, requirement: ContextRequirement, un
  */
 export function planContext(input: ContextPlannerInput): ContextPlan {
   const { request, understanding } = input;
+  if (request.publicResearchQuery !== undefined) return planPublicResearch(request, SOURCES);
   if (request.repair) return request.repair.contextPlan;
   const a = input.availability ?? {};
   const required = new Set<ContextSource>();

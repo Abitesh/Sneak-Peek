@@ -1,5 +1,19 @@
 # Sneak-Peek — current session handoff
 
+
+## WORK-0122 — General research compatibility correction
+
+Owner WORK-0121 native verification: focused 67/67; build, Electron build and typecheck passed; Intelligence 2,366 pass/9 TODO, Electron 9,097 pass/88 skip, Projects & Practice 119 pass, library 394 pass/1 skip (11,976 total, zero failed or cancelled). Owner manual General research was denied; ordinary stack/queue response succeeded; live Tavily, cache, STOP and Company Intel remain unverified. Reproduced the real empty-mode migration and saved mixed/clarify contracts being rejected by the research eligibility gate. Admit those nonexclusive policies only for empty General, retain rejection of custom/strict/private/file modes and explicit attachments, reject required grounding, and surface a specific safe denial reason. No policy writes, new provider operations, model selection or ordinary prompt changes. Exact owner persisted mode state not inspected, so the reproduction is a demonstrated possible cause, not confirmation of the specific runtime state. Apply on WORK-0121, rerun native focused and full suites, then retry exact Research: command and check actual cited excerpts. Do not advance Change 14 until actual research works. Three targeted tests red on WORK-0121 and green after correction; 70 affected tests and 141 selected tests pass under controlled Node 22.16.0; strict research helper typecheck and IPC transpilation pass. Five ordinary prompt outputs match WORK-0120 byte-for-byte. Native and live acceptance of WORK-0122 pending. [Report](../scripts/audit/work-0122-general-research-compatibility.md).
+
+## WORK-0121 — Research wiring regression correction
+
+Keep WORK-0120 applied. Apply the narrow test/docs correction; run the five affected files and full native chain, including Projects & Practice and renderer library (not reached in the first owner run). Do not treat manual search/key saved as verified provider connection. Complete consent, actual search, cache, STOP, ordinary question and Company Intel acceptance separately. No production changes.
+
+## WORK-0120 — Public Research Engine (Change 13, first checkpoint; 2026-12-01)
+
+WORK-0120 is a patch-only Change 13 checkpoint against exact archive commit eb1c54a79035e560d3655c3e99f6bd530e0a7ae0. Apply and run full native tests before committing. Verify user-consented Tavily query, cancel/STOP, cache/key removal, renderer links and Company Intel in a disposable profile; no paid service used in controlled checks. No new synthesis, arbitrary URL fetching or automatic research. V2-05 remains open. [WORK-0120 research checkpoint](../scripts/audit/work-0120-public-research.md).
+
+
 ## WORK-0119 — Phase 3 recovery and final verification (2026-12-01)
 
 All existing staged changes are intact. Review the unstaged scope and renderer corrections with the final test evidence. Record physical speech and approved connected-provider acceptance separately. The matched llama3.2:3b run used identical outbound payloads and answers. The candidate median was 11.07 s to useful paint and 24.23 s to completion, with 1/3 strict quality. V2-05 remains open. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).

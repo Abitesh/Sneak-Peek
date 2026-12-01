@@ -1,3 +1,5 @@
+import { hasPublicResearchGrant } from './PublicResearchRequest';
+import type { ResearchStatus } from '../../services/PublicResearch';
 /**
  * Canonical retrieval execution boundary for Sneak-Peek Intelligence.
  *
@@ -44,6 +46,7 @@ export interface RetrievalSourceOutcome {
   includedCount?: number;
   retrievalBackend?: 'canonical' | 'source-fallback';
   fallbackReason?: 'disabled' | 'empty' | 'error' | null;
+  researchStatus?: ResearchStatus;
 }
 
 export interface RetrievalDecisionTrace {
@@ -120,12 +123,14 @@ function sourcePermissionAllowed(
       return request.contextPermissions.profile;
     case 'rag':
       return request.contextPermissions.generalKnowledge;
+    case 'web_research': return hasPublicResearchGrant(request);
     case 'none':
       return true;
   }
 }
 
 function chooseExecutionSources(plan: ContextPlan): ContextSource[] {
+  if (plan.requiredSources.includes('web_research')) return ['web_research'];
   const required = new Set(plan.requiredSources);
   const chosen: ContextSource[] = [];
 
@@ -278,6 +283,7 @@ export class RetrievalCoordinator {
         source,
         status: result.items.length > 0 ? 'retrieved' : 'empty',
         itemCount: result.items.length,
+        ...(source === 'web_research' && typeof metadata?.researchStatus === 'string' ? {researchStatus:metadata.researchStatus as ResearchStatus} : {}),
         ...(backend === 'canonical' || backend === 'source-fallback' ? { retrievalBackend: backend } : {}),
         ...(reason === 'disabled' || reason === 'empty' || reason === 'error' || reason === null
           ? { fallbackReason: reason } : {}),

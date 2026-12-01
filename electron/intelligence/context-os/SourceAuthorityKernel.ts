@@ -141,6 +141,7 @@ function trustLevelFor(sourceKind: SourceKind): TrustLevel {
     case 'meeting_rag_chunk':
       return 'transcript_observed';
     case 'browser_dom':
+    case 'public_web_excerpt':
       return 'browser_untrusted';
     case 'screen_context':
       return 'screen_untrusted';

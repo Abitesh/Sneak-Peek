@@ -1,5 +1,19 @@
 # Sneak-Peek — agent work log
 
+
+## WORK-0122 — General research compatibility correction (2026-12-01)
+
+Owner WORK-0121 native verification: focused 67/67; build, Electron build and typecheck passed; Intelligence 2,366 pass/9 TODO, Electron 9,097 pass/88 skip, Projects & Practice 119 pass, library 394 pass/1 skip (11,976 total, zero failed or cancelled). Owner manual General research was denied; ordinary stack/queue response succeeded; live Tavily, cache, STOP and Company Intel remain unverified. Reproduced the real empty-mode migration and saved mixed/clarify contracts being rejected by the research eligibility gate. Admit those nonexclusive policies only for empty General, retain rejection of custom/strict/private/file modes and explicit attachments, reject required grounding, and surface a specific safe denial reason. No policy writes, new provider operations, model selection or ordinary prompt changes. Exact owner persisted mode state not inspected, so the reproduction is a demonstrated possible cause, not confirmation of the specific runtime state. Three targeted tests red on WORK-0121 and green after correction; 70 affected tests and 141 selected tests pass under controlled Node 22.16.0; strict research helper typecheck and IPC transpilation pass. Five ordinary prompt outputs match WORK-0120 byte-for-byte. Native and live acceptance of WORK-0122 pending. [Report](../scripts/audit/work-0122-general-research-compatibility.md).
+
+## WORK-0121 — Research wiring regression correction (2026-12-01)
+
+WORK-0120 owner native focused 29/29, builds/typecheck and intelligence 2366/0/9 passed; Electron 9096 pass/1 fail/88 skip. The single obsolete source pin in ManualRealSessionFixes2026_06_12 expected the pre-WORK-0120 company-search call and filter. Updated the same test to cover explicit consent, typed transport deadline/cancellation/source ranking and retained compatibility deadline. Reproduced 0/1 before, 67/67 affected controlled tests after. Test/docs only; native rerun and live Tavily acceptance pending. [Report](../scripts/audit/work-0121-research-wiring-regression.md).
+
+## WORK-0120 — Public Research Engine (Change 13, first checkpoint; 2026-12-01)
+
+Explicit Tavily BYOK research in General manual chat and Company Intel, canonical evidence digest, bounded credential-scoped cache and cancellation. 100 selected controlled passes including 17 new tests; native build blocked by missing esbuild. Five ordinary prompt hashes match the uploaded baseline. [WORK-0120 research checkpoint](../scripts/audit/work-0120-public-research.md).
+
+
 ## WORK-0119 — Phase 3 recovery and final verification (2026-12-01)
 
 Recovered WORK-0114–0118 and preserved all 58 staged files. Added prepared mode-reference revision checks and live revocation, kept shared documents inside the selected project scope, and corrected the Settings portal scope and test inventory. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).

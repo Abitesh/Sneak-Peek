@@ -309,16 +309,41 @@ describe('wiring pins', () => {
             'general technical questions cannot receive a private job description');
     });
     test('live company research is deadline-bounded and source-backed in the active provider', () => {
-        // The deadline moved out of KnowledgeOrchestrator into the shared
-        // CompanyResearchEngine; a `Promise.race([researchPromise, ...])` in
-        // the orchestrator would now duplicate work and create late responses.
+        // WORK-0120 routes the active Tavily provider through the shared typed
+        // research transport. Keep the old compatibility deadline invariant,
+        // and pin the explicit IPC consent and typed route as well. Behavioral
+        // deadline, abort and citation tests live in CompanySearchDeadline2026_11_09
+        // and PublicResearch120, not in these source-level wiring checks.
         const researchSrc = readFileSync(path.resolve(__dirname, '../../../premium/electron/knowledge/CompanyResearchEngine.ts'), 'utf8');
-        assert.match(orchSrc, /await searchCompanyInfo\(company, api\.searchProvider\)/);
+        const transportSrc = readFileSync(path.resolve(__dirname, '../../services/PublicResearch.ts'), 'utf8');
+        const ipcStart = ipcSrc.indexOf("safeHandle('profile:research-company'");
+        assert.ok(ipcStart >= 0);
+        const ipcBody = ipcSrc.slice(ipcStart, ipcSrc.indexOf('safeHandle(', ipcStart + 1));
+        const consent = ipcBody.indexOf('await confirmPublicResearch(event, query, controller.signal)');
+        const dispatch = ipcBody.indexOf('await engine.researchCompanyWithStatus(companyName, refresh === true, controller.signal)');
+        assert.ok(consent >= 0 && dispatch > consent, 'explicit consent precedes provider dispatch');
+        assert.match(ipcBody, /if \(!current\(\)\) return \{success:false,error:researchStatusMessage\('cancelled'\)\}/);
+        const facadeStart = orchSrc.indexOf('async researchCompanyWithStatus(');
+        assert.ok(facadeStart >= 0);
+        const facade = orchSrc.slice(facadeStart, orchSrc.indexOf('async researchCompany(', facadeStart));
+        assert.match(facade, /const provider = api\.searchProvider/);
+        assert.match(facade, /const query = companyResearchQuery\(name\)/);
+        assert.match(facade, /await provider\.searchResearch\(query, \{ refresh, signal \}\)/);
+        assert.match(facade, /if \(signal\?\.aborted \|\| api\.searchProvider !== provider\) return \{status:'cancelled', dossier:null\}/);
+        assert.match(facade, /companyResultFromSources\(name, result\.sources\)/);
+        assert.match(transportSrc, /timer = setTimeout\(\(\) => \{ timedOut = true; c\.abort\(\); \}, timeout\)/);
+        assert.match(transportSrc, /await Promise\.race\(\[operation\(\), deadline\]\)/);
+        assert.match(transportSrc, /signal: c\.signal/);
+        assert.match(transportSrc, /const sources = rankResearchSources\(q, rows, this\.now\(\)\)/);
+        assert.match(transportSrc, /if \(!sources\.length\) return failed\('empty'\)/);
+        assert.match(transportSrc, /const url = safeResearchUrl\(row\.url\)/);
+        assert.match(facade, /await searchCompanyInfo\(name, provider, \{signal\}\)/);
         assert.match(researchSrc, /DEFAULT_COMPANY_RESEARCH_TIMEOUT_MS = 2500/);
         assert.match(researchSrc, /const results = await Promise\.race\(\[search, deadline, abortPromise\]\)/);
         assert.match(researchSrc, /if \(controller\.signal\.aborted \|\| \!Array\.isArray\(results\)\) return null/);
-        assert.match(researchSrc, /const cited = results\.filter/,
-            'company claims must be grounded in actual provider search hits');
+        assert.match(researchSrc, /const cited = rankResearchSources\(query, results\)/);
+        assert.match(researchSrc, /return companyResultFromSources\(companyName, cited\)/);
+        assert.match(researchSrc, /if \(!cited\.length\) return null/);
     });
     test('foreground gate wired: manual begin/end + embedding queue + live indexer yield', () => {
         assert.match(ipcSrc, /ForegroundGate\.begin\('manual'\)/);

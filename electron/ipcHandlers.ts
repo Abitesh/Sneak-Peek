@@ -6,6 +6,7 @@ import { captureAnswerContext, buildAnswerRequest } from './intelligence/engine/
 import { sessionPreparationStore } from './session/SessionPreparation';
 import { createAnswerExecution } from './intelligence/engine/AnswerExecution';
 import { createPrimaryManualSneakPeekEngine } from './intelligence/engine/CanonicalRuntime';
+import { isExplicitResearchCommand, parseExplicitResearchCommand, companyResearchQuery, researchStatusMessage, publicResearchModeBlockReason } from './services/PublicResearch';
 // ipcHandlers.ts
 import * as crypto from 'crypto';
 import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
@@ -904,6 +905,7 @@ event.sender.once('destroyed', destroy);
 let result = '';
 let localMemoryRecall = false;
 try {
+  if (isExplicitResearchCommand(message)) return await runConfirmedPublicResearch(event, message, controller, streamId, Boolean(imagePaths?.length || options?.skipSystemPrompt));
   const mode = require('./services/ModesManager').ModesManager.getInstance().getActiveModeInfo?.();
   const preparation = appState.getWindowHelper?.()?.getOverlayWindow?.()?.webContents.id === event.sender.id
     ? appState.getIntelligenceManager?.()?.getMeetingMetadata?.()?.preparedSession : undefined;
@@ -969,6 +971,55 @@ throw error;
 let _chatStreamId = 0;
 // Keep IDs globally unique for phone/desktop message correlation; supersession is per sender.
 const _chatStreamsBySender = new Map<number, { streamId: number; controller: AbortController }>();
+const companyResearchRequests = new Map<number, AbortController>();
+async function confirmPublicResearch(event: any, query: string, signal: AbortSignal): Promise<boolean> {
+  if (signal.aborted || event.sender.isDestroyed()) return false;
+  const window = BrowserWindow.fromWebContents(event.sender);
+  // Require a visible owning window; no headless/background provider call.
+  if (!window || window.isDestroyed() || !window.isVisible()) return false;
+  const result = await dialog.showMessageBox(window, { type:'question', title:'Public web research',
+    message:'Send this public search query to Tavily?', detail:query + '\n\nOnly this query will be sent. Do not include private information. A search may consume your Tavily credits. Search excerpts are not verified page contents.',
+    buttons:['Cancel','Search Tavily'], defaultId:0, cancelId:0 });
+  return result.response === 1 && !signal.aborted && !event.sender.isDestroyed();
+}
+function currentPublicResearchModeBlockReason(): string | null {
+  try {
+    const mode = require('./services/ModesManager').ModesManager.getInstance().getActiveModeInfo();
+    return publicResearchModeBlockReason(mode);
+  } catch { return 'Public research could not verify the current mode. Reopen General and retry.'; }
+}
+async function runConfirmedPublicResearch(event: any, message: string, controller: AbortController, streamId: number,
+  incompatible: boolean): Promise<string> {
+  const current = () => !controller.signal.aborted && !event.sender.isDestroyed()
+    && _chatStreamsBySender.get(event.sender.id)?.controller === controller;
+  if (!current()) return '';
+  if (incompatible) return 'Public research cannot use attachments or an explicit private-source request. Submit Research: public topic without attachments.';
+  const blockedReason = currentPublicResearchModeBlockReason();
+  if (blockedReason) return blockedReason;
+  const query = parseExplicitResearchCommand(message);
+  if (!query) return researchStatusMessage('invalid_query');
+  const { resolveCompanySearchProvider } = require('./services/resolveCompanySearchProvider') as typeof import('./services/resolveCompanySearchProvider');
+  const provider = resolveCompanySearchProvider();
+  if (!provider) return researchStatusMessage('not_configured');
+  if (!await confirmPublicResearch(event, query, controller.signal)) return current() ? researchStatusMessage('cancelled') : '';
+  if (!current()) return '';
+  if (currentPublicResearchModeBlockReason() !== null || resolveCompanySearchProvider() !== provider) return researchStatusMessage('cancelled');
+  const { buildPublicResearchRequest } = require('./intelligence/engine/PublicResearchRequest') as typeof import('./intelligence/engine/PublicResearchRequest');
+  const id = `public-research-${streamId}`;
+  const engine = createPrimaryManualSneakPeekEngine(appState.processingHelper.getLLMHelper(), appState, id, provider);
+  const run = engine.prepareAndStream(buildPublicResearchRequest(id, id, query, controller.signal));
+  void run.result.catch(()=>undefined);
+  let answer = '';
+  for await (const chunk of run.stream) {
+    if (!current()) return '';
+    answer += chunk;
+  }
+  const result = await run.result;
+  if (!current()) return '';
+  if (currentPublicResearchModeBlockReason() !== null || resolveCompanySearchProvider() !== provider) return researchStatusMessage('cancelled');
+  return result.finalAnswer?.completed ? answer : researchStatusMessage('unavailable');
+}
+
 // Phone-mirror chat supersession is tracked SEPARATELY from the global id counter.
 // `_chatStreamId` is shared with the desktop chat path purely to keep correlation ids
 // globally unique, so checking it for phone supersession let a desktop message (which
@@ -1286,6 +1337,17 @@ generationLifecycle = new GenerationLifecycle(String(myStreamId));
 generationLifecycle.transition('PLANNING', 'manual chat request accepted');
 _chatStreamsBySender.set(senderId, { streamId: myStreamId, controller: myController });
 event.sender.once?.('destroyed', cancelOnDestroy);
+
+// Public research is a separate explicit canonical source grant. Do not append
+// results to transcript, saved memory, rolling history or phone mirroring.
+if (isExplicitResearchCommand(message)) {
+  const answer = await runConfirmedPublicResearch(event, message, myController, myStreamId,
+    Boolean(imagePaths?.length || options?.skipSystemPrompt || options?.projectIds !== undefined));
+  if (answer && !myController.signal.aborted && !event.sender.isDestroyed() && _chatStreamsBySender.get(senderId)?.streamId === myStreamId) {
+    event.sender.send('gemini-stream-done', {finalText:answer,streamId:myStreamId,publicResearch:true});
+  }
+  return null;
+}
 
 // CHANGE 13: the canonical Sneak-Peek Intelligence Engine is now the PRIMARY
 // manual-chat route. The old handler below remains intact as compatibility
@@ -11927,31 +11989,18 @@ return orchestrator.getProfileData();
 return null;
 }
 });
-// Standalone dossier hydration — reads the cached company-research dossier
-// directly off disk for the active JD's company, independent of getProfileData().
-// Used on app startup to rehydrate the Company Intel panel without relying
-// on the orchestrator's full profile-data assembly path.
+// Read the current provider-scoped, expiring company research cache only.
 safeHandle('profile:get-company-dossier', async () => {
 try {
-const orchestrator = appState.getKnowledgeOrchestrator();
-if (!orchestrator) {
-console.log('[CompanyIntel-hydrate] no orchestrator');
-return null;
-}
-const profileData = orchestrator.getProfileData();
-const company = profileData?.activeJD?.company?.trim?.();
-console.log(`[CompanyIntel-hydrate] activeJD.company="${company}" hasActiveJD=${!!profileData?.hasActiveJD}`);
-if (!company) {
-console.log('[CompanyIntel-hydrate] no company on active JD, returning null');
-return null;
-}
-const dossier = orchestrator.getCompanyResearchEngine().getCachedDossier(company);
-console.log(`[CompanyIntel-hydrate] getCachedDossier("${company}") → ${dossier ? `${dossier.hiring_strategy?.length || 0}b hiring + ${dossier.culture_ratings?.overall || 'n/a'}/5 culture` : 'null'}`);
-return dossier;
-} catch (error: any) {
-console.error('[IPC] profile:get-company-dossier error:', error);
-return null;
-}
+  if (!isProOrTrialActive()) return null;
+  const orchestrator = appState.getKnowledgeOrchestrator();
+  const company = orchestrator?.getProfileData()?.activeJD?.company?.trim?.();
+  if (!company) return null;
+  const engine = orchestrator.getCompanyResearchEngine();
+  const { resolveCompanySearchProvider } = require('./services/resolveCompanySearchProvider');
+  engine.setSearchProvider(resolveCompanySearchProvider());
+  return engine.getCachedDossier(company);
+} catch { return null; }
 });
 safeHandle('profile:select-file', async () => {
 try {
@@ -12019,6 +12068,8 @@ return { success: false, error: error.message };
 });
 safeHandle('profile:delete-jd', async () => {
 try {
+for (const controller of companyResearchRequests.values()) controller.abort();
+require('./services/resolveCompanySearchProvider').invalidateCompanySearchProvider();
 const orchestrator = appState.getKnowledgeOrchestrator();
 if (!orchestrator) {
 return { success: false, error: 'Profile Intelligence is not available in this build.' };
@@ -12122,53 +12173,44 @@ sourceQuotes: c.sourceQuotes.map((q) => q.text), pii: c.pii === true,
 return { success: false, error: error.message };
 }
 });
-safeHandle('profile:research-company', async (_, companyName: string) => {
+safeHandle('profile:research-company', async (event, companyName: string, refresh = false) => {
+const controller = new AbortController();
+const senderId = event.sender.id;
+companyResearchRequests.get(senderId)?.abort();
+companyResearchRequests.set(senderId, controller);
+const destroy = () => controller.abort();
+event.sender.once('destroyed', destroy);
 try {
-console.log(`[CompanyIntel-research] invoked for companyName="${companyName}"`);
-// Premium gate
-if (!isProOrTrialActive()) {
-return {
-success: false,
-error:
-'Pro license required. Please activate a license key to use Profile Intelligence features.',
-};
+  if (!isProOrTrialActive()) return {success:false,error:'Pro license required.'};
+  const orchestrator = appState.getKnowledgeOrchestrator();
+  if (!orchestrator) return {success:false,error:'Profile Intelligence is not available in this build.'};
+  const activeCompany = () => orchestrator.getProfileData()?.activeJD?.company?.trim?.();
+  const query = companyResearchQuery(companyName);
+  if (!query || companyName !== activeCompany()) return {success:false,error:'Select a current job description with a public company name.'};
+  const engine = orchestrator.getCompanyResearchEngine();
+  const { resolveCompanySearchProvider } = require('./services/resolveCompanySearchProvider');
+  const provider = resolveCompanySearchProvider();
+  engine.setSearchProvider(provider);
+  if (!provider) return {success:false,error:researchStatusMessage('not_configured')};
+  if (!await confirmPublicResearch(event, query, controller.signal)) return {success:false,error:researchStatusMessage('cancelled')};
+  const current = () => !controller.signal.aborted && !event.sender.isDestroyed()
+    && companyResearchRequests.get(senderId) === controller && activeCompany() === companyName
+    && isProOrTrialActive() && resolveCompanySearchProvider() === provider;
+  if (!current()) return {success:false,error:researchStatusMessage('cancelled')};
+  // Do not serialize the JD or profile into the outbound query.
+  const result = await engine.researchCompanyWithStatus(companyName, refresh === true, controller.signal);
+  if (!current()) return {success:false,error:researchStatusMessage('cancelled')};
+  return result.dossier ? {success:true,dossier:result.dossier}
+    : {success:false,error:researchStatusMessage(result.status),searchQuotaExhausted:result.status === 'quota'};
+} catch { return {success:false,error:researchStatusMessage('unavailable')}; }
+finally {
+  event.sender.removeListener('destroyed', destroy);
+  if (companyResearchRequests.get(senderId) === controller) companyResearchRequests.delete(senderId);
 }
-const orchestrator = appState.getKnowledgeOrchestrator();
-if (!orchestrator) {
-return { success: false, error: 'Profile Intelligence is not available in this build.' };
-}
-const engine = orchestrator.getCompanyResearchEngine();
-// Wire search provider: Tavily (user key) → Sneak-Peek API (fallback) → none (LLM-only).
-// Shared cascade with the AOT pipeline (see resolveCompanySearchProvider) so the
-// manual and automatic paths cannot drift. Null clears any stale provider left
-// from a session where keys were since removed.
-const {
-resolveCompanySearchProvider,
-} = require('./services/resolveCompanySearchProvider');
-engine.setSearchProvider(resolveCompanySearchProvider());
-// Build full JD context so the dossier is tailored to the exact role
-const profileData = orchestrator.getProfileData();
-const activeJD = profileData?.activeJD;
-const jdCtx = activeJD
-? {
-title: activeJD.title,
-location: activeJD.location,
-level: activeJD.level,
-technologies: activeJD.technologies,
-requirements: activeJD.requirements,
-keywords: activeJD.keywords,
-compensation_hint: activeJD.compensation_hint,
-min_years_experience: activeJD.min_years_experience,
-}
-: {};
-const dossier = await engine.researchCompany(companyName, jdCtx, true);
-console.log(`[CompanyIntel-research] engine returned dossier=${dossier ? 'YES (' + (dossier.hiring_strategy?.length || 0) + 'b)' : 'NULL'}`);
-const searchQuotaExhausted = (engine.searchProvider as any)?.quotaExhausted === true;
-return { success: true, dossier, searchQuotaExhausted };
-} catch (error: any) {
-console.error('[IPC] profile:research-company error:', error);
-return { success: false, error: error.message };
-}
+});
+safeHandle('profile:cancel-company-research', (event) => {
+  companyResearchRequests.get(event.sender.id)?.abort();
+  return {success:true};
 });
 safeHandle('profile:generate-negotiation', async (event, force: boolean = false) => {
 try {
@@ -12547,7 +12589,7 @@ const provider = resolveCompanySearchProvider();
 if (!provider || typeof provider.extractUrl !== 'function') {
 return {
 success: false,
-error: 'Reading a job URL needs a Tavily API key. Add one under Tavily Search, or paste the job description instead.',
+error: 'Reading a job URL is not enabled. Paste the job description text instead.',
 };
 }
 const { resolveFromUrl } = require('../premium/electron/knowledge/roleInsight/JdSourceResolver');
@@ -12589,15 +12631,16 @@ try { require('fs').unlinkSync(tempPath); } catch { /* best effort */ }
 // ==========================================
 safeHandle('set-tavily-api-key', async (_, apiKey: string) => {
 try {
-if (apiKey && !apiKey.startsWith('tvly-')) {
-return { success: false, error: 'Invalid Tavily API key. Keys must start with "tvly-".' };
-}
-const { CredentialsManager } = require('./services/CredentialsManager');
-CredentialsManager.getInstance().setTavilyApiKey(apiKey);
-return { success: true };
-} catch (error: any) {
-return { success: false, error: error.message };
-}
+  if (typeof apiKey !== 'string' || apiKey.length > 512 || (apiKey && !/^tvly-[^\s]{8,}$/.test(apiKey))) {
+    return {success:false,error:'Invalid Tavily API key format.'};
+  }
+  const { CredentialsManager } = require('./services/CredentialsManager');
+  if (!CredentialsManager.getInstance().setTavilyApiKey(apiKey)) return {success:false,error:'Could not save the Tavily key securely.'};
+  require('./services/resolveCompanySearchProvider').invalidateCompanySearchProvider();
+  for (const controller of companyResearchRequests.values()) controller.abort();
+  broadcastCredentialsChanged();
+  return {success:true};
+} catch { return {success:false,error:'Could not save the Tavily key.'}; }
 });
 // ==========================================
 // Overlay Opacity (Stealth Mode)

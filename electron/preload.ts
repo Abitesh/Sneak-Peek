@@ -719,7 +719,7 @@ context?: string,
 options?: { skipSystemPrompt?: boolean; ignoreKnowledgeMode?: boolean; skipRollingContext?: boolean; projectIds?: string[] },
 ) => Promise<void>;
 onGeminiStreamToken: (callback: (token: string, meta?: { streamId?: number; answeringModel?:string; answeringProvider?:string }) => void) => () => void;
-onGeminiStreamDone: (callback: (data?: { finalText?: string; streamId?: number; citationMarkers?: Record<string, RagCitationMarker>; text?: string; citations?: Record<string, RagCitationMarker>; ragUsed?: boolean; confidence?: number; sources?: string[] }) => void) => () => void;
+onGeminiStreamDone: (callback: (data?: { finalText?: string; streamId?: number; publicResearch?: boolean; citationMarkers?: Record<string, RagCitationMarker>; text?: string; citations?: Record<string, RagCitationMarker>; ragUsed?: boolean; confidence?: number; sources?: string[] }) => void) => () => void;
 onGeminiStreamError: (callback: (error: string, meta?: { streamId?: number | null; source?: string }) => void) => () => void;
 onUndetectableChanged: (callback: (state: boolean) => void) => () => void;
 onSettingsWindowShown: (callback: () => void) => () => void;
@@ -887,8 +887,9 @@ knowledgeExportProfilePack: () => Promise<{ success: boolean; path?: string; fil
 knowledgeListProfilePacks: () => Promise<{ success: boolean; error?: string; packs: Array<{ id: string; fileName: string; cardCount: number; entityCount: number; packVersion: number; updatedAt: string; cardsByType: Record<string, number> }> }>;
 knowledgeGetProfilePack: (kind: string) => Promise<{ success: boolean; error?: string; pack?: { id: string; fileName: string; packVersion: number; updatedAt: string; cards: Array<{ id: string; type: string; title: string; conceptId: string; body: string; confidence: string; tags: string[]; entities: string[]; sourceQuotes: string[]; pii: boolean }> } }>;
 profileResearchCompany: (
-companyName: string,
-) => Promise<{ success: boolean; dossier?: any; error?: string }>;
+companyName: string, refresh?: boolean,
+) => Promise<{ success: boolean; dossier?: any; error?: string; searchQuotaExhausted?: boolean }>;
+profileCancelCompanyResearch: () => Promise<{success:boolean}>;
 profileGenerateNegotiation: (
 force?: boolean,
 ) => Promise<{ success: boolean; script?: any; error?: string }>;
@@ -2163,8 +2164,8 @@ return () => {
 ipcRenderer.removeListener('gemini-stream-token', subscription);
 };
 },
-onGeminiStreamDone: (callback: (data?: { finalText?: string; streamId?: number; citationMarkers?: Record<string, RagCitationMarker>; text?: string; citations?: Record<string, RagCitationMarker>; ragUsed?: boolean; confidence?: number; sources?: string[] }) => void) => {
-const subscription = (_: any, data?: { finalText?: string; streamId?: number; citationMarkers?: Record<string, RagCitationMarker>; text?: string; citations?: Record<string, RagCitationMarker>; ragUsed?: boolean; confidence?: number; sources?: string[] }) => callback(data);
+onGeminiStreamDone: (callback: (data?: { finalText?: string; streamId?: number; publicResearch?: boolean; citationMarkers?: Record<string, RagCitationMarker>; text?: string; citations?: Record<string, RagCitationMarker>; ragUsed?: boolean; confidence?: number; sources?: string[] }) => void) => {
+const subscription = (_: any, data?: { finalText?: string; streamId?: number; publicResearch?: boolean; citationMarkers?: Record<string, RagCitationMarker>; text?: string; citations?: Record<string, RagCitationMarker>; ragUsed?: boolean; confidence?: number; sources?: string[] }) => callback(data);
 ipcRenderer.on('gemini-stream-done', subscription);
 return () => {
 ipcRenderer.removeListener('gemini-stream-done', subscription);
@@ -2590,8 +2591,9 @@ profileDeleteJD: () => ipcRenderer.invoke('profile:delete-jd'),
 knowledgeExportProfilePack: () => ipcRenderer.invoke('knowledge:export-profile-pack'),
 knowledgeListProfilePacks: () => ipcRenderer.invoke('knowledge:list-profile-packs'),
 knowledgeGetProfilePack: (kind: string) => ipcRenderer.invoke('knowledge:get-profile-pack', kind),
-profileResearchCompany: (companyName: string) =>
-ipcRenderer.invoke('profile:research-company', companyName),
+profileResearchCompany: (companyName: string, refresh?: boolean) =>
+ipcRenderer.invoke('profile:research-company', companyName, refresh),
+profileCancelCompanyResearch: () => ipcRenderer.invoke('profile:cancel-company-research'),
 profileGenerateNegotiation: (force?: boolean) =>
 ipcRenderer.invoke('profile:generate-negotiation', force),
 profileGenerateCoverLetter: (force?: boolean) =>

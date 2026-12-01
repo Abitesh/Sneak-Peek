@@ -1,3 +1,15 @@
+WORK-0122
+  scripts/audit/work-0122-general-research-compatibility.md
+  Existing PublicResearch.ts, ipcHandlers.ts and PublicResearch120.test.mjs updated in place.
+
+WORK-0120
+  electron/services/PublicResearch.ts
+  electron/services/__tests__/PublicResearch120.test.mjs
+  electron/intelligence/engine/PublicResearchRequest.ts
+  electron/intelligence/engine/__tests__/PublicResearch120.test.mjs
+  scripts/audit/work-0120-public-research.md
+  Existing canonical, IPC, credential and research renderer files updated in place.
+
 WORK-0119
   scripts/audit/work-0119-phase-3-final-verification.md
   Prepared source scope and renderer guards updated in place.

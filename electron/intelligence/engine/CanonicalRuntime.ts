@@ -13,7 +13,7 @@ import { conversationActionDataScopes } from './ConversationAction';
 import type { ContextSource } from './ContextTypes';
 import type { ProviderDataScope, ProviderRouteOptions } from '../../llm/ProviderRouter';
 
-export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any, requestId: string) {
+export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any, requestId: string, publicResearch?: import('../../services/PublicResearch').PublicResearchProvider) {
   const ragManager = appState.getRAGManager?.();
   const capabilities = ragManager ? [
     // The engine selected project_knowledge; constrain this read to those
@@ -75,6 +75,11 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
     }),
   ] : [];
 
+  if (publicResearch) {
+    const { createPublicResearchCapability } = require('./PublicResearchRequest') as typeof import('./PublicResearchRequest');
+    const { resolveCompanySearchProvider } = require('../../services/resolveCompanySearchProvider') as typeof import('../../services/resolveCompanySearchProvider');
+    capabilities.push(createPublicResearchCapability(() => resolveCompanySearchProvider() === publicResearch ? publicResearch : null));
+  }
   capabilities.push(createRetrievalCapability('profile', async ({ request, contextPlan, signal }) => {
     const decision = contextPlan.profileRead;
     if (signal?.aborted) return { items: [] };

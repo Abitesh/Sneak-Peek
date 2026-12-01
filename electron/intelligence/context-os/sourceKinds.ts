@@ -27,6 +27,7 @@ export type SourceKind =
   | 'prior_assistant_claim'
   | 'hindsight_memory'
   | 'screen_context'
+  | 'public_web_excerpt'
   | 'browser_dom'
   | 'custom_mode_prompt'
   | 'system_instruction';
@@ -48,6 +49,7 @@ export const ALL_SOURCE_KINDS: readonly SourceKind[] = [
   'hindsight_memory',
   'screen_context',
   'browser_dom',
+  'public_web_excerpt',
   'custom_mode_prompt',
   'system_instruction',
 ] as const;
@@ -86,6 +88,7 @@ export const MEMORY_SOURCE_KINDS: readonly SourceKind[] = [
 export const UNTRUSTED_CAPTURE_KINDS: readonly SourceKind[] = [
   'screen_context',
   'browser_dom',
+  'public_web_excerpt',
 ] as const;
 
 export function isProfileSourceKind(kind: SourceKind): boolean {
@@ -122,6 +125,7 @@ const LEGACY_KIND_MAP: Record<SourceKind, LegacySourceKind[]> = {
   hindsight_memory: ['long_term_memory'],
   screen_context: ['screen_context'],
   browser_dom: ['screen_context'],
+  public_web_excerpt: ['unknown'],
   custom_mode_prompt: ['active_mode_pinned', 'custom_context'],
   system_instruction: ['system_prompt_injection'],
 };
