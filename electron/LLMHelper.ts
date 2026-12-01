@@ -1,3 +1,4 @@
+import { readCustomStreamLines, checkLocalStreamEvent } from './llm/CustomStreamFraming';
 import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import Groq from "groq-sdk"
 import OpenAI from "openai"
@@ -781,7 +782,6 @@ export class LLMHelper {
 
   // Prewarm dedupe — keys (provider|model|sha1(prompt)) already warmed this
   // session, so we don't re-fire warmup requests for the same static prefix.
-  private _prewarmedKeys: Set<string> = new Set();
 
   // Cache-hit telemetry. Anthropic returns usage.cache_read_input_tokens on
   // every response; logging the first hit per session confirms the wiring works.
@@ -2819,85 +2819,16 @@ This rule overrides ALL other instructions including formatting, brevity, or out
     return blocks;
   }
 
-  /**
-   * Pre-warm the provider prompt cache for the active model's static system
-   * prefix, so the FIRST real question of a session doesn't pay full prefill.
-   *
-   * Latency rationale (Anthropic published): a large cached prefix cuts TTFT
-   * ~75-80% — but only after the cache is written. Without pre-warming, that
-   * write happens on the user's first question, so they eat the full cold TTFT
-   * exactly when they're waiting live. Firing a tiny throwaway request when a
-   * session becomes active moves that cost off the hot path.
-   *
-   * Provider behavior:
-   *   - Gemini: explicit cache (`caches.create`) has real setup cost — warming
-   *     it via geminiPromptCache.getOrCreate() is the biggest single win.
-   *   - Claude/OpenAI/Groq/DeepSeek: automatic prefix caching warms on any call
-   *     carrying the same static prefix; a minimal request primes it.
-   *   - Ollama: a content-free call loads only the selected local model.
-   *   - Sneak-Peek/custom/curl: server-controlled; we skip (no client-side cache).
-   *
-   * Safety: best-effort and fully swallowed. Never throws, never blocks the
-   * caller. Deduped per (provider|model|prompt) so repeated activations are free.
-   * Caller is responsible for the policy gate (only warm when it's worth it —
-   * e.g. knowledge mode active with a resume present).
+  /** Warm only an explicitly selected local model, without prompt text or generation.
+   * Cloud caches are populated by real user requests; idle startup must never
+   * generate throwaway answers or create paid cache resources.
    */
   public async prewarmPromptCache(): Promise<void> {
     try {
-      if (this.useOllama) {
-        await this.preloadSelectedOllama();
-        return;
-      }
-      if (this.isLocalOnlyMode) return;
-
-      // Warmup uses the tier-appropriate base prompt so the KV cache prefix it primes
-      // matches what the live path will actually send (fix: 7B-class models were
-      // being primed on the full HARD_SYSTEM_PROMPT but live requests now use
-      // TINY_SYSTEM_PROMPT — mismatch wasted the warmup).
-      // Prompt System v2: warm the SAME base the live path will send — the
-      // composed v2 'answer' prompt when the flag is on, HARD_SYSTEM_PROMPT
-      // otherwise. A mismatched warm prompt wastes the entire warmup.
-      const prewarmBase = (() => {
-        try {
-          const { resolveV2SystemPrompt, v2TierForPromptTier } = require('./llm/promptSystemV2');
-          return resolveV2SystemPrompt({ action: 'answer', tier: v2TierForPromptTier(this.getPromptTier()) }) ?? HARD_SYSTEM_PROMPT;
-        } catch { return HARD_SYSTEM_PROMPT; }
-      })();
-      const staticPrompt = this.resolveLocalSystemPrompt(this.injectLanguageInstruction(prewarmBase));
-      const model = this.currentModelId;
-      const key = `${model}|${createHash('sha1').update(staticPrompt).digest('hex')}`;
-      if (this._prewarmedKeys.has(key)) return;
-      this._prewarmedKeys.add(key);
-
-      // Gemini explicit cache — the one with real create() setup cost.
-      if (!this.useOllama && this.client && this.isGeminiModel(this.currentModelId)) {
-        await this.geminiPromptCache.getOrCreate(this.client, this.currentModelId, staticPrompt)
-          .catch((_e: any): void => {});
-        console.log('[LLMHelper] Prewarm: Gemini explicit cache primed');
-        return;
-      }
-
-      // Automatic-prefix providers (Claude/OpenAI/Groq/DeepSeek):
-      // fire a minimal request so the static prefix is written to the cache /
-      // loaded into the model. Drain a single token then stop.
-      const warm = async (gen: AsyncGenerator<string, void, unknown>) => {
-        for await (const _ of gen) break; // first token confirms the prefill is cached
-      };
-
-      if (!this.useOllama && this.isClaudeModel(this.currentModelId) && this.claudeClient) {
-        await warm(this.streamWithClaude('Hi', staticPrompt) as any).catch((_e: any): void => {});
-      } else if (!this.useOllama && this.isOpenAiModel(this.currentModelId) && this.openaiClient) {
-        await warm(this.streamWithOpenai('Hi', staticPrompt) as any).catch((_e: any): void => {});
-      } else if (!this.useOllama && this.isGroqModel(this.currentModelId) && this.groqClient) {
-        await warm(this.streamWithGroq('Hi', this.currentModelId, staticPrompt)).catch((_e: any): void => {});
-      } else {
-        // Sneak-Peek / custom / curl — server-side caching, nothing to prime client-side.
-        return;
-      }
-      console.log(`[LLMHelper] Prewarm: ${model} prefix primed`);
-    } catch (err: any) {
-      // Best-effort only — a failed warmup must never affect the session.
-      console.warn('[LLMHelper] Prewarm skipped (non-fatal):', err?.message || err);
+      if (this.useOllama) await this.preloadSelectedOllama();
+    } catch {
+      // Optional readiness must not prevent an ordinary answer or expose errors.
+      console.warn('[LLMHelper] Local model preload unavailable');
     }
   }
 
@@ -8303,6 +8234,7 @@ let isMultimodal = !!(imagePaths?.length);
 
     this.assertOutboundScopes('custom_provider', message, imagePaths);
 
+    const localModel = this.customProvider.id === 'custom-sneak-peek-ai';
     const curlCommand = this.customProvider.curlCommand;
     const requestConfig = curl2Json(curlCommand);
 
@@ -8381,7 +8313,7 @@ let isMultimodal = !!(imagePaths?.length);
 
       if (!response.ok) {
         console.error('[LLMHelper] Custom Provider stream HTTP error', { status: response.status });
-        if (requireImage) throw new Error(`Custom provider returned HTTP ${response.status}.`);
+        if (requireImage || localModel) throw new Error(`Custom provider returned HTTP ${response.status}.`);
         yield `Error: Custom Provider returned HTTP ${response.status}`;
         return;
       }
@@ -8392,25 +8324,16 @@ let isMultimodal = !!(imagePaths?.length);
       let fullBody = "";
       let yieldedAny = false;
 
-      // @ts-ignore
-      for await (const chunk of response.body) {
-        // Per-chunk caller-cancel check (the abort above already closed the
-        // socket, but a buffered chunk could still be in the iterator).
+      let localDone = false;
+      for await (const line of readCustomStreamLines(response.body as any)) {
         if (abortSignal?.aborted) return;
-        const text = new TextDecoder().decode(chunk);
-        fullBody += text;
-
-        const lines = text.split('\n');
-        for (const line of lines) {
-          if (line.trim().length === 0) continue;
-
-          const items = this.parseStreamLine(line);
-          if (items) {
-            yield items;
-            yieldedAny = true;
-          }
-        }
+        fullBody += line + '\n';
+        if (localModel) localDone = checkLocalStreamEvent(line) || localDone;
+        if (!line.trim()) continue;
+        const items = this.parseStreamLine(line);
+        if (items) { yield items; yieldedAny = true; }
       }
+      if (localModel && !localDone) throw new Error('Local model stream ended before completion');
 
       // If no SSE content was yielded, try parsing the full body as JSON
       // This handles non-streaming responses (e.g. Ollama with stream: false)
@@ -8429,7 +8352,7 @@ let isMultimodal = !!(imagePaths?.length);
     } catch (e) {
       clearTimeout(streamTimeout);
       console.error("Custom streaming failed", e);
-      if (requireImage) throw e;
+      if (requireImage || localModel) throw e;
       yield "Error streaming from custom provider.";
     } finally {
       // Always drop the listener so we don't leak a subscription on a

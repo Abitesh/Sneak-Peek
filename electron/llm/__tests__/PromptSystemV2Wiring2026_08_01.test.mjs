@@ -80,9 +80,11 @@ describe('LLMHelper compatibility hooks', () => {
       'tiny-tier fallback must recompose the same route with the local core, not concatenate cores');
   });
 
-  test('prompt-cache prewarm warms the v2 base when the flag is on', () => {
-    assert.match(llmHelperSrc, /prewarmBase[\s\S]{0,400}resolveV2SystemPrompt\(\{ action: 'answer'/,
-      'prewarm must prime the same prefix the live path sends');
+  test('startup readiness never sends a synthetic cloud prompt', () => {
+    const body = llmHelperSrc.slice(llmHelperSrc.indexOf('async prewarmPromptCache('), llmHelperSrc.indexOf('async prewarmPromptCache(') + 600);
+    assert.match(body, /this.useOllama/);
+    assert.match(body, /preloadSelectedOllama/);
+    assert.doesNotMatch(body, /generateContent|chat\.completions|prewarmBase/);
   });
 
   test('legacy provider personalities collapse to one v2 base on streamChatWithGemini', () => {

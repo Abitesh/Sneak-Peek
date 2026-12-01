@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "source": "Original synthetic examples authored for this project; no private data",
+  "license": "CC0-1.0",
+  "counts": {
+    "train": 24,
+    "valid": 4,
+    "test": 12
+  },
+  "sha256": {
+    "train.jsonl": "6cd70eef87cf90c66ee7ae7b5492e3c392d1dbcfc170af064d194547693232e9",
+    "heldout.jsonl": "861d7fd720d85c650783c436864e1f12f10fa47aee6248b2d4a26a6549f71555",
+    "valid.jsonl": "2043509b2d75ad47709d1005fc25d172fddc74e7eade30da1319740948e4934c"
+  }
+}

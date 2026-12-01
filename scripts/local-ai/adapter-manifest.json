@@ -1,0 +1,11 @@
+{
+  "upstream": "Qwen/Qwen3-1.7B-MLX-4bit",
+  "revision": "21457c6f51ed54a7c16e988c0844db973815c137",
+  "artifact": ".local-ai/adapter/adapters.safetensors",
+  "sha256": "28683dae7f5bc83e2271bd946416845f51639fd65751bd5313aed39f2247e71a",
+  "bytes": 4986689,
+  "kind": "experimental-qlora-adapter",
+  "steps": 48,
+  "recommended": false,
+  "reason": "Held-out quality regressed; do not promote"
+}

@@ -1,4 +1,21 @@
+### Final regression recovery
+Native-final-2: build/typecheck/intelligence passed; Electron 9150 pass/1 compiler timeout/88 skips. Exact CppRunner empty-list recheck passes in 1.8s without changes. Test runner capped at4 workers; deadlines unchanged. Final chain starts at native-final-3. 33 focused API/rotation/stream-framing/IPC tests passed. Actual app local model started; real API chat2.89s/stream3.43s, key negatives/model negatives/private endpoint rejection passed. Desktop CUA helper missing; actual Electron UI/IPC/screenshots used. Both test-owned services stopped on quit. Remaining: final full suite, final rebuilt app chat/STOP/persistence smoke, records.
+
+### Verified implementation checkpoint
+56 focused API/auth/origin/concurrency/revocation/disconnect/port-recovery/window-trust/idle-inference checks passed. Native renderer + Electron typechecks passed. QLoRA completed 48 steps (1.245M trainable parameters); adapters.safetensors exists. Held-out review exposes serious factual/scope failures in BOTH models and regressions in adapter: do not promote it. Original and adapter responses preserved. Base remains the unchecked default option; existing owner selected model untouched. Starting full serialized native regression next, output ~/Downloads/Sneak-Peek-Final-Development/native-final. Then disposable actual desktop controls/inference/API smoke + Computer Use.
+
+### Model checkpoint before training
+Baseline raw tokenizer ignored enable_thinking=False (template does not implement it). Preserved initial failures. Explicit empty thinking prefix now gives actual nonthinking output, consistently used in server/evaluation and training completions. Corrected baseline complete: 12 cases; heuristic 9/12 but human review and truncation still required. Start 48-step 4-layer QLoRA, batch1, sequence256, seed17, checkpoint every24; logs in Sneak-Peek-Final-Development/training.log. No default-model switch. Typechecks renderer/Electron pass.
+
+## Live checkpoint — 2026-12-01
+
+Owner has committed prior staged work as fecf1be1 and 2702f23a; index is now clean. Do not reapply patches. Current unstaged WORK-0130 local-only readiness/window-trust fixes remain. Full serial run stopped at 1 obsolete cloud-prewarm source assertion (9136 pass, 88 skips); assertion now updated, rerun pending. Official Qwen 1.7B 4-bit MLX downloaded to .local-ai/base; environment .local-ai-venv. Synthetic train/valid/test pipeline added, baseline starting now. No trained artifact yet. LocalIntelligenceApi is incomplete until canonical adapter/UI/tests are wired. Evidence: ~/Downloads/Sneak-Peek-Final-Development and ~/Downloads/sneak-peek-change17-evidence.
+
 # Sneak-Peek — current session handoff
+
+## Active Changes 17–19 continuation — 2026-12-01
+
+Owner now authorizes Changes 18/19 after critical stabilization, including project-scoped model downloads/training and loopback API; no paid calls, persistent services, commits or user-data changes. WORK-0128 build isolation/serial verifier and WORK-0129 Windows fixtures are unstaged atop 24 owner-staged WORK-0127 paths (SHA256 of staged binary patch ac1ae57e3e9dbaa2644a82c92c9b06f3d17d516a02d37258731e9f1602e8ba92). Baseline Electron: 9,137 pass/88 skips, no failures; renderer-clean fixture reproduces ENOENT before and passes after. Four verifier/cleanup tests pass. 94 Windows-related tests pass on Mac, not a Windows execution. Evidence: /Users/abitesh/Downloads/sneak-peek-change17-evidence. Full chain has NOT yet run. Next: remove paid idle cache warming, retain web security in dev, run full native chain; hardware/local-model investigation then bounded Phase 6. Original 934-failure cause remains unconfirmed without original logs.
 
 ## WORK-0127 — Change 17.2 / V2-05 first performance checkpoint (2026-12-01)
 

@@ -11,6 +11,7 @@ import './preserveLegacyUserData';
 
 import { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, shell, systemPreferences, screen, desktopCapturer } from "electron"
 import * as crypto from "crypto"
+import { protectAppWindow } from "./utils/windowTrust"
 import path from "path"
 import fs from "fs"
 import os from "os"
@@ -29,6 +30,9 @@ import {
 if (!app.isPackaged) {
  require('dotenv').config();
 }
+app.on('web-contents-created', (_event, contents) => {
+ protectAppWindow(contents, app.getAppPath(), !app.isPackaged && process.env.NODE_ENV === 'development');
+});
 
 // ============================================================================
 // FONTATIONS RENDERER-CRASH MITIGATION (2026-07-10) — user crash report on
@@ -2753,10 +2757,7 @@ export class AppState {
  if (sm.get('knowledgeMode')) {
  this.knowledgeOrchestrator.setKnowledgeMode(true);
  console.log('[AppState] Knowledge mode restored from settings');
- // Pre-warm the provider prompt cache off the hot path so the first
- // question of the session doesn't pay full cold-prefill TTFT. Gated
- // on knowledge mode being active AND a resume being present (only then
- // is a session likely imminent). Best-effort, non-blocking.
+ // Content-free selected-local-model readiness only; no idle cloud inference.
  if (this.knowledgeOrchestrator.isKnowledgeMode()) {
  llmHelper.prewarmPromptCache().catch((_e: any): void => {});
  }

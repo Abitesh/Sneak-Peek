@@ -1,3 +1,4 @@
+import { LocalAiSettings } from './settings/LocalAiSettings';
 import { SETTINGS_DESTINATIONS } from './desktop/settingsDestinations';
 import { ThemeCards, DesktopShortcuts } from './settings/DesktopSettingsCards';
 import { DesktopPrivacy } from './settings/DesktopPrivacy';
@@ -2676,6 +2677,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             )}
 
                             {activeTab === 'ai-providers' && (
+                              <div><LocalAiSettings />
                                 <AIProvidersSettings
                                     workspace={workspace}
                                     aiResponseLanguage={aiResponseLanguage}
@@ -2687,7 +2689,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                         setIsAiLangDropdownOpen(false);
                                     }}
                                     aiLangDropdownRef={aiLangDropdownRef}
-                                />
+                                /></div>
                             )}
                             {activeTab === 'skills' && (
                                 <SkillsSettings settingsTheme={settingsTheme} />

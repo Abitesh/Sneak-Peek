@@ -512,7 +512,7 @@ export class WindowHelper {
         contextIsolation: true,
         preload: path.join(__dirname, 'preload.js'),
         scrollBounce: true,
-        webSecurity: !isDev, // DEBUG: Disable web security only in dev
+        webSecurity: true, // Development handles the same sensitive data as production.
       },
       show: false, // DEBUG: Force show -> Fixed white screen, now relies on ready-to-show
       // Platform-specific frame settings

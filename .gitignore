@@ -609,3 +609,7 @@ venv/
 # Local downloaded models and runtime telemetry
 /resources/models/**/*.onnx
 /logs/
+
+# Project-local AI experiment; never commit environments or weights
+/.local-ai-venv/
+/.local-ai/

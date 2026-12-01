@@ -23,7 +23,7 @@ for (const [provider, model, field, method] of [
   ['openai', 'gpt-4.1', 'openaiClient', 'streamWithOpenai'],
   ['groq', 'llama-3.3-70b', 'groqClient', 'streamWithGroq'],
 ]) {
-  test(`routes to ${provider} and deduplicates the prompt cache warmer`, async () => {
+  test(`${provider} never generates or creates a paid cache during idle warmup`, async () => {
     let calls = 0;
     const helper = helperWith({
       currentModelId: model,
@@ -34,7 +34,7 @@ for (const [provider, model, field, method] of [
     });
     await helper.prewarmPromptCache();
     await helper.prewarmPromptCache();
-    assert.equal(calls, 1);
+    assert.equal(calls, 0);
   });
 }
 
@@ -59,7 +59,7 @@ test('local-only, server-side and unavailable cloud models skip and warm failure
   helper.claudeClient = {};
   helper._prewarmedKeys.clear();
   await assert.doesNotReject(helper.prewarmPromptCache());
-  assert.equal(calls, 1);
+  assert.equal(calls, 0);
 });
 
 test('local-only Ollama warms only the selected installed model, uses no text and bounds residency', async t => {

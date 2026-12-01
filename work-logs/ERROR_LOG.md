@@ -1,4 +1,14 @@
+## ERR-215 — Concurrent native verification compiler timeout (WORK-0133, In progress)
+Second full run: 9,150 pass, 1 fail, 88 skips. CppRunner empty-list case hit the unchanged 10,000ms compilation deadline; isolated exact case passes in 1,802ms. Prior fresh runs passed. Background OS indexing was active; exact contention attribution is unproven. Cap the Electron test runner at four workers (rather than CPU-derived concurrency), keeping all cases, assertions and compile deadlines intact. Final full rerun pending.
+
+## ERR-214 — local-model evaluation / stream framing (WORK-0131/0132, In progress)
+Qwen snapshot template ignores enable_thinking=False: initial baseline mostly reasoning/truncated. Explicit empty-thinking prefix fixes serving mode, not accuracy. Base and adapter fail held-out factual/scope cases; adapter not promoted. Inspection found custom streaming split network chunks rather than complete UTF-8/event lines; incremental decoder and local completion validation added with regression tests. API handler uses established safeHandle registrar name so full IPC coverage test discovers it. First desktop spawn EPERM was the disposable test profile denying the actual Python Framework executable; broadened only fixture to exact project-required runtime.
+
 # Sneak-Peek — error and investigation register
+
+## ERR-213 — Idle cloud warming and development web security (WORK-0130)
+
+Confirmed production caller restores knowledge mode then invokes prewarmPromptCache, which sends Hi through cloud generators or creates a charged Gemini cache. Contradicts zero idle answer-generation requirement. Preserve content-free exact-selected loopback Ollama preload and ordinary on-request caching. Launcher also explicitly disables webSecurity in development; retain Chromium web security in both environments. Broader IPC/navigation review remains required.
 
 ## ERR-212 — Hosted Windows portability failures (WORK-0129)
 
