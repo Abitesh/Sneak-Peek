@@ -56,7 +56,14 @@ describe('a degraded settings store must refuse the TYPED setters too', () => {
   before(() => {
     fs.writeFileSync(settingsPath, JSON.stringify(ORIGINAL, null, 2));
     fs.chmodSync(settingsPath, 0o000);   // real EACCES on read
-    sm = freshManager();
+    // Windows does not implement POSIX mode-000 read denial. Model a locked
+    // file with a scoped OS read error while retaining the same real JSON file.
+    const read = fs.readFileSync;
+    if (process.platform === 'win32') fs.readFileSync = function(file, ...args) {
+      if (String(file) === settingsPath) throw Object.assign(new Error('locked settings fixture'), { code: 'EACCES' });
+      return read.call(this, file, ...args);
+    };
+    try { sm = freshManager(); } finally { fs.readFileSync = read; }
   });
 
   test('the store really is degraded (the read genuinely failed)', () => {

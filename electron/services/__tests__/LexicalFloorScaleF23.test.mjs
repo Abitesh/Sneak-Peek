@@ -20,9 +20,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const { ModeHybridRetriever } = await import(
-  path.resolve(process.cwd(), 'dist-electron/electron/services/modes/ModeHybridRetriever.js')
+  pathToFileURL(path.resolve(process.cwd(), 'dist-electron/electron/services/modes/ModeHybridRetriever.js')).href
 );
 
 const P = ModeHybridRetriever.prototype;

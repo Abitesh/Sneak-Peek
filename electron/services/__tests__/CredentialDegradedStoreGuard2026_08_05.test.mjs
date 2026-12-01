@@ -33,6 +33,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import Module from 'node:module';
@@ -40,7 +41,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const COMPILED = path.resolve(
-  path.dirname(new URL(import.meta.url).pathname),
+  path.dirname(fileURLToPath(import.meta.url)),
   '../../../dist-electron/electron/services/CredentialsManager.js',
 );
 
@@ -235,7 +236,7 @@ test('EVERY method that calls saveCredentials() checks the degraded guard first'
   // mutator added later fails here rather than silently reintroducing the
   // memory/disk divergence.
   const src = fs.readFileSync(
-    path.resolve(path.dirname(new URL(import.meta.url).pathname), '../CredentialsManager.ts'),
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../CredentialsManager.ts'),
     'utf8',
   );
   const lines = src.split('\n');

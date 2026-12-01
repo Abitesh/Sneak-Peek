@@ -15,9 +15,10 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const { wordsOf, numeralTokens } = await import(
-  path.resolve(process.cwd(), 'dist-electron/electron/services/modes/lexicalTokens.js')
+  pathToFileURL(path.resolve(process.cwd(), 'dist-electron/electron/services/modes/lexicalTokens.js')).href
 );
 
 describe('numeral equivalence', () => {

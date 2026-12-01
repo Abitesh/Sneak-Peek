@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-212 — Hosted Windows portability failures (WORK-0129)
+
+Confirmed from job 142653516869: drive-letter ESM imports, URL.pathname producing D:\D: paths, POSIX chmod failing to simulate Windows read/write denial, and BGE tokenizer restore restricted to macOS. Correct fixtures without relaxing assertions; native Windows rerun remains external. Retained-memory teardown fix remains staged from WORK-0127.
+
+## ERR-211 — Change 17 build-output isolation (WORK-0128, 2026-12-01)
+
+Fresh owner WORK-0127 native Electron run passes 9,137/9,225 (88 skipped), zero failed/cancelled. Original 934 failures not reproduced in an uncontended run; original terminal/startup logs are not attached to this request. Demonstrated hazard: the renderer build invokes shared clean, removing compiled Electron modules needed by concurrent tests/development. Disposable reproduction fails ENOENT at IntelligenceEngine.js. Historical overlap remains unconfirmed. Fix renderer cleanup ownership and provide a serialized, logged verification entrypoint; keep explicit full clean.
+
 ## ERR-209 — Duplicate startup embedding provider resolution (WORK-0127)
 
 Reproduced with actual extracted boot caller blocks and transpiled EmbeddingPipeline plus stub resolver/DB: two overlapping resolutions for stored keys and env pool, now one. Both callers use the same startup config builder; real settings changes still reinitialize. No change to provider probe retries, embedding space or explicit Settings key policy. Startup/network cost reduction bounded to these two callers; no measured real inference timing. [Report](../scripts/audit/work-0127-startup-embedding-dedup.md).

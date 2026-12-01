@@ -221,9 +221,8 @@ jobs:
       # GitHub stores an LFS POINTER for the BGE tokenizer, but the LFS blob is
       # missing from the repository's LFS server. macOS must load the REAL
       # cross-encoder; fetch the immutable upstream tokenizer with a pinned hash
-      # after npm ci, never via git lfs pull. Windows remains unchanged.
-      - name: Restore verified BGE tokenizer for macOS inference test
-        if: runner.os == 'macOS'
+      # after npm ci, never via git lfs pull. Both platform inference tests need it.
+      - name: Restore verified BGE tokenizer for native inference tests
         shell: bash
         run: |
           set -euo pipefail

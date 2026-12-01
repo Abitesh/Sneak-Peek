@@ -134,14 +134,14 @@ test('disk-write failure is reported (success=false), never a false "Saved"', ()
   const cm = freshManager(env);
 
   // The on-disk paths were fixed (from this temp dir) at module load, so to force a
-  // real write failure we make the directory itself unwritable. The fallback (and
-  // its salt) write then throws EACCES inside saveCredentials → must return false.
-  fs.chmodSync(env.userData, 0o500); // r-x, no write for owner
+  // real write failure, a directory occupies the staging file on every platform.
+  // The fallback write throws inside saveCredentials and must return false.
+  fs.mkdirSync(path.join(env.userData, 'credentials.fallback.enc.tmp'));
   try {
     const persisted = cm.setDeepgramApiKey(SECRET);
     assert.equal(persisted, false, 'a failed disk write must return false, not a false success');
   } finally {
-    fs.chmodSync(env.userData, 0o700); // restore so temp cleanup works
+    fs.rmdirSync(path.join(env.userData, 'credentials.fallback.enc.tmp'));
   }
 });
 
@@ -292,13 +292,13 @@ test('setSttProvider returns false when the disk write fails (M2 contract — mi
 
   const cm = freshManager(env);
 
-  // Force a real write failure (EACCES) — the setter must report it.
-  fs.chmodSync(env.userData, 0o500);
+  // Force a real staging-file write failure on macOS and Windows.
+  fs.mkdirSync(path.join(env.userData, 'credentials.fallback.enc.tmp'));
   try {
     const persisted = cm.setSttProvider('deepgram');
     assert.equal(persisted, false, 'setSttProvider must return false on write failure');
   } finally {
-    fs.chmodSync(env.userData, 0o700);
+    fs.rmdirSync(path.join(env.userData, 'credentials.fallback.enc.tmp'));
   }
 });
 

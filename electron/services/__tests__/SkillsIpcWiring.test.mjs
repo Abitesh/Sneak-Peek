@@ -14,7 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Module from 'node:module';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findSafeHandle, sliceSafeHandleBlock } from './ipcTestUtils.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -260,7 +260,7 @@ test('every preload ipcRenderer.invoke channel has a matching ipcMain.handle reg
   // registration without invoking handlers (therefore no database/user data).
   for (const [name,file] of [['registerProjectKnowledgeIpc','projects/projectKnowledgeIpc'],['registerPracticeIpc','practice/practiceIpc']]) {
     assert.match(handlers, new RegExp(name+'\\(safeHandle'));
-    const module = await import(path.join(root,'dist-electron/electron',file+'.js'));
+    const module = await import(pathToFileURL(path.join(root,'dist-electron/electron',file+'.js')).href);
     module[name]((channel,handler)=>{assert.equal(typeof handler,'function');registered.add(channel);});
   }
 

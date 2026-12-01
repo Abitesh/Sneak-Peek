@@ -17,13 +17,13 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '../../..');
 
 const { litellmModelLabel, prettifyModelId } = await import(
-  path.join(root, 'src/utils/modelUtils.ts')
+  pathToFileURL(path.join(root, 'src/utils/modelUtils.ts')).href
 );
 
 describe('litellmModelLabel', () => {

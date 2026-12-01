@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import test, { afterEach } from 'node:test';
 import Database from 'better-sqlite3';
@@ -223,7 +224,7 @@ test('PersonalKnowledgeManager canonical projection failure does not roll back l
   installLegacyPersonalSchema(db);
   const tempFile = new URL('./canonical-personal-integration.txt', import.meta.url);
   const fs = await import('node:fs/promises');
-  const filePath = tempFile.pathname;
+  const filePath = fileURLToPath(tempFile);
 
   try {
     await fs.writeFile(filePath, 'A legacy personal document for failure isolation.');
