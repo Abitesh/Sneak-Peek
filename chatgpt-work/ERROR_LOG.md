@@ -1,5 +1,29 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-195 — Memory controls, consent and stale recall (2026-12-01)
+
+TASK-0017 / ERR-195. Canonical explicit local recall, versioned user-confirmed notes on the existing database, source-aware corrections and deletion, and opt-in Hindsight cancellation. Both builds, native checkpoint and disposable macOS memory save/relaunch/correct/clear passed. Two selected renderer source failures reproduce on the input tree; physical, connected-service, packaged and production workload acceptance remain open. The old app lacked user-controlled durable local notes and could not abort pending external work on opt-out. Retained notes now recheck source authority and a clear cutoff blocks old remote results. [Verification report](../scripts/audit/work-0118-retained-memory.md).
+
+## ERR-194 — Preparation workflow and mutable source references (2026-11-30)
+
+V2-02 / 6.6 / ERR-194. Save versioned preparation locally, select exact project and document sources, check current model and languages, and start separately. Native automated suites passed, with 23 focused passes. Disposable macOS desktop save and relaunch confirmed capture stayed inactive. Connected calendar, physical prepared capture and matched model timing remain open. Synthetic refresh reproduced an aliased project commit after save. Snapshot now owns the configuration and source references. [Verification report](../scripts/audit/work-0117-session-preparation.md).
+
+## ERR-194 — No persisted, source-scoped pre-session preparation (WORK-0117)
+
+The launcher starts with current settings and does not have a saved preparation workflow. Implement readiness and frozen source references using existing local settings and the canonical answer inventory. Confirm that disabled, edited and deleted selections fail closed.
+
+## ERR-193 — Answer model substitution and rate-limit lifecycle (WORK-0116)
+
+Source inspection found that canonical text routes inferred fallback from verified credentials and screen What-to-Answer could change the global model. Meeting speech initialization could also fall back to Google after a missing credential. A provider 429 used a generic message with no bounded Retry-After handling.
+
+## ERR-192 — Live question ownership and speech reconciliation (WORK-0115)
+
+Three fake-clock cases reproduced duplicated candidate text, a provider endpoint dispatching an unfinished clause, and the lack of pending-detection cancellation on STOP. Source inspection also found that the live speech judge bypassed the selected route and that live diarization labels were lost before reaching Auto Answer.
+
+## ERR-191 — Phase 5 canonical deletion regression assertion (WORK-0114)
+
+Reproduced one failing assertion on the staged WORK-0113 tree. The pattern matches the read-only `SELECT d.current_revision_id,d.deleted_at,... JOIN rag_canonical_index_status ... source_type='personal'` in RAGManager. The actual hard-delete call is inside the project manager's explicit owner-checked removal path. Verification must preserve read-only and routine indexing boundaries and the ownership/deletion negatives.
+
 ## ERR-188 — Excerpt provenance and stale FTS/manifest evidence (WORK-0113)
 
 Reproduced: membership-only locator accepts out-of-range lines/altered text; corrupt prior anchor can be recycled; FTS duplicate text can differ from current chunk; manifest change without revision bump did not change cache key. Fix proof digests and current chunk/file identity. New tests replayed on exact WORK-0112.

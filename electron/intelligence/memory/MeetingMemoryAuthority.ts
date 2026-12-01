@@ -20,15 +20,16 @@ export function meetingMemorySourcePolicy(
   read: (id: string) => MeetingSource | undefined,
   retention: () => 'forever' | '7d' | '30d' | 'never',
   now: () => number = Date.now,
+  cutoff: () => number = () => 0,
 ): MemorySourcePolicy {
   const current = (id: string): MeetingSource | undefined => {
     const policy = retention();
     if (policy === 'never') return undefined;
     const row = read(id);
-    if (!row || row.summary_status !== 'completed') return undefined;
+    if (!row || row.summary_status !== 'completed' || !Number.isFinite(row.start_time) || row.start_time < cutoff()) return undefined;
     if (policy !== 'forever') {
       const days = policy === '7d' ? 7 : 30;
-      if (!Number.isFinite(row.start_time) || row.start_time < now() - days * 86400000) return undefined;
+      if (row.start_time < now() - days * 86400000) return undefined;
     }
     return row;
   };
@@ -53,14 +54,16 @@ export function meetingMemorySourcePolicy(
 }
 
 /** Lazily access the existing app database; no second store or hidden enrollment. */
-export function currentMeetingMemoryPolicy(): MemorySourcePolicy {
-  return meetingMemorySourcePolicy(id => {
-    const { DatabaseManager } = require('../../db/DatabaseManager') as typeof import('../../db/DatabaseManager');
-    return DatabaseManager.getInstance().getDb()?.prepare(
+export function readCurrentMeetingMemorySource(id: string): MeetingSource | undefined {
+  const { DatabaseManager } = require('../../db/DatabaseManager') as typeof import('../../db/DatabaseManager');
+  return DatabaseManager.getInstance().getDb()?.prepare(
       'SELECT summary_json, summary_status, start_time FROM meetings WHERE id = ?',
     ).get(id) as MeetingSource | undefined;
-  }, () => {
-    const { SettingsManager } = require('../../services/SettingsManager') as typeof import('../../services/SettingsManager');
-    return SettingsManager.getInstance().get('meetingRetention') ?? 'forever';
-  });
+}
+
+export function currentMeetingMemoryPolicy(): MemorySourcePolicy {
+  const { SettingsManager } = require('../../services/SettingsManager') as typeof import('../../services/SettingsManager');
+  return meetingMemorySourcePolicy(readCurrentMeetingMemorySource,
+    () => SettingsManager.getInstance().get('meetingRetention') ?? 'forever', Date.now,
+    () => SettingsManager.getInstance().get('externalMemoryResetAt') ?? 0);
 }

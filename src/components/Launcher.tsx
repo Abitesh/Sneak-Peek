@@ -6,12 +6,13 @@ import { CommandPalette } from './desktop/CommandPalette';
 import { useDesktopHistory } from './desktop/useDesktopHistory';
 import { DesktopShell, type DesktopPage } from './desktop/DesktopShell';
 import { SessionHistory, type SessionRow } from './desktop/SessionHistory';
+import { SessionPreparationDialog } from './desktop/SessionPreparationDialog';
 import { analytics } from '../lib/analytics/analytics.service';
 import { useShortcuts } from '../hooks/useShortcuts';
 import { emitOrchestratorEvent, setUserState as setOrchestratorUserState } from './onboarding/OrchestratedToasterHost';
 
 interface LauncherProps {
-    onStartMeeting: () => void | Promise<void | { success: boolean; error?: string }>;
+    onStartMeeting: (preparationId?: string) => void | Promise<void | { success: boolean; error?: string }>;
     onOpenSettings: (tab?: string) => void;
     onOpenProfile: (section?: string, query?: string) => void;
     onOpenModes: () => void;
@@ -37,6 +38,7 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
     const [meetingError, setMeetingError] = useState('');
     const [active, setActive] = useState(false);
     const [paletteOpen, setPaletteOpen] = useState(false);
+    const [preparationOpen, setPreparationOpen] = useState(false);
     const [chat, setChat] = useState<string | null>(null);
     const paletteOpener = useRef<HTMLElement | null>(null);
     const { isShortcutPressed, shortcuts } = useShortcuts();
@@ -164,7 +166,7 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
     const startingRef = useRef(false);
     const [starting, setStarting] = useState(false);
     const [startError, setStartError] = useState('');
-    async function start() {
+    async function start(preparationId?: string) {
         if (startingRef.current) return;
         setStartError('');
         if (active) {
@@ -177,8 +179,9 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
         startingRef.current = true;
         setStarting(true);
         try {
-            const result = await onStartMeeting();
+            const result = await onStartMeeting(preparationId);
             if (result && !result.success) setStartError(result.error || 'Could not start the session.');
+            else if (preparationId) setPreparationOpen(false);
         } catch {
             setStartError('Could not start the session. Check your audio settings and try again.');
         } finally {
@@ -198,13 +201,15 @@ export default function Launcher({ onStartMeeting, onOpenSettings, onOpenProfile
                 {meetingError && <p role="alert">{meetingError}</p>}
                 <SessionHistory home={page === 'home'} sessions={sessions} loading={loading} error={error}
                     revision={revision} query={route.query ?? ''} onQuery={history.updateQuery} onOpen={row => void openMeeting(row.id)}
-                    onAll={() => navigate('sessions')} onStart={start} onRefresh={refresh} active={active} starting={starting} startError={startError} />
+                    onAll={() => navigate('sessions')} onPrepare={() => { setStartError(''); setPreparationOpen(true); }} onStart={() => void start()} onRefresh={refresh} active={active} starting={starting} startError={startError} />
             </>}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} sessions={sessions}
             restoreFocus={() => { if (paletteOpener.current?.isConnected) paletteOpener.current.focus(); }}
-            onSession={id => void openMeeting(id)} onStart={start} onAsk={query => setChat(query)}
+            onSession={id => void openMeeting(id)} onStart={() => void start()} onAsk={query => setChat(query)}
             onSessions={query => push({ page: 'sessions', query, transcriptSearch: true })}
             onFiles={query => onOpenProfile('files', query)} onSettings={section => onOpenSettings(section)} />
+        {preparationOpen && <SessionPreparationDialog close={() => setPreparationOpen(false)}
+            start={id => void start(id)} starting={starting} startError={startError} />}
         <GlobalChatOverlay isOpen={chat !== null} initialQuery={chat ?? ''} onClose={() => setChat(null)} />
     </DesktopShell>;
 }

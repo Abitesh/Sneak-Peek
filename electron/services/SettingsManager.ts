@@ -50,6 +50,9 @@ export interface AppSettings {
     // these for dev. apiKey only for Hindsight Cloud. autoStart/serverCommand reserved for
     // the deferred auto-spawn follow-up (auto-start-when-installed, like Ollama).
     hindsightBaseUrl?: string;
+    retainedMemoryEnabled?: boolean;
+    externalMemoryDataEnabled?: boolean;
+    externalMemoryResetAt?: number;
     hindsightApiKey?: string;
     hindsightAutoStart?: boolean;
     hindsightServerCommand?: string;
@@ -66,6 +69,7 @@ export interface AppSettings {
     // inside start() doesn't early-return on the flag's default-OFF registry value. The
     // flag's setting key in the registry is `hindsightMemoryEnabled` — keep them aligned.
     hindsightMemoryEnabled?: boolean;
+    hindsightPostMeetingRetainEnabled?: boolean;
     // True when the user has explicitly set the hindsightMemory flag to a non-default
     // value. Distinguishes "default OFF, user hasn't touched it" from "user explicitly
     // set OFF" — without this, the auto-flip on every Settings save would silently
@@ -177,6 +181,7 @@ export interface AppSettings {
     // When false, do NOT append the Railway URL to the fallback chain (lets QA
     // test relays in isolation). DEFAULT true so production always has the net.
     sttRailwayFallbackEnabled?: boolean;
+    allowVerifiedAnswerFallback?: boolean;
     // Client-side caps echoed into the session-create request. The server is
     // still authoritative (it re-clamps), these are advisory ceilings.
     sttMaxSampleRate?: number;

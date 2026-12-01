@@ -44,6 +44,7 @@ const GUARDED_FILES = [
   'src/components/settings/HelpSettings.tsx',
   'src/components/settings/HowItWorksRefund.tsx',
   'src/components/settings/IntelligenceSettings.tsx',
+  'src/components/settings/RetainedMemorySettings.tsx',
   'src/components/settings/NativelyApiSettings.tsx',
   'src/components/settings/NativelyProSettings.tsx',
   'src/components/settings/PhoneMirrorSettings.tsx',

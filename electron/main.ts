@@ -1198,6 +1198,8 @@ import { IntelligenceManager } from "./IntelligenceManager"
 import { SystemAudioCapture } from "./audio/SystemAudioCapture"
 import { MicrophoneCapture } from "./audio/MicrophoneCapture"
 import { ListenSession, RecentListenTranscript, type ListenSpeaker } from "./audio/ListenSession"
+import { LiveSpeechFinals } from "./audio/LiveSpeechFinals"
+import { sessionPreparationStore } from "./session/SessionPreparation"
 import { AudioDevices } from "./audio/AudioDevices"
 import { resolveRequestedInputDevice } from "./audio/audioDeviceSelection.mjs"
 import { loadNativeModule } from "./audio/nativeModuleLoader"
@@ -3215,6 +3217,7 @@ export class AppState {
  private _audioTestStarting = false; // P2-12: in-flight guard against concurrent calls
  private googleSTT: STTProvider | null = null; // Interviewer
  private googleSTT_User: STTProvider | null = null; // User
+ private readonly liveSpeechFinals = new LiveSpeechFinals();
  //  AUTO ANSWER (Settings > General, default OFF) 
  // `handleSuggestionTrigger` — the method IntelligenceEngine documents as
  // "the primary auto-trigger path" — had no production caller: the only call
@@ -3260,7 +3263,7 @@ export class AppState {
 
  private readonly simpleAutoAnswer = new SimpleAutoAnswerEngine({
  isEnabled: () => this._autoAnswerEnabled,
- isMeetingActive: () => this.isMeetingActive,
+ isMeetingActive: () => this.isMeetingActive && !this._endMeetingInFlight,
  meetingGeneration: () => this._meetingGeneration,
  engineAccepting: () => this.intelligenceManager.canAutoAnswer(),
  answerStreamActive: () => this.intelligenceManager.isAnswerStreaming(),
@@ -3268,7 +3271,8 @@ export class AppState {
  // (IntelligenceEngine's getContext(180)). At 60 s the judge could not see
  // the problem statement when ruling on a follow-up two minutes later,
  // while the answer could; the offline benches all ran on the wider view.
- recentTurns: () => this.intelligenceManager.getLiveTranscriptBrain().getHotWindow(180) as any,
+ recentTurns: () => this.intelligenceManager.getLiveTranscriptBrain().getHotWindow(180)
+     .filter(turn => turn.origin === 'stt' && turn.role !== 'assistant'),
  logContent: (label: string, text: string) => {
  if (!this.contentTraceEnabled()) return;
  console.log(`[AutoAnswer:text] ${label}\n ${text}`);
@@ -3289,7 +3293,7 @@ export class AppState {
  judgeCandidate: async (req) => {
  const llm = this.processingHelper?.getLLMHelper?.();
  if (!llm) return null;
- return await llm.generateJudgeVerdict(buildJudgePrompt(req));
+ return await llm.generateJudgeVerdict(buildJudgePrompt(req), req.signal);
  },
  }),
  modeName: () => {
@@ -3321,6 +3325,10 @@ export class AppState {
  try {
  this.simpleAutoAnswer.setThresholds(resolveAutoAnswerThresholds(modeTemplateType));
  } catch { /* keep the current thresholds */ }
+ }
+
+ public cancelPendingAutomaticAnswer(): void {
+ this.simpleAutoAnswer.cancelPending('manual_stop');
  }
 
  private cancelAutoAnswer(): void {
@@ -3356,12 +3364,8 @@ export class AppState {
  let stt: STTProvider;
 
  if (sttProvider === 'natively') {
- // The hosted Sneak-Peek API is intentionally disabled in this build. Treat the
- // legacy STT selection as unavailable and fail closed to Google so the app
- // never dials api.natively.software even if an old saved setting survives.
- console.warn(`[Main] Sneak-Peek STT is disabled in this build for ${speaker}; falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
- } else if (sttProvider === 'deepgram') {
+ console.warn('[Main] Hosted speech-to-text is unavailable in this build.');
+ return null; } else if (sttProvider === 'deepgram') {
  const apiKey = CredentialsManager.getInstance().getDeepgramApiKey();
  if (apiKey) {
  console.log(`[Main] Using DeepgramStreamingSTT for ${speaker}`);
@@ -3376,8 +3380,8 @@ export class AppState {
  } catch { /* flag read non-fatal */ }
  stt = dg;
  } else {
- console.warn(`[Main] No API key for Deepgram STT, falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
+ console.warn(`[Main] No API key for Deepgram STT`);
+ return null;
  }
  } else if (sttProvider === 'soniox') {
  const apiKey = CredentialsManager.getInstance().getSonioxApiKey();
@@ -3385,8 +3389,8 @@ export class AppState {
  console.log(`[Main] Using SonioxStreamingSTT for ${speaker}`);
  stt = new SonioxStreamingSTT(apiKey);
  } else {
- console.warn(`[Main] No API key for Soniox STT, falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
+ console.warn(`[Main] No API key for Soniox STT`);
+ return null;
  }
  } else if (sttProvider === 'elevenlabs') {
  const apiKey = CredentialsManager.getInstance().getElevenLabsApiKey();
@@ -3394,8 +3398,8 @@ export class AppState {
  console.log(`[Main] Using ElevenLabsStreamingSTT for ${speaker}`);
  stt = new ElevenLabsStreamingSTT(apiKey);
  } else {
- console.warn(`[Main] No API key for ElevenLabs STT, falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
+ console.warn(`[Main] No API key for ElevenLabs STT`);
+ return null;
  }
  } else if (sttProvider === 'openai') {
  // OpenAI: WebSocket Realtime (gpt-4o-transcribe  gpt-4o-mini-transcribe) with whisper-1 REST fallback.
@@ -3407,8 +3411,8 @@ export class AppState {
  console.log(`[Main] Using OpenAIStreamingSTT for ${speaker}${baseUrl ? ` (custom endpoint: ${baseUrl})` : ' (WebSocket+REST fallback)'}`);
  stt = new OpenAIStreamingSTT(apiKey, baseUrl);
  } else {
- console.warn(`[Main] No API key for OpenAI STT, falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
+ console.warn(`[Main] No API key for OpenAI STT`);
+ return null;
  }
  } else if (sttProvider === 'nvidia_nim') {
  const key = CredentialsManager.getInstance().getNvidiaNimApiKey();
@@ -3417,8 +3421,8 @@ export class AppState {
  console.log(`[Main] Using NvidiaNimStreamingSTT for ${speaker} (${model})`);
  stt = new NvidiaNimStreamingSTT(key, model);
  } else {
- console.warn(`[Main] No NVIDIA NIM API key for ${speaker}, falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
+ console.warn(`[Main] No NVIDIA NIM API key for ${speaker}`);
+ return null;
  }
  } else if (sttProvider === 'groq' || sttProvider === 'azure' || sttProvider === 'ibmwatson') {
  let apiKey: string | undefined;
@@ -3440,8 +3444,8 @@ export class AppState {
  console.log(`[Main] Using RestSTT (${sttProvider}) for ${speaker}`);
  stt = new RestSTT(sttProvider, apiKey, modelOverride, region);
  } else {
- console.warn(`[Main] No API key for ${sttProvider} STT, falling back to GoogleSTT`);
- stt = new GoogleSTT(speaker);
+ console.warn(`[Main] No API key for ${sttProvider} STT`);
+ return null;
  }
  } else if (sttProvider === 'local-whisper') {
  const { LocalWhisperSTT } = require('./audio/LocalWhisperSTT');
@@ -3459,17 +3463,21 @@ export class AppState {
  // Channel label disambiguates the two concurrent instances in latency logs.
  const channelLabel = speaker === 'interviewer' ? 'system' : 'mic';
  lws.setChannel(listen ? `${channelLabel}-listen-${listen.id}` : channelLabel);
+ if (!listen) {
+ const vocabulary = this.intelligenceManager.getMeetingMetadata()?.preparedSession?.draft.vocabulary;
+ if (vocabulary) lws.setContext(vocabulary);
+ }
  stt = lws as any;
- } else {
+ } else if (sttProvider === 'google') {
  stt = new GoogleSTT(speaker);
+ } else {
+ return null;
  }
 
  stt.setRecognitionLanguage(sttLanguage);
 
  // WTA audit F9 (2026-08-18): effective provider id for punctuation
- // provenance — derived from the CONSTRUCTED instance, not the settings
- // value, because several ladder branches above silently fall back to
- // GoogleSTT (missing key, unknown provider). RestSTT keeps the settings
+ // provenance — derived from the constructed instance. RestSTT keeps the settings
  // id (groq/azure/ibmwatson — all map to 'unavailable' anyway); the
  // local-whisper branch falls through to its settings id.
  const effectiveSttId: string =
@@ -3534,63 +3542,36 @@ export class AppState {
  return;
  }
 
- this.intelligenceManager.handleTranscript({
- speaker: speaker,
- ...(segment.speakerId ? { speakerId: segment.speakerId } : {}),
+ const timestamp = Date.now();
+ const speakerId = speaker === 'interviewer' ? segment.speakerId : undefined;
+ if (segment.isFinal && !this.liveSpeechFinals.admit(speaker, segment.text, timestamp, speakerId)) return;
+ const payload = {
+ speaker,
+ ...(speakerId ? { speakerId } : {}),
  text: segment.text,
- timestamp: Date.now(),
+ timestamp,
  final: segment.isFinal,
  confidence: segment.confidence,
- // Defect B (2026-08-01): this is the ONLY real spoken-audio seam —
- // provenance 'stt' makes these segments memory-eligible; typed chat
- // and assistant answers (other origins) are excluded from extraction.
- origin: 'stt',
- // WTA audit F9: provider identity + punctuation provenance, so
- // downstream question scoring can treat a missing '?' as NEUTRAL
- // when this provider never guaranteed punctuation.
+ };
+ const transcript = {
+ ...payload,
+ origin: 'stt' as const,
  sttProvider: effectiveSttId,
  punctuationSource: punctuationSourceFor(effectiveSttId, segment.isFinal),
- });
-
- // Auto Answer (Settings > General, default OFF). Engine per the A/B
- // switch: legacy = the PR #497 debounce on interviewer finals only;
- // v3 = every segment, any speaker, the controller decides (V2 §24).
- // Same gate: the raw STT stream, so a stoppage that judged the "wrong"
- // words can be traced back to the segments that built it.
+ };
+ this.intelligenceManager.handleTranscript(transcript);
  if (this.contentTraceEnabled()) {
  console.log(`[STT:${speaker}${segment.isFinal ? '' : '~'}] ${segment.text}`);
  }
 
  if (this._autoAnswerEnabled) {
- this.simpleAutoAnswer.ingest({
- speaker,
- text: segment.text,
- timestamp: Date.now(),
- final: segment.isFinal,
- confidence: segment.confidence,
- origin: 'stt',
- sttProvider: effectiveSttId,
- punctuationSource: punctuationSourceFor(effectiveSttId, segment.isFinal),
- } as any);
+ this.simpleAutoAnswer.ingest(transcript);
  }
 
- // Feed final transcript to JIT RAG indexer
  if (segment.isFinal && this.ragManager) {
- this.ragManager.feedLiveTranscript([{
- speaker: speaker,
- text: segment.text,
- timestamp: Date.now()
- }]);
+ this.ragManager.feedLiveTranscript([{ speaker, text: segment.text, timestamp }]);
  }
 
- const payload = {
- speaker: speaker,
- ...(segment.speakerId ? { speakerId: segment.speakerId } : {}),
- text: segment.text,
- timestamp: Date.now(),
- final: segment.isFinal,
- confidence: segment.confidence
- };
  // Display-only send, partial-throttled (finals pass through immediately).
  // The answer path above (handleTranscript / RAG feed) is unaffected.
  if (this.isMeetingActive && !this._ambientChatEnabled) {
@@ -6359,7 +6340,17 @@ export class AppState {
 
  private async startMeetingTransition(metadata?: any): Promise<void> {
  this.recentListenTranscript.clear();
- console.log('[Main] Starting Meeting...', metadata);
+ console.log('[Main] Starting Meeting...');
+ if (metadata) {
+   const { preparationId, preparedSession: _untrustedSnapshot, ...userMetadata } = metadata;
+   if (preparationId !== undefined && typeof preparationId !== 'string') throw new Error('Invalid preparation.');
+   const preparedSession = preparationId === undefined ? undefined
+     : sessionPreparationStore(this.processingHelper.getLLMHelper()).start(preparationId);
+   metadata = { ...userMetadata, ...(preparedSession ? {
+     preparedSession, ...(preparedSession.draft.title || preparedSession.draft.calendarEvent?.title
+       ? { title: preparedSession.draft.title || preparedSession.draft.calendarEvent?.title } : {}),
+   } : {}) };
+ }
  this.stopAudioTest();
  this._listenAudioActive = false;
  this.simpleAutoAnswer.onMeetingStart();
@@ -6377,6 +6368,7 @@ export class AppState {
  }
  this._pendingTeardown = null;
  }
+ this.liveSpeechFinals.clear();
 
  // PR #173: Reset audio recovery state for fresh session
  this._systemAudioRecoveryInProgress = false;
@@ -8160,7 +8152,7 @@ export class AppState {
  this._autoAnswerEnabled = enabled;
  // Drop anything already armed: turning the toggle off mid-meeting must not
  // let one more auto-answer land a second later.
- if (!enabled) this.cancelAutoAnswer();
+ if (!enabled) this.simpleAutoAnswer.cancelPending('disabled');
  console.log(`[AppState] autoAnswerEnabled set to ${enabled}`);
  return true;
  }

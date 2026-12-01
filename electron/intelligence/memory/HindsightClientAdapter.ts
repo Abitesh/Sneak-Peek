@@ -69,7 +69,8 @@ export class HindsightClientAdapter implements MemoryProvider {
   private readonly tags = new HindsightTagBuilder();
   private readonly queue: HindsightRetainQueue;
 
-  constructor(private config: HindsightConfig, clientOverride?: HindsightClientLike, private sourcePolicy?: MemorySourcePolicy) {
+  constructor(private config: HindsightConfig, clientOverride?: HindsightClientLike, private sourcePolicy?: MemorySourcePolicy,
+    private consent?: { allowed: () => boolean; signal: () => AbortSignal }) {
     let client: HindsightClientLike | null = clientOverride ?? null;
     if (!client) {
       const Ctor = loadHindsightClient();
@@ -79,19 +80,19 @@ export class HindsightClientAdapter implements MemoryProvider {
     }
     this.client = client;
     this.enabled = Boolean(client);
-    this.queue = new HindsightRetainQueue(async (item) => {
-      await this.doRetain(item);
+    this.queue = new HindsightRetainQueue(async (item, signal) => {
+      await this.doRetain(item, signal);
     });
   }
 
   retain(item: RetainItem): void {
-    if (!this.enabled || !item.scope.userId?.trim() || !item.content.trim()) return;
+    if (!this.enabled || this.consent?.allowed() === false || !item.scope.userId?.trim() || !item.content.trim()) return;
     // Enqueue — never blocks the caller (live answer path).
-    this.queue.enqueue(item);
+    this.queue.enqueue(item, this.consent?.signal());
   }
 
-  private async doRetain(item: RetainItem): Promise<void> {
-    if (!this.client) return;
+  private async doRetain(item: RetainItem, permissionSignal?: AbortSignal): Promise<void> {
+    if (!this.client || permissionSignal?.aborted || this.consent?.allowed() === false) return;
     if (this.sourcePolicy) {
       const prepared = this.sourcePolicy.prepareRetain(item);
       if (!prepared) return;
@@ -100,7 +101,7 @@ export class HindsightClientAdapter implements MemoryProvider {
     const bankId = this.tags.bankId(item.scope, this.config.defaultBank);
     const tags = this.tags.retainTags(item.scope, item.source, item.mode);
     try {
-      await withMemoryDeadline(memoryTimeout(this.config.timeoutMs, 5000), undefined, signal => this.client!.retain(bankId, item.content, {
+      await withMemoryDeadline(memoryTimeout(this.config.timeoutMs, 5000), permissionSignal, signal => this.client!.retain(bankId, item.content, {
         signal,
         documentId: item.documentId,
         metadata: item.metadata,
@@ -116,14 +117,16 @@ export class HindsightClientAdapter implements MemoryProvider {
 
   async recall(query: string, scope: MemoryScope, options: RecallOptions): Promise<RecalledMemory[]> {
     const maxResults = memoryResultLimit(options.maxResults);
-    if (!this.enabled || !this.client || !scope.userId?.trim() || !query.trim() || maxResults === 0) return [];
+    if (!this.enabled || !this.client || this.consent?.allowed() === false || !scope.userId?.trim() || !query.trim() || maxResults === 0) return [];
     const bankId = this.tags.bankId(scope, this.config.defaultBank);
     const tags = this.tags.recallTags(scope);
-    const result = await withMemoryDeadline(memoryTimeout(options.timeoutMs ?? this.config.timeoutMs), options.signal,
+    const permissionSignal = this.consent?.signal();
+    const parent = options.signal && permissionSignal ? AbortSignal.any([options.signal, permissionSignal]) : options.signal ?? permissionSignal;
+    const result = await withMemoryDeadline(memoryTimeout(options.timeoutMs ?? this.config.timeoutMs), parent,
       signal => this.client!.recall(bankId, query, {
         tags, tagsMatch: 'all_strict', maxTokens: Math.max(256, maxResults * 120), signal,
       }));
-    if (!Array.isArray(result?.results)) return [];
+    if (parent?.aborted || this.consent?.allowed() === false || !Array.isArray(result?.results)) return [];
     // Keep provider IDs/timestamps. They do not make recalled content verified
     // evidence and never replace a current source-ownership decision.
     return result.results.map((r): RecalledMemory => {

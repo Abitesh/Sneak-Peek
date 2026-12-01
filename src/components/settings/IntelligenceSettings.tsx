@@ -1,5 +1,6 @@
 import { AlertTriangle, Check, ChevronDown, Copy, Cpu, Loader2, Wifi, WifiOff } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { RetainedMemorySettings } from './RetainedMemorySettings';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useT } from '../../i18n';
 import { Disclosure, DisclosureChevron } from '../ui/AccordionSection';
@@ -808,15 +809,17 @@ export const IntelligenceSettings: React.FC<{ workspace?: boolean }> = ({ worksp
         </details>}
       </section>
 
+      <RetainedMemorySettings />
+
       {/* ── Long-term memory (Hindsight) ─────────────────────────── */}
       <section className="rounded-xl border border-border-subtle bg-bg-item-surface p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-text-primary">{t('Long-term memory')}</h3>
+              <h3 className="text-sm font-semibold text-text-primary">{t('Hindsight companion')}</h3>
               <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-amber-400">{t('Beta')}</span>
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-text-secondary">{t('Remember what was discussed in past meetings and surface it automatically. Needs a free companion app — about 5 minutes to set up.')}</p>
+            <p className="mt-1 text-xs leading-relaxed text-text-secondary">{t('Configure the optional companion for meeting recall.')}</p>
           </div>
           <StatusChip status={status} onRetry={onTest} testing={testing} />
         </div>

@@ -125,6 +125,8 @@ describe('End-to-end wiring: screen button -> capture -> vision/OCR -> gate -> c
     assert.ok(gateCall !== -1, 'WTA handler must call resolveVisionGate');
     assert.ok(susCall !== -1, 'WTA handler must still route through ScreenUnderstandingService');
     assert.ok(gateCall < susCall, 'the vision gate must run BEFORE ScreenUnderstandingService, not after');
+    assert.doesNotMatch(source.slice(gateCall, susCall), /\.setModel\(/);
+    assert.match(source.slice(gateCall, susCall), /Select a vision-capable model/);
   });
 
   test('manual attachments pin the canonical vision route and enforce outbound image permissions', () => {
@@ -133,7 +135,7 @@ describe('End-to-end wiring: screen button -> capture -> vision/OCR -> gate -> c
     const end = source.indexOf('// Historical compatibility implementation below is unreachable.', start);
     assert.ok(start >= 0 && end > start);
     const manual = source.slice(start, end);
-    assert.match(manual, /captureAnswerContext\(llmHelper, manualActiveMode, .*Boolean\(imagePaths\?\.length\)\)/);
+    assert.match(manual, /captureAnswerContext\(llmHelper, manualActiveMode, .*Boolean\(imagePaths\?\.length\), \[\], preparation\)/);
     const validation = manual.indexOf('resolveAppImagePaths(imagePaths)');
     const dispatch = manual.indexOf('createAnswerExecution(');
     assert.ok(validation >= 0 && validation < dispatch);
@@ -145,12 +147,12 @@ describe('End-to-end wiring: screen button -> capture -> vision/OCR -> gate -> c
     assert.match(transport, /if \(provider !== 'ollama'\) this\.assertOutboundImagesAllowed\(provider, true\)/);
   });
 
-  test('WTA logs a capability switch when its vision gate supplies a verified model', () => {
+  test('WTA asks the user to select a vision model when the active model cannot handle images', () => {
     const source = read('electron/ipcHandlers.ts');
     const start = source.indexOf("'generate-what-to-say'");
     assert.ok(start >= 0);
     const wta = source.slice(start);
-    assert.match(wta, /if \(gate\.switchTo\) \{[\s\S]{0,600}console\.warn[\s\S]{0,600}setModel\(gate\.switchTo\.id\)/);
+    assert.match(wta, /if \(gate\.switchTo\) \{\s*return \{[\s\S]{0,200}Select a vision-capable model/);
   });
 
   test('ScreenUnderstandingService races OCR alongside vision (Problem 40), not serially and not never', () => {

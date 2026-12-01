@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import ts from 'typescript';
 
 const ragManagerSource = fs.readFileSync(new URL('../RAGManager.ts', import.meta.url), 'utf8');
 const personalManagerSource = fs.readFileSync(new URL('../../personalKnowledge/PersonalKnowledgeManager.ts', import.meta.url), 'utf8');
@@ -93,7 +96,42 @@ test('Phase 5 repairs canonical Personal projection on duplicate-content early r
   assert.match(personalManagerSource, /Canonical personal RAG repair failed for existing file/);
 });
 
-test('Phase 5 does not add destructive canonical deletion', () => {
-  assert.doesNotMatch(ragManagerSource, /delete.*Canonical.*Personal|delete.*Canonical.*Mode|delete.*Canonical.*Meeting/i);
-  assert.doesNotMatch(personalManagerSource, /delete.*Canonical/i);
+test('Phase 5 keeps canonical history deletion behind explicit project removal', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url));
+  const projectManager = 'projects/ProjectKnowledgeManager.ts';
+  const storage = 'rag/canonical/CanonicalRagStorage.ts';
+  const references = /^(?:hardDeleteDocument|hardDeleteRevision|purgeCanonicalProjectSource)$/;
+  const historySql = /\bDELETE\s+FROM\s+["`[]?rag_(?:documents|document_revisions)\b/i;
+  const permitted = new Set([
+    `${storage}:hardDeleteDocument:hardDeleteDocument`,
+    `${storage}:hardDeleteRevision:hardDeleteRevision`,
+    `${projectManager}:purgeCanonicalProjectSource:purgeCanonicalProjectSource`,
+    `${projectManager}:purgeCanonicalProjectSource:hardDeleteDocument`,
+    `${projectManager}:remove:purgeCanonicalProjectSource`,
+  ]);
+
+  for (const file of fs.readdirSync(root, { recursive: true }).filter(name => /\.tsx?$/.test(name))) {
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    if (!/hardDeleteDocument|hardDeleteRevision|purgeCanonicalProjectSource/i.test(source) && !historySql.test(source)) continue;
+
+    const relativePath = file.split(path.sep).join('/');
+    const syntax = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+    function visit(node, method) {
+      if (ts.isMethodDeclaration(node)) method = node.name.getText(syntax);
+      if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) {
+        if (references.test(node.text)) {
+          const location = `${relativePath}:${method || '<module>'}:${node.text}`;
+          assert.ok(permitted.has(location), `Unexpected canonical purge authority at ${location}`);
+        }
+        if (ts.isStringLiteralLike(node) && historySql.test(node.text)) {
+          assert.equal(relativePath, storage, 'Direct SQL deletion of canonical history belongs to canonical storage');
+          assert.ok(method === 'hardDeleteDocument' || method === 'hardDeleteRevision');
+        }
+      }
+      ts.forEachChild(node, child => visit(child, method));
+    }
+    visit(syntax);
+  }
+  // RepositoryOwnership113 exercises refresh and reindex retaining history,
+  // ownership-gated deletion, shared documents and recoverable file cleanup.
 });

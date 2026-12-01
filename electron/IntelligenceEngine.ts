@@ -1234,7 +1234,7 @@ export class IntelligenceEngine extends EventEmitter {
         try {
             snapshotModeInfo = this.getActiveModeInfo();
             snapshotModeId = this.getActiveModeId();
-            answerSnapshot = captureAnswerContext(this.llmHelper, snapshotModeInfo, question ?? '', Boolean(imagePaths?.length));
+            answerSnapshot = captureAnswerContext(this.llmHelper, snapshotModeInfo, question ?? '', Boolean(imagePaths?.length), [], this.session.getMeetingMetadata()?.preparedSession);
         } catch (error) {
             // Snapshot capture happens before the main generation try/finally.
             // A background prefetch must fail silently even when route lookup
@@ -6399,7 +6399,7 @@ export class IntelligenceEngine extends EventEmitter {
             unknownLineage: Boolean(mode?.isCustom || mode?.hasCustomPrompt),
         });
         if (screenText?.trim() && !dataScopes.includes('screenshots')) dataScopes.push('screenshots');
-        const snapshot = captureAnswerContext(this.llmHelper, mode, question, Boolean(imagePaths?.length), dataScopes);
+        const snapshot = captureAnswerContext(this.llmHelper, mode, question, Boolean(imagePaths?.length), dataScopes, this.session.getMeetingMetadata()?.preparedSession);
         const controller = new AbortController();
         this.conversationActionController?.abort('superseded');
         this.conversationActionController = controller;

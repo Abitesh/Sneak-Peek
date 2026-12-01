@@ -1,7 +1,9 @@
 import { sessionPreferencesStore } from './session/SessionPreferencesStore';
+import { parseSavedMemoryQuery } from './intelligence/memory/RetainedMemoryTypes';
 import { registerPracticeIpc } from './practice/practiceIpc';
 import { registerProjectKnowledgeIpc } from './projects/projectKnowledgeIpc';
 import { captureAnswerContext, buildAnswerRequest } from './intelligence/engine/AnswerRequest';
+import { sessionPreparationStore } from './session/SessionPreparation';
 import { createAnswerExecution } from './intelligence/engine/AnswerExecution';
 import { createPrimaryManualSneakPeekEngine } from './intelligence/engine/CanonicalRuntime';
 // ipcHandlers.ts
@@ -900,9 +902,12 @@ _chatStreamsBySender.set(event.sender.id, { streamId, controller });
 const destroy = () => controller.abort('sender-destroyed');
 event.sender.once('destroyed', destroy);
 let result = '';
+let localMemoryRecall = false;
 try {
   const mode = require('./services/ModesManager').ModesManager.getInstance().getActiveModeInfo?.();
-  const snapshot = captureAnswerContext(helper, mode, strippedMessage, Boolean(imagePaths?.length));
+  const preparation = appState.getWindowHelper?.()?.getOverlayWindow?.()?.webContents.id === event.sender.id
+    ? appState.getIntelligenceManager?.()?.getMeetingMetadata?.()?.preparedSession : undefined;
+  const snapshot = captureAnswerContext(helper, mode, strippedMessage, Boolean(imagePaths?.length), [], preparation);
   snapshot.callerInstruction = options?.skipSystemPrompt ? strippedMessage : undefined;
   const request = buildAnswerRequest({ id, sessionId: String(event.sender.id), surface: 'manual-chat',
     question: strippedMessage, mode, snapshot, signal: controller.signal, sessionSnapshot: context,
@@ -913,6 +918,7 @@ try {
     result += token;
   }
   const settled = await execution.result;
+  localMemoryRecall = settled.diagnostics.localMemoryRecall === true;
   if (controller.signal.aborted || _chatStreamsBySender.get(event.sender.id)?.streamId !== streamId) return '';
   if (!settled.finalAnswer?.completed) throw new Error(settled.providerAttempt.error ?? 'Answer generation interrupted.');
   const finalized = await execution.finalize(result, () => !controller.signal.aborted && _chatStreamsBySender.get(event.sender.id)?.streamId === streamId);
@@ -928,6 +934,7 @@ if (!result || result.trim().length === 0) {
 console.warn('[IPC] Empty response from LLM, not updating IntelligenceManager');
 return "I apologize, but I couldn't generate a response. Please try again.";
 }
+if (localMemoryRecall) return result;
 // Sync with IntelligenceManager so Follow-Up/Recap work
 const intelligenceManager = appState.getIntelligenceManager();
 // 1. Add user question to context (as 'user')
@@ -1174,6 +1181,7 @@ async function streamSneakPeekMeetingAnswer(
     : { success: false, error: 'Meeting chat is unavailable.' };
 
   const { streamRagEngineAnswer, ragQueryPrefix, buildGlobalRagRequest } = require('./intelligence/engine/RagIpcStream') as typeof import('./intelligence/engine/RagIpcStream');
+  const memoryCommand = !streamMeta.live && Boolean(parseSavedMemoryQuery(query));
   const requestId = `sneak-peek-rag-${crypto.randomUUID()}`;
   const abortController = new AbortController();
   const prefix = ragQueryPrefix(event.sender.id, streamMeta);
@@ -1196,13 +1204,17 @@ async function streamSneakPeekMeetingAnswer(
     const store = require('./context-intelligence/question/conversation-state-store') as typeof import('./context-intelligence/question/conversation-state-store');
     let request: import('./intelligence/engine/types').SneakPeekIntelligenceRequest;
     if (streamMeta.global) {
-      store.appendConversationTurn({ sessionId, text: query, role: 'user', speaker: 'user', source: 'meeting', finalized: true, generationStatus: 'pending', turnId: requestId });
+      if (!memoryCommand) store.appendConversationTurn({ sessionId, text: query, role: 'user', speaker: 'user', source: 'meeting', finalized: true, generationStatus: 'pending', turnId: requestId });
       request = buildGlobalRagRequest({ requestId, sessionId, query, signal: abortController.signal,
         recentConversation: store.getRecentConversationTurns(sessionId, 12).map((turn) => ({ id: turn.id, role: turn.role === 'assistant' ? 'assistant' as const : turn.role === 'system' ? 'system' as const : 'user' as const, content: turn.text, createdAt: turn.timestamp })),
       });
     } else {
       request = buildSneakPeekMeetingRequest(appState, query, meetingId, requestId, abortController.signal, sessionId);
       if (!streamMeta.live) request.retrievalScope = { kind: 'meeting', meetingId };
+    }
+    if (memoryCommand) {
+      const mode = require('./services/ModesManager').ModesManager.getInstance().getActiveModeInfo?.();
+      request.activeContext = { ...request.activeContext, modeTemplateType: mode?.templateType };
     }
     request.providerRoute = llmHelper.getSneakPeekGenerationRouteOptions(['transcript'], false);
     meetingRequest = request;
@@ -1214,7 +1226,7 @@ async function streamSneakPeekMeetingAnswer(
       send: (channel, payload) => event.sender.send(channel, payload),
       settle: (status, answer) => {
         settleMeetingQuestion(status);
-        if (status === 'completed' && answer) {
+        if (!memoryCommand && status === 'completed' && answer) {
           store.appendConversationTurn({ sessionId: request.sessionId, text: answer, role: 'assistant', speaker: 'assistant', source: 'meeting', finalized: true, generationStatus: 'completed' });
         }
       },
@@ -1292,7 +1304,9 @@ if (canonicalSkillMatch) {
   canonicalSkill = { id: skill.id, name: skill.name, instruction: skill.instructions };
   message = canonicalSkillMatch[2].trim() || `Help me with ${skill.name}.`;
 }
-const canonicalSnapshot = captureAnswerContext(llmHelper, manualActiveMode, String(message || ''), Boolean(imagePaths?.length));
+const preparation = appState.getWindowHelper?.()?.getOverlayWindow?.()?.webContents.id === event.sender.id
+  ? appState.getIntelligenceManager?.()?.getMeetingMetadata?.()?.preparedSession : undefined;
+const canonicalSnapshot = captureAnswerContext(llmHelper, manualActiveMode, String(message || ''), Boolean(imagePaths?.length), [], preparation);
 canonicalSnapshot.skill = canonicalSkill;
 // Caller-owned prompts remain user instructions. They cannot replace grounding or privacy policy.
 canonicalSnapshot.callerInstruction = options?.skipSystemPrompt ? String(message || '') : undefined;
@@ -1355,6 +1369,10 @@ if (true as boolean) {
       hasResume = Boolean(orchestrator?.activeResume?.structured_data);
       hasJobDescription = Boolean(orchestrator?.activeJD?.structured_data);
     } catch { /* profile unavailable */ }
+    if (preparation) {
+      hasResume = canonicalSnapshot.profileDocuments?.some(doc => doc.sourceType === 'RESUME') === true;
+      hasJobDescription = canonicalSnapshot.profileDocuments?.some(doc => doc.sourceType === 'JOB_DESCRIPTION') === true;
+    }
     const profileAvailable = hasResume || hasJobDescription;
     const personalFiles = ((): import('./personalKnowledge/PersonalKnowledgeManager').PersonalFileRecord[] => {
       try {
@@ -1369,6 +1387,7 @@ if (true as boolean) {
       || requestedProjectIds.some(id => typeof id !== 'string' || !projectManager.get(id)?.enabled))) throw new Error('One of the selected projects is unavailable.');
     const selectedProjectSourceIds = requestedProjectIds?.flatMap(id => projectManager.get(id)!.sources.map(source => source.id));
     const availablePersonalFiles = personalFiles.filter(file => projectManager.isSourceAvailable(file.id)
+      && (!preparation || canonicalSnapshot.personalSourceIds.includes(file.id))
       && (!selectedProjectSourceIds || selectedProjectSourceIds.includes(file.id)));
     const linked = projectManager.linkedSourceIds();
     const projectDescriptors = noPrivateMode?[]:[...availablePersonalFiles.filter(file => !linked.has(file.id)),
@@ -1390,7 +1409,11 @@ if (true as boolean) {
     const projectFilesAvailable = requestedProjectIds !== undefined ? Boolean(selectedProjectSourceIds?.length) : projectScope.projectAvailable;
     canonicalSnapshot.personalSourceIds = availablePersonalFiles.map(file => file.id);
     if (canonicalSnapshot.sourceVersions?.__projectCatalog && canonicalSnapshot.sourceVersions.__projectCatalog !== projectManager.catalogVersion()) throw new Error('Project selection changed. Please ask again.');
-    if (requestedProjectIds !== undefined) canonicalSnapshot.profileDocuments = [];
+    if (requestedProjectIds !== undefined) {
+      canonicalSnapshot.profileDocuments = [];
+      const originallyPermitted = canonicalSnapshot.memoryProjectIds;
+      canonicalSnapshot.memoryProjectIds = originallyPermitted ? requestedProjectIds.filter(id => originallyPermitted.includes(id)) : requestedProjectIds;
+    }
     const { isBroadCandidateProjectsQuestion } = require('./context-intelligence/question/ProjectOverviewIntent') as typeof import('./context-intelligence/question/ProjectOverviewIntent');
     const broadPortfolio = isBroadCandidateProjectsQuestion(String(message || ''));
     const { isProjectOnlyProfileRequest, resolveExplicitSourceRequests } = require('./intelligence/context-os/explicitSourceSwitch') as typeof import('./intelligence/context-os/explicitSourceSwitch');
@@ -1470,6 +1493,7 @@ if (true as boolean) {
       surface: 'manual-chat',
     });
 
+    const memoryCommand = !canonicalImages && Boolean(parseSavedMemoryQuery(String(message || '')));
     const run = createAnswerExecution(llmHelper, appState, sneakPeekRequest);
     void run.result.catch(() => undefined);
     let finalText = '';
@@ -1479,7 +1503,7 @@ if (true as boolean) {
       finalText += chunk;
       primaryHasVisibleOutput = true;
       event.sender.send('gemini-stream-token', chunk, { streamId: myStreamId, answeringModel:run.lifecycle.committedModel, answeringProvider:run.lifecycle.committedProvider });
-      try { PhoneMirrorService.getInstance().publishToken(String(myStreamId), chunk); } catch { /* mirror only */ }
+      if (!memoryCommand) try { PhoneMirrorService.getInstance().publishToken(String(myStreamId), chunk); } catch { /* mirror only */ }
     }
     const sneakPeekResult = await run.result;
     if (event.sender.isDestroyed() || _chatStreamsBySender.get(senderId)?.streamId !== myStreamId) {
@@ -1509,8 +1533,8 @@ if (true as boolean) {
           ...(projectScope.namedProject && !projectScope.missingNamedProject && !projectScope.unresolvedReference
             ? { projectFocusName: projectScope.namedProject, ...(projectScope.projectId ? { projectFocusId: projectScope.projectId } : {}) } : {}) } });
       event.sender.send('gemini-stream-done', { finalText: answer, streamId: myStreamId, answeringModel:run.lifecycle.committedModel, answeringProvider:run.lifecycle.committedProvider });
-      try { PhoneMirrorService.getInstance().publishDone(String(myStreamId), answer); } catch { /* mirror only */ }
-      if (answer) {
+      if (!memoryCommand) try { PhoneMirrorService.getInstance().publishDone(String(myStreamId), answer); } catch { /* mirror only */ }
+      if (answer && !sneakPeekResult.diagnostics.localMemoryRecall) {
         appendConversationTurn({
           sessionId: nativeSessionId,
           text: answer,
@@ -1523,7 +1547,7 @@ if (true as boolean) {
           metadata:{modeTemplateType:modeInfo?.templateType},
         });
       }
-      try {
+      if (!sneakPeekResult.diagnostics.localMemoryRecall) try {
         appState.getIntelligenceManager?.()?.addTranscript?.({
           text: String(message || ''), speaker: 'user', timestamp: Date.now(), final: true, origin: 'manual_chat',
         }, true);
@@ -6480,6 +6504,7 @@ activeRAGQueries.delete(key);
 });
 safeOn('natively-answer-stop', () => {
 try {
+appState.cancelPendingAutomaticAnswer?.();
 appState.getIntelligenceManager?.()?.resetEngine?.();
 console.log('[IPC] Active What-to-Answer generation cancelled by user');
 } catch (error) {
@@ -6508,7 +6533,9 @@ return { success: false, error: err.message };
 }
 });
 safeHandle('delete-meeting', async (_, id: string) => {
-return DatabaseManager.getInstance().deleteMeeting(id);
+const deleted = DatabaseManager.getInstance().deleteMeeting(id);
+if (deleted) require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
+return deleted;
 });
 safeHandle('check-for-updates', async () => {
 try {
@@ -6722,6 +6749,7 @@ if (meetingRetention !== undefined) notifyMeetingRetention(meetingRetention);
 return { success: true };
 });
 function notifyMeetingRetention(retention: 'forever' | '7d' | '30d' | 'never') {
+require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
 for (const win of BrowserWindow.getAllWindows()) {
 if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('meeting-retention-changed', retention);
 }
@@ -6742,6 +6770,9 @@ return { success: false, error: 'settings_store_degraded' };
 notifyMeetingRetention(retention);
 return { success: true };
 });
+safeHandle('get-answer-provider-fallback', () => SettingsManager.getInstance().get('allowVerifiedAnswerFallback') === true);
+safeHandle('set-answer-provider-fallback', (_event, enabled: unknown) =>
+typeof enabled === 'boolean' && SettingsManager.getInstance().set('allowVerifiedAnswerFallback', enabled));
 safeHandle('get-provider-data-scopes', async () => {
 return SettingsManager.getInstance().get('providerDataScopes') ?? {};
 });
@@ -6764,6 +6795,7 @@ if (!settings.set('providerDataScopes', merged as any)) {
 // never received, which silently reverted on the next launch.
 return { success: false, error: 'settings_store_degraded' };
 }
+if (merged.transcript === false || merged.post_call_summary === false) require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
 BrowserWindow.getAllWindows().forEach((win) => {
 if (!win.isDestroyed()) {
 // Broadcast the MERGED object, not the incoming payload: the renderer
@@ -6896,6 +6928,7 @@ const { setIntelligenceFlag, isIntelligenceFlagEnabled, intelligenceFlagKeys } =
 if (typeof key !== 'string' || !intelligenceFlagKeys().includes(key as any)) return { success: false, error: 'unknown_flag' };
 if (value !== null && typeof value !== 'boolean') return { success: false, error: 'invalid_value' };
 const ok = setIntelligenceFlag(key as any, value === null ? null : Boolean(value));
+if (ok && key === 'hindsightMemory' && !isIntelligenceFlagEnabled('hindsightMemory')) require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
 return { success: ok, enabled: isIntelligenceFlagEnabled(key as any) };
 } catch (e: any) {
 console.warn('[IntelligenceFlags] set failed:', e?.message);
@@ -6961,6 +6994,7 @@ if (sm.get('hindsightExplicitlyDisabled') === true) put('hindsightExplicitlyDisa
 if (!persisted) {
 return { success: false, error: 'settings_store_degraded' };
 }
+require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
 // Re-run start() so the auto-spawn fires IN-SESSION — previously the user had to restart
 // the app for the boot-time start() to see the new config. start() is idempotent and a
 // no-op when nothing changed (e.g. user just saved the same baseUrl).
@@ -7046,6 +7080,7 @@ if (!sm.set('hindsightExplicitlyDisabled', true)) {
 return { success: false, error: 'settings_store_degraded' };
 }
 const { HindsightManager } = require('./services/HindsightManager') as typeof import('./services/HindsightManager');
+require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
 // If we spawned an app-managed server, kill it. Cloud / user-managed servers stay up.
 try { HindsightManager.getInstance().stopSync(); } catch { /* nothing to stop */ }
 // Broadcast so any open banner clears with the "you're in control" state.
@@ -10194,6 +10229,48 @@ return { success: true };
 // ==========================================
 // Meeting Lifecycle Handlers
 // ==========================================
+safeHandle('retained-memory:view', () => {
+  const { getProjectKnowledgeManager } = require('./projects/ProjectKnowledgeManager') as typeof import('./projects/ProjectKnowledgeManager');
+  const { localRetainedMemory } = require('./intelligence/memory/LongTermMemoryService') as typeof import('./intelligence/memory/LongTermMemoryService');
+  const memory = localRetainedMemory();
+  const projects = getProjectKnowledgeManager().list().filter(project => project.enabled && project.indexState === 'Ready')
+    .map(({ id, name }) => ({ id, name }));
+  const meetings = DatabaseManager.getInstance().getRecentMeetings(25).map(({ id, title }) => ({ id, title }));
+  return { enabled: memory.enabled, entries: memory.list(), projects, meetings,
+    externalEnabled: SettingsManager.getInstance().get('externalMemoryDataEnabled') === true };
+});
+safeHandle('retained-memory:save', (_event, input: import('./intelligence/memory/RetainedMemoryTypes').RetainedMemoryInput) => {
+  const { localRetainedMemory } = require('./intelligence/memory/LongTermMemoryService') as typeof import('./intelligence/memory/LongTermMemoryService');
+  return localRetainedMemory().save(input);
+});
+safeHandle('retained-memory:set-enabled', (_event, enabled: unknown) =>
+  typeof enabled === 'boolean' && SettingsManager.getInstance().set('retainedMemoryEnabled', enabled));
+safeHandle('retained-memory:set-external', (_event, enabled: unknown) => {
+  if (typeof enabled !== 'boolean') return false;
+  const settings = SettingsManager.getInstance();
+  if (!settings.setMany({ externalMemoryDataEnabled: enabled,
+    ...(enabled ? { hindsightMemoryEnabled: true, hindsightPostMeetingRetainEnabled: true } : {}) })) return false;
+  require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
+  return true;
+});
+safeHandle('retained-memory:remove', (_event, id: unknown) => {
+  if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/i.test(id)) return false;
+  const { localRetainedMemory } = require('./intelligence/memory/LongTermMemoryService') as typeof import('./intelligence/memory/LongTermMemoryService');
+  localRetainedMemory().remove(id);
+  return true;
+});
+safeHandle('retained-memory:clear', () => {
+  const { localRetainedMemory } = require('./intelligence/memory/LongTermMemoryService') as typeof import('./intelligence/memory/LongTermMemoryService');
+  const memory = localRetainedMemory();
+  if (!SettingsManager.getInstance().set('externalMemoryResetAt', Date.now() + 1)) return false;
+  require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
+  memory.clear();
+  return true;
+});
+safeHandle('session-preparation:view', () =>
+sessionPreparationStore(appState.processingHelper.getLLMHelper()).getView());
+safeHandle('session-preparation:save', (_event, input: unknown, id: unknown) =>
+sessionPreparationStore(appState.processingHelper.getLLMHelper()).save(input, typeof id === 'string' ? id : undefined));
 safeHandle('start-meeting', async (event, metadata?: any) => {
 try {
 await appState.startMeeting(metadata);
@@ -10754,11 +10831,8 @@ error: `Invalid image path: ${validation.reason}`,
 validatedImagePaths!.push(imagePath);
 }
 // Vision capability gate (Problem 39): the chat model that will
-// receive these images (not just ScreenUnderstandingService's own
-// internal vision providers) must support image input. Auto-switch
-// to a verified vision-capable binding when the current selection
-// doesn't, or refuse with a clear error rather than silently
-// sending pixels to (or dropping them from) a text-only model.
+// receive these images must support image input. If another verified
+// model is available, require the user to select it before capture dispatch.
 {
 const { CredentialsManager: CredsForGate } = require('./services/CredentialsManager');
 const llmHelperForGate = appState.processingHelper.getLLMHelper();
@@ -10775,11 +10849,12 @@ error: gate.message,
 };
 }
 if (gate.switchTo) {
-console.warn(
-`[VisionGate] "${llmHelperForGate.getCurrentModelId()}" has no vision — auto-switching to verified `
-+ `vision-capable model "${gate.switchTo.id}" for this screen ask.`,
-);
-llmHelperForGate.setModel(gate.switchTo.id);
+return {
+answer: null,
+question: question || 'unknown',
+screenContextStatus,
+error: 'Select a vision-capable model to answer from screenshots.',
+};
 }
 }
 // Vision-first: run the ScreenUnderstandingService so the image is hashed, optimized,

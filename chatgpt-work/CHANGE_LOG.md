@@ -1,5 +1,25 @@
 # Sneak-Peek — agent work log
 
+## WORK-0118 — Saved memory and Phase 3 integration (2026-12-01)
+
+TASK-0017 / ERR-195. Canonical explicit local recall, versioned user-confirmed notes on the existing database, source-aware corrections and deletion, and opt-in Hindsight cancellation. Both builds, native checkpoint and disposable macOS memory save/relaunch/correct/clear passed. Two selected renderer source failures reproduce on the input tree; physical, connected-service, packaged and production workload acceptance remain open. [Verification report](../scripts/audit/work-0118-retained-memory.md).
+
+## WORK-0117 — Session preparation (2026-11-30)
+
+V2-02 / 6.6 / ERR-194. Save versioned preparation locally, select exact project and document sources, check current model and languages, and start separately. Native automated suites passed, with 23 focused passes. Disposable macOS desktop save and relaunch confirmed capture stayed inactive. Connected calendar, physical prepared capture and matched model timing remain open. [Verification report](../scripts/audit/work-0117-session-preparation.md).
+
+## WORK-0116 — Provider selection and recovery (2026-11-30)
+
+TASK-0016 / ERR-193. Canonical generation pins the selected binding by default. Verified fallback requires opt-in, and vision asks for an explicit compatible selection. Rate limiting can retry once on that binding with a bounded, cancellable Retry-After, and unavailable speech credentials do not select another provider. All native automated suites passed. The disposable macOS desktop verified the fallback control and settings persistence. Live-provider and broader capability acceptance remain open. [Verification report](../scripts/audit/work-0116-provider-intelligence.md).
+
+## WORK-0115 — Live speech and Auto Answer (2026-11-30)
+
+TASK-0007 / ERR-192. Live transcript reconciliation preserves labels, suppresses close duplicate finals and holds explicitly incomplete candidates. STOP invalidates pending detection. The speech judge uses the selected authorized transport. macOS builds, typecheck and all automated suites passed, including 98 focused checks. Installed Moonshine Base transcribed an injected WAV. Physical audio and technical vocabulary acceptance remain open. [Verification report](../scripts/audit/work-0115-advanced-speech.md).
+
+## WORK-0114 — Canonical deletion boundary (2026-11-30)
+
+TASK-0013 / ERR-191. The Phase 5 test now checks actual hard-delete references and the explicit project purge path. Native macOS builds and typecheck passed, along with 42 focused, 2,351 intelligence, 9,073 Electron and 119 Projects & Practice tests. All suites had zero failures. The Phase 3 automated prerequisite passed. [Verification report](../scripts/audit/work-0114-canonical-deletion-boundary.md).
+
 ## WORK-0113 — Change 8 provenance, ownership and stale evidence (2026-11-30)
 
 WORK-0113 / TASK-0013 / ERR-188–190 — **Implemented, unverified** (2026-11-30). Owner WORK-0112 native builds/typecheck and 2,351 intelligence / 9,071 Electron / 111 Projects & Practice passed; 20 focused graph passes with one shared-test-database SQLITE_BUSY initialization error. Bind imported citation locators to exact indexed excerpt digest and current persisted file identity; reject corrupted prior anchors and unproved managed chunks; use current chunk text rather than stale FTS text. Reject deleted/modified personal hits and non-cached in-flight source epoch changes, include manifest digest in completed-cache key. Reindex mismatch revokes parent and active revision pending verified refresh. Explicit project deletion removes exclusively owned current and newly tracked retired canonical source rows; shared/independent sources and external originals remain. Durable application-copy cleanup journal retries on manager creation. Local status queries use injected database instead of opening global singleton. 119 Projects & Practice, 405 selected engine, 101 selected RAG/extraction/Ollama passes = 625; all 10 new regressions red on WORK-0112, green on candidate. Two compiler-string assertions fail identically on both under isolated TS-only emit. Native verification, older untracked retired history, forensic disk erasure, external backups, all production race/real-model acceptance remain open. [Report](../scripts/audit/work-0113-provenance-ownership.md).

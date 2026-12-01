@@ -489,6 +489,14 @@ error?: string;
 }>;
 resetIntelligence: () => Promise<{ success: boolean; error?: string }>;
 // Meeting Lifecycle
+getRetainedMemory: () => Promise<import('./intelligence/memory/RetainedMemoryTypes').RetainedMemoryView>;
+saveRetainedMemory: (input: import('./intelligence/memory/RetainedMemoryTypes').RetainedMemoryInput) => Promise<import('./intelligence/memory/RetainedMemoryTypes').RetainedMemoryEntry>;
+setRetainedMemoryEnabled: (enabled: boolean) => Promise<boolean>;
+setExternalMemoryDataEnabled: (enabled: boolean) => Promise<boolean>;
+removeRetainedMemory: (id: string) => Promise<boolean>;
+clearRetainedMemory: () => Promise<boolean>;
+getSessionPreparation: () => Promise<import('./session/SessionPreparationTypes').PreparationView>;
+saveSessionPreparation: (input: import('./session/SessionPreparationTypes').PreparationDraft, id?: string) => Promise<import('./session/SessionPreparationTypes').PreparationResult>;
 startMeeting: (metadata?: any) => Promise<{ success: boolean; error?: string }>;
 endMeeting: () => Promise<{ success: boolean; error?: string }>;
 /** Test-only (deep-run 2 issue 10): inject transcript segments with origin
@@ -966,6 +974,8 @@ retention: 'forever' | '7d' | '30d' | 'never',
 onMeetingRetentionChanged: (
 callback: (retention: 'forever' | '7d' | '30d' | 'never') => void,
 ) => () => void;
+getAnswerProviderFallback: () => Promise<boolean>;
+setAnswerProviderFallback: (enabled: boolean) => Promise<boolean>;
 getProviderDataScopes: () => Promise<{
 transcript?: boolean;
 screenshots?: boolean;
@@ -1897,6 +1907,14 @@ ipcRenderer.removeListener('mode-changed', subscription);
 };
 },
 // Meeting Lifecycle
+getRetainedMemory: () => ipcRenderer.invoke('retained-memory:view'),
+saveRetainedMemory: input => ipcRenderer.invoke('retained-memory:save', input),
+setRetainedMemoryEnabled: enabled => ipcRenderer.invoke('retained-memory:set-enabled', enabled),
+setExternalMemoryDataEnabled: enabled => ipcRenderer.invoke('retained-memory:set-external', enabled),
+removeRetainedMemory: id => ipcRenderer.invoke('retained-memory:remove', id),
+clearRetainedMemory: () => ipcRenderer.invoke('retained-memory:clear'),
+getSessionPreparation: () => ipcRenderer.invoke('session-preparation:view'),
+saveSessionPreparation: (input, id) => ipcRenderer.invoke('session-preparation:save', input, id),
 startMeeting: (metadata?: any) => ipcRenderer.invoke('start-meeting', metadata),
 endMeeting: () => ipcRenderer.invoke('end-meeting'),
 debugInjectTranscript: (segments: Array<{ speaker?: string; text: string; timestamp?: number; confidence?: number }>) =>
@@ -2649,6 +2667,8 @@ return () => {
 ipcRenderer.removeListener('meeting-retention-changed', subscription);
 };
 },
+getAnswerProviderFallback: () => ipcRenderer.invoke('get-answer-provider-fallback'),
+setAnswerProviderFallback: enabled => ipcRenderer.invoke('set-answer-provider-fallback', enabled),
 getProviderDataScopes: () => ipcRenderer.invoke('get-provider-data-scopes'),
 setProviderDataScopes: (scopes: any) => ipcRenderer.invoke('set-provider-data-scopes', scopes),
 onProviderDataScopesChanged: (callback: (scopes: any) => void) => {

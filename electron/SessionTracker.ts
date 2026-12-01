@@ -88,6 +88,7 @@ export interface SuggestionTrigger {
 // Context item matching Swift ContextManager structure
 export interface ContextItem {
     role: 'interviewer' | 'user' | 'assistant';
+    speakerId?: string;
     text: string;
     timestamp: number;
     origin?: TranscriptOrigin;
@@ -159,6 +160,7 @@ export class SessionTracker {
 
     // Meeting metadata
     private currentMeetingMetadata: {
+        preparedSession?: import('./session/SessionPreparation').PreparedSessionSnapshot;
         title?: string;
         calendarEventId?: string;
         source?: 'manual' | 'calendar';
@@ -330,6 +332,7 @@ export class SessionTracker {
         const lastItem = this.contextItems[this.contextItems.length - 1];
         if (lastItem &&
             lastItem.role === role &&
+            lastItem.speakerId === segment.speakerId &&
             Math.abs(lastItem.timestamp - segment.timestamp) < 500 &&
             lastItem.text === text) {
             return null;
@@ -339,6 +342,7 @@ export class SessionTracker {
             role,
             text,
             timestamp: segment.timestamp,
+            ...(segment.speakerId ? { speakerId: segment.speakerId } : {}),
             ...(segment.origin ? { origin: segment.origin } : {}),
             // F9 provenance rides along when the seam supplied it (additive;
             // legacy writers leave both undefined = neutral treatment).
@@ -585,6 +589,7 @@ export class SessionTracker {
             if (!text) continue;
             out.push({
                 role: this.mapSpeakerToRole(seg.speaker), text, timestamp: seg.timestamp,
+                ...(seg.speakerId ? { speakerId: seg.speakerId } : {}),
                 ...(seg.origin ? { origin: seg.origin } : {}),
                 ...(seg.sttProvider ? { sttProvider: seg.sttProvider } : {}),
             });

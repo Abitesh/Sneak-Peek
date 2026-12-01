@@ -31,6 +31,8 @@ export interface TranscriptContextItem {
   role: 'interviewer' | 'user' | 'assistant';
   text: string;
   timestamp: number;
+  origin?: import('../SessionTracker').TranscriptOrigin;
+  speakerId?: string;
 }
 
 export interface SessionTrackerLike {

@@ -1,3 +1,21 @@
+WORK-0118
+  electron/intelligence/memory/MemoryConsent.ts, RetainedMemoryStore.ts and RetainedMemoryTypes.ts
+  electron/intelligence/__tests__/RetainedMemory.test.mjs
+  src/components/settings/RetainedMemorySettings.tsx
+  scripts/audit/work-0118-retained-memory.md
+
+WORK-0117
+  electron/session/SessionPreparation.ts and SessionPreparationTypes.ts
+  electron/services/__tests__/SessionPreparation.test.mjs
+  src/components/desktop/SessionPreparationDialog.tsx
+  scripts/audit/work-0117-session-preparation.md
+
+WORK-0116 source inventory update (2026-11-30)
+Added scripts/audit/work-0116-provider-intelligence.md.
+
+WORK-0114 / WORK-0115 source inventory update (2026-11-30)
+Added electron/audio/LiveSpeechFinals.ts and electron/audio/__tests__/LiveSpeechFinals.test.mjs. Reports are scripts/audit/work-0114-canonical-deletion-boundary.md and scripts/audit/work-0115-advanced-speech.md.
+
 WORK-0113 source inventory update (2026-11-30)
 Added electron/projects/__tests__/RepositoryOwnership113.test.mjs and scripts/audit/work-0113-provenance-ownership.md. Additive project metadata tables project_retired_repository_sources and project_pending_cleanup.
 

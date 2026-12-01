@@ -11,19 +11,20 @@
 import type { RetainItem } from './MemoryProvider';
 
 export class HindsightRetainQueue {
-  private q: RetainItem[] = [];
+  private q: { item: RetainItem; signal?: AbortSignal }[] = [];
   private drainPromise?: Promise<void>;
   private readonly maxQueue: number;
 
-  constructor(private worker: (item: RetainItem) => Promise<void>, maxQueue = 500) {
+  constructor(private worker: (item: RetainItem, signal?: AbortSignal) => Promise<void>, maxQueue = 500) {
     this.maxQueue = maxQueue;
   }
 
   /** Enqueue an item and kick the drain on a microtask. Returns immediately. */
-  enqueue(item: RetainItem): void {
+  enqueue(item: RetainItem, signal?: AbortSignal): void {
     try {
+      if (signal?.aborted) return;
       if (this.q.length >= this.maxQueue) this.q.shift(); // drop oldest under pressure
-      this.q.push({ ...item, scope: { ...item.scope }, metadata: item.metadata ? { ...item.metadata } : undefined, timestamp: item.timestamp ?? Date.now() });
+      this.q.push({ item: { ...item, scope: { ...item.scope }, metadata: item.metadata ? { ...item.metadata } : undefined, timestamp: item.timestamp ?? Date.now() }, signal });
       // Schedule drain without blocking — microtask, not awaited.
       void this.drain();
     } catch { /* never throw */ }
@@ -34,8 +35,9 @@ export class HindsightRetainQueue {
     if (this.drainPromise) return this.drainPromise;
     this.drainPromise = Promise.resolve().then(async () => {
       while (this.q.length > 0) {
-        const item = this.q.shift()!;
-        try { await this.worker(item); } catch { /* a failed item never stops the queue */ }
+        const { item, signal } = this.q.shift()!;
+        if (signal?.aborted) continue;
+        try { await this.worker(item, signal); } catch { /* a failed item never stops the queue */ }
       }
     }).finally(() => { this.drainPromise = undefined; });
     return this.drainPromise;

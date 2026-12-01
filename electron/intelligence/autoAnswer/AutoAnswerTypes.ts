@@ -208,5 +208,5 @@ export interface AutoAnswerTelemetryEvent {
      * candidate is built from finals only) and a genuine new final call for
      * opposite fixes. Diagnostic only; nothing branches on it.
      */
-    supersededBy?: 'interim' | 'final' | 'user_answering' | 'meeting_reset' | 'meeting_ended';
+    supersededBy?: 'interim' | 'final' | 'user_answering' | 'meeting_reset' | 'meeting_ended' | 'manual_stop' | 'disabled';
 }

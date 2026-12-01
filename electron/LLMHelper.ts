@@ -46,7 +46,7 @@ import {
   customProviderSupportsVision,
   customProviderIsLocal,
 } from "./llm/visionCapability"
-import { assertProviderDataScopes, getDeniedDataScopes, routeWithScopeFallback, ProviderRouter, DOCUMENT_GROUNDING_SCOPE_DENIED_MESSAGE, isProviderFamilyDisabled, ProviderDisabledError, type ProviderDataScope, type ProviderDataScopePolicy, type LLMProviderId, type ProviderRouteOptions } from "./llm/ProviderRouter"
+import { assertProviderDataScopes, getDeniedDataScopes, routeWithScopeFallback, routeGenerationProviders, ProviderRouter, DOCUMENT_GROUNDING_SCOPE_DENIED_MESSAGE, isProviderFamilyDisabled, ProviderDisabledError, type ProviderDataScope, type ProviderDataScopePolicy, type LLMProviderId, type ProviderRouteOptions } from "./llm/ProviderRouter"
 import { filterChatCapable, type ProviderFamily, type ProviderHealth, type VerifiedModelBinding } from "./llm/providerRegistry"
 // Outbound-scope vocabulary shared with Context Intelligence V3. ONE mapping of
 // SourceType → privacy toggle: a second copy here is how the two layers would
@@ -3537,34 +3537,20 @@ let isMultimodal = !!(imagePaths?.length);
    * Used for structured JSON output tasks (resume/JD/company research).
    * NOTE: Does NOT mutate this.geminiModel — calls Gemini Pro directly to avoid race conditions.
    */
-  /**
-   * The Auto Answer judge's call (2026-08-24): deterministic and JSON-only.
-   * generateContentStructured runs at temperature 0.4 for document extraction,
-   * which made borderline judge verdicts flip live (meeting 680519c8: the
-   * "have you heard of wordle?" candidate judged rhetorical ~1 run in 3; the
-   * same prompt at temperature 0 + responseMimeType json is stable 3/3).
-   * Gemini flash-lite → 3.7-flash directly; any failure falls back to the
-   * generateContentStructured ladder so the judge still answers when Gemini
-   * is down (the controller's deadline bounds the total wait either way).
-   */
-  public async generateJudgeVerdict(message: string): Promise<string> {
-    if (this.client) {
-      for (const modelId of [GEMINI_FLASH_LITE_MODEL, GEMINI_FLASH_MODEL]) {
-        try {
-          await this.rateLimiters.gemini.acquire();
-          // @ts-ignore
-          const res = await this.client.models.generateContent({
-            model: modelId,
-            contents: [{ role: 'user', parts: [{ text: message }] }],
-            config: { maxOutputTokens: 256, temperature: 0, responseMimeType: 'application/json' },
-          });
-          const parts = res.candidates?.[0]?.content?.parts ?? [];
-          const text = res.text ?? (Array.isArray(parts) ? parts : [parts]).map((p: any) => p?.text ?? '').join('');
-          if (text) return text;
-        } catch { /* try the next model, then the structured ladder */ }
-      }
+  /** Judge speech through the selected, transcript-authorized transport. */
+  public async generateJudgeVerdict(message: string, signal?: AbortSignal): Promise<string> {
+    const route = this.getSneakPeekGenerationRouteOptions(['transcript']);
+    const selected = route?.preferredProvider;
+    if (!route || !selected || signal?.aborted ||
+        (route.allowedProviders && !route.allowedProviders.includes(selected))) return '';
+    const [attempt] = routeGenerationProviders({ ...route, allowedProviders: [selected], maxAttempts: 1 });
+    if (attempt?.status !== 'available' || !attempt.model) return '';
+    let verdict = '';
+    for await (const chunk of this.streamFinalPrompt(selected, attempt.model, message, { abortSignal: signal, thinkingBudget: 0 })) {
+      if (signal?.aborted || verdict.length + chunk.length > 2048) return '';
+      verdict += chunk;
     }
-    return this.generateContentStructured(message, { preferFast: true });
+    return verdict;
   }
 
   public async generateContentStructured(
@@ -8836,6 +8822,13 @@ let isMultimodal = !!(imagePaths?.length);
    * Context and prompt decisions never enter this method; GenerationController
    * remains the owner of fallback, commit, cancellation and completion.
    */
+  public allowsVerifiedAnswerFallback(): boolean {
+    try {
+      const { SettingsManager } = require('./services/SettingsManager') as typeof import('./services/SettingsManager');
+      return SettingsManager.getInstance().get('allowVerifiedAnswerFallback') === true;
+    } catch { return false; }
+  }
+
   public getSneakPeekGenerationRouteOptions(
     dataScopes: ProviderDataScope[] = [],
     multimodal = false,
@@ -8905,12 +8898,12 @@ let isMultimodal = !!(imagePaths?.length);
     if (multimodal) {
       // Keep an explicit selected vision model. Legacy image routing is used
       // for image requests outside the supported selected-provider contract.
-      const selectedVisionModel = preferredProvider === 'ollama' ? this.ollamaVisionModel : modelId;
+      const selectedVisionModel = modelId;
       const allowed = preferredProvider === 'openai' || preferredProvider === 'claude'
         || preferredProvider === 'gemini_flash' || preferredProvider === 'gemini_pro'
         || preferredProvider === 'codex' || preferredProvider === 'ollama' || preferredProvider === 'custom'
         || preferredProvider === 'groq' || preferredProvider === 'nvidia_nim' || preferredProvider === 'litellm';
-      if (!allowed || !selectedVisionModel) return null;
+      if (!allowed || !selectedVisionModel || !this.getCapabilities().supportsImages) return null;
       if (preferredProvider === 'ollama') route.models!.ollama = selectedVisionModel;
       const localVisionRequired = this.isLocalOnlyMode || readScreenUnderstandingMode() === 'private_vision';
       if (localVisionRequired && preferredProvider !== 'ollama') return null;
@@ -8918,10 +8911,10 @@ let isMultimodal = !!(imagePaths?.length);
     } else if (preferredProvider === 'custom') {
       route.allowedProviders = this.isLocalOnlyMode && !customIsLocal ? [] : ['custom'];
     } else if (this.isLocalOnlyMode) {
-      route.allowedProviders = ['ollama'];
+      route.allowedProviders = preferredProvider === 'ollama' ? ['ollama'] : [];
     } else if (preferredProvider === 'nvidia_nim' || preferredProvider === 'litellm') {
       route.allowedProviders = [preferredProvider];
-    } else if (options.verifiedFallbacks) {
+    } else if (options.verifiedFallbacks && this.allowsVerifiedAnswerFallback()) {
       // Preserve the live surface's verified fallback requirement.
       const selectedFamily = this.resolveActiveProviderFamily();
       const allowed: LLMProviderId[] = [preferredProvider];
@@ -8944,6 +8937,8 @@ let isMultimodal = !!(imagePaths?.length);
         }
       }
       route.allowedProviders = allowed;
+    } else {
+      route.allowedProviders = [preferredProvider];
     }
     return route;
   }
@@ -9019,7 +9014,7 @@ let isMultimodal = !!(imagePaths?.length);
   }
 
   public getCapabilities(): ModelCapabilities {
-    const model = getModelCapabilities(this.getCurrentModel(), this.useOllama);
+    const model = getModelCapabilities(this.getCurrentModelId(), this.useOllama);
     const custom = this.customProvider ?? this.activeCurlProvider;
     return custom ? { ...model, supportsImages: customProviderSupportsVision(custom) } : model;
   }

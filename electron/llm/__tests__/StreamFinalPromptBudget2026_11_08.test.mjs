@@ -115,3 +115,40 @@ test('canonical custom and cURL vision dispatch forward one image without permit
     await assert.rejects(invoke(['fixture.png']), /Cloud providers disabled/);
   }
 });
+
+test('speech verdict uses the exact selected transcript-authorized route and cancellation signal', async () => {
+  const fake = Object.create(LLMHelper.prototype);
+  const signal = new AbortController().signal;
+  fake.getSneakPeekGenerationRouteOptions = scopes => {
+    assert.deepEqual(scopes, ['transcript']);
+    return {
+      capability: 'stream_chat',
+      preferredProvider: 'ollama',
+      availability: { hasOllama: true, hasGemini: true },
+      models: { ollama: 'chosen-local:3b', geminiFlash: 'cloud-decoy' },
+      dataScopes: scopes,
+      scopePolicy: { transcript: false },
+    };
+  };
+  const requests = [];
+  fake.streamFinalPrompt = async function* (provider, model, prompt, options) {
+    requests.push([provider, model, prompt, options.abortSignal]);
+    yield '{"is_ask":true}';
+  };
+  assert.equal(await fake.generateJudgeVerdict('synthetic question', signal), '{"is_ask":true}');
+  assert.deepEqual(requests, [['ollama', 'chosen-local:3b', 'synthetic question', signal]]);
+});
+
+test('speech verdict stays offline when the selected cloud route is denied transcript access', async () => {
+  const fake = Object.create(LLMHelper.prototype);
+  fake.getSneakPeekGenerationRouteOptions = scopes => ({
+    capability: 'stream_chat',
+    preferredProvider: 'gemini_flash',
+    availability: { hasGemini: true, hasOllama: true },
+    models: { geminiFlash: 'chosen-flash', ollama: 'local-decoy' },
+    dataScopes: scopes,
+    scopePolicy: { transcript: false },
+  });
+  fake.streamFinalPrompt = async function* () { assert.fail('no alternate generation'); };
+  assert.equal(await fake.generateJudgeVerdict('synthetic question'), '');
+});

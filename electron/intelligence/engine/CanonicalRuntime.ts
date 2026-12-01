@@ -303,6 +303,10 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
 
   const engine = new SneakPeekIntelligenceEngine({
     preferences: () => sessionPreferencesStore().get(),
+    localMemoryResponse: request => {
+      const { savedMemoryResponse } = require('../memory/LongTermMemoryService') as typeof import('../memory/LongTermMemoryService');
+      return savedMemoryResponse(request);
+    },
     retrievalCoordinator: new RetrievalCoordinator({
       capabilities: scopedCapabilities,
       onDecision: (trace) => {
@@ -377,7 +381,7 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
           imagePaths,
           thinkingBudget: responsePlan?.thinkingBudget ?? (request.responseShape?.detailed ? 1024 : 0),
           lifecycle,
-          onAttemptStatus: status => providerStatusRegistry().setStatus({id:`answer:${status.provider}:${status.model??''}`,kind:status.provider==='ollama'?'external_local':'cloud',health:status.state==='ready'?'ready':'degraded',requiredForStartup:false,requiredForCoreFallback:false,message:status.message,recoverable:true,details:{provider:status.provider,model:status.model}}),
+          onAttemptStatus: status => providerStatusRegistry().setStatus({id:`answer:${status.provider}:${status.model??''}`,kind:status.provider==='ollama'?'external_local':'cloud',health:status.state==='ready'?'ready':'degraded',requiredForStartup:false,requiredForCoreFallback:false,message:status.message,recoverable:true,details:{provider:status.provider,model:status.model,reason:status.reason,retryAt:status.retryAt}}),
         });
         console.log('[Sneak-Peek Intelligence] ProviderRouter → GenerationController', {
           requestId,

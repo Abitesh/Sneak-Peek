@@ -14,6 +14,7 @@ import {
   type ProviderAttempt,
   type ProviderRouteOptions,
 } from '../../llm/ProviderRouter';
+import { setTimeout as delay } from 'node:timers/promises';
 import { classifyProviderError } from '../../llm/providerErrorClassifier';
 
 export interface ProviderGenerationTransport {
@@ -126,9 +127,21 @@ export interface GenerationAttemptRecord {
   error?: string;
 }
 
-function describeProviderFailure(error: unknown): { detail: string; status?: number } {
+type AttemptFailure = 'quota_exhausted' | 'rate_limited' | 'credential_or_access' | 'model_unavailable' |
+  'unsupported_request' | 'privacy_restricted' | 'temporarily_unavailable' | 'failed';
+
+function retryAfterMs(headers: unknown): number | undefined {
+  const input = headers as { get?: (name: string) => unknown; 'retry-after'?: unknown; 'Retry-After'?: unknown } | undefined;
+  const value = input?.get?.('retry-after') ?? input?.['retry-after'] ?? input?.['Retry-After'];
+  if (typeof value !== 'string' && typeof value !== 'number') return;
+  const text = String(value).trim();
+  const ms = /^\d+(?:\.\d+)?$/.test(text) ? Number(text) * 1000 : Date.parse(text) - Date.now();
+  if (Number.isSafeInteger(Math.ceil(ms)) && ms >= 0) return Math.ceil(ms);
+}
+
+function describeProviderFailure(error: unknown): { detail: string; status?: number; reason: AttemptFailure; cooldownMs?: number } {
   const response = error as {
-    status?: unknown; statusCode?: unknown; response?: { status?: unknown };
+    status?: unknown; statusCode?: unknown; headers?: unknown; response?: { status?: unknown; headers?: unknown };
     cause?: unknown; name?: unknown; message?: unknown; code?: unknown;
   } | null;
   const rawStatus = response?.status ?? response?.statusCode ?? response?.response?.status;
@@ -140,23 +153,38 @@ function describeProviderFailure(error: unknown): { detail: string; status?: num
   const vendorMessage = typeof response?.message === 'string' ? response.message : '';
   const dailyQuota = /insufficient_quota|perday|per day|daily.{0,30}(?:limit|quota)|monthly.{0,30}(?:limit|quota)|\b(?:TPD|RPD)\b|(?:billing|credits?).{0,30}(?:limit|exhaust)/i;
   let detail: string;
+  let reason: AttemptFailure = 'failed';
+  let cooldownMs: number | undefined;
   if(response?.name === 'LocalContextCapacityError') {
     detail='The selected local model cannot safely fit this context. Use fewer sources or explicitly select a model with a larger context window.';
   } else if (response?.name === 'ProviderScopeError' || response?.name === 'VisionPolicyError') {
+    reason = 'privacy_restricted';
     detail = 'The provider is blocked by the current data scope or screenshot privacy settings.';
   } else if (response?.name === 'ProviderDisabledError') {
     detail = 'This provider is disabled in AI Providers.';
   } else if (http === 400) {
     const unsupported = /not supported|unsupported|unknown parameter|unrecognized/i.test(vendorMessage);
+    if (unsupported) reason = 'unsupported_request';
     detail = unsupported ? 'The selected model does not support a request parameter.' : 'The provider rejected the request parameters.';
-  } else if (http === 401 || http === 403) detail = 'Check the provider credential and its model access.';
-  else if (http === 429) {
-    detail = response?.code === 'insufficient_quota' || dailyQuota.test(vendorMessage)
-      ? 'The provider reports exhausted quota. Check usage and quota reset.'
+  } else if (http === 401 || http === 403) {
+    reason = 'credential_or_access';
+    detail = 'Check the provider credential and its model access.';
+  } else if (http === 429) {
+    const quota = response?.code === 'insufficient_quota' || dailyQuota.test(vendorMessage);
+    reason = quota ? 'quota_exhausted' : 'rate_limited';
+    cooldownMs = quota ? undefined : retryAfterMs(response?.headers ?? response?.response?.headers);
+    detail = quota ? 'The provider reports exhausted quota. Check usage and quota reset.'
       : 'The provider rate-limited the request. Wait before retrying and check usage limits.';
-  } else if (http === 503) detail = 'The provider is temporarily unavailable or overloaded.';
-  else if (http === 404) detail = 'The selected model or provider endpoint is unavailable.';
-  else if (http === 402) detail = 'The provider account requires billing or credits.';
+  } else if (http === 503) {
+    reason = 'temporarily_unavailable';
+    detail = 'The provider is temporarily unavailable or overloaded.';
+  } else if (http === 404) {
+    reason = 'model_unavailable';
+    detail = 'The selected model or provider endpoint is unavailable.';
+  } else if (http === 402) {
+    reason = 'quota_exhausted';
+    detail = 'The provider account requires billing or credits.';
+  }
   else {
     const { kind } = classifyProviderError(error);
     const causes = kind === 'server_error' && response?.cause ? classifyProviderError(response.cause).kind : kind;
@@ -169,7 +197,7 @@ function describeProviderFailure(error: unknown): { detail: string; status?: num
       default: detail = 'The provider request failed.'; break;
     }
   }
-  return { detail, status: http };
+  return { detail, status: http, reason, cooldownMs };
 }
 
 const CLOUD_TEXT_PROVIDERS = new Set<ProviderAttempt['provider']>([
@@ -185,7 +213,7 @@ export interface GenerationRequest {
   thinkingBudget?: number;
   imagePaths?: readonly string[];
   lifecycle?: GenerationLifecycle;
-  onAttemptStatus?: (status:{provider:string;model?:string;state:'ready'|'failed';message:string})=>void;
+  onAttemptStatus?: (status:{provider:string;model?:string;state:'ready'|'failed';message:string;reason?:AttemptFailure;retryAt?:number})=>void;
 }
 
 export interface GenerationOutcome {
@@ -287,9 +315,9 @@ export class GenerationController {
       return;
     }
 
-    let attemptedCount = 0;
-
-    for (const attempt of attempts) {
+    const retried = new Set<ProviderAttempt>();
+    for (let index = 0; index < attempts.length; index++) {
+      const attempt = attempts[index];
       if (request.abortSignal?.aborted) {
         lifecycle.cancel('aborted before provider attempt');
         outcome.lifecycle = lifecycle.snapshot;
@@ -298,8 +326,8 @@ export class GenerationController {
         return;
       }
 
-      attemptedCount += 1;
-      if (attemptedCount > 1) outcome.fallbackUsed = true;
+      const initialProvider = request.route.preferredProvider ?? outcome.attempts[0]?.provider;
+      if (initialProvider && attempt.provider !== initialProvider) outcome.fallbackUsed = true;
 
       const record: GenerationAttemptRecord = {
         provider: attempt.provider,
@@ -345,7 +373,7 @@ export class GenerationController {
             return;
           }
 
-          if (!chunk) continue;
+          if (!chunk || (!emitted && !chunk.trim())) continue;
 
           if (!emitted) {
             clearTimeout(timer);
@@ -384,11 +412,11 @@ export class GenerationController {
         }
 
         if (deadline?.signal.aborted) throw deadline.signal.reason;
+        if (!emitted) throw new Error('Provider completed without generating answer text.');
 
         record.status = 'succeeded';
         record.endedAt = Date.now();
         if (lifecycle.state === 'COMMITTED') lifecycle.transition('COMPLETED', 'provider stream completed');
-        else if (lifecycle.state === 'GENERATING') lifecycle.transition('COMPLETED', 'provider completed without visible output');
         outcome.lifecycle = lifecycle.snapshot;
         outcome.status = 'completed';
         outcome.endedAt = record.endedAt;
@@ -405,12 +433,13 @@ export class GenerationController {
           return;
         }
 
-        const { detail, status } = describeProviderFailure(deadline?.signal.aborted ? deadline.signal.reason : error);
+        const { detail, status, reason, cooldownMs } = describeProviderFailure(deadline?.signal.aborted ? deadline.signal.reason : error);
         const providerLabel = attempt.provider === 'gemini_flash' || attempt.provider === 'gemini_pro'
           ? 'Gemini' : attempt.provider;
-        const message = `${providerLabel}${status ? ` (HTTP ${status})` : ''}: ${detail}`;
+        const retryHint = cooldownMs === undefined ? '' : ` Retry after ${Math.ceil(cooldownMs / 1000)} seconds.`;
+        const message = `${providerLabel}${status ? ` (HTTP ${status})` : ''}: ${detail}${retryHint}`;
         record.error = message;
-        try { request.onAttemptStatus?.({provider:attempt.provider,model:attempt.model,state:'failed',message}); } catch { /* Observation cannot interrupt failure handling. */ }
+        try { request.onAttemptStatus?.({provider:attempt.provider,model:attempt.model,state:'failed',message,reason,...(cooldownMs === undefined ? {} : { retryAt: Date.now() + cooldownMs })}); } catch { /* Observation cannot interrupt failure handling. */ }
         console.warn('[GenerationController] Provider attempt failed', {
           provider: attempt.provider, status, reason: detail, elapsedMs: record.endedAt - record.startedAt,
           phase: committed ? 'after-first-token' : 'before-first-token',
@@ -429,9 +458,17 @@ export class GenerationController {
           return;
         }
 
-        // Failure before first token: this provider never committed, so the
-        // controller may safely try the next provider selected by the router.
         record.status = 'failed';
+        // Allow one short, explicitly suggested retry of the same model. A
+        // longer cooldown is reported to the user and never ties up the turn.
+        if (cooldownMs !== undefined && cooldownMs <= 1500 && !retried.has(attempt)) {
+          retried.add(attempt);
+          clearTimeout(timer);
+          try { await delay(cooldownMs, undefined, { signal: request.abortSignal }); } catch (waitError) {
+            if (!request.abortSignal?.aborted) throw waitError;
+          }
+          index -= 1; // The loop's cancellation check runs before the retry.
+        }
       } finally {
         clearTimeout(timer);
       }

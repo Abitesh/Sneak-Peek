@@ -22,6 +22,7 @@ export function createAnswerExecution(helper: any, appState: any, input: SneakPe
       if (!isCurrent() || request.cancellationSignal?.aborted) return null;
       const original = completed ?? await result;
       if (!original.finalAnswer?.completed) throw new Error(original.providerAttempt.error ?? 'Answer generation interrupted.');
+      if (original.diagnostics.localMemoryRecall) return text;
       if (original.diagnostics.answerQualityFindings?.some(isBlockingQualityFinding)) {
         throw new UnsupportedAnswerClaimError();
       }

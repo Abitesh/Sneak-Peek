@@ -13,9 +13,9 @@ WORK-0094 / TASK-0017 (2026-11-26) implements scoped 6.1 continuity/corrections/
 | Phase 1 — Production stabilization | In progress; implemented checkpoint, not fully Verified |
 | 6.1 Intelligent conversation understanding | Implemented checkpoints WORK-0094/0102; full acceptance open |
 | 6.2 Adaptive response generation | Implemented, unverified at full scope; preserve WORK-0094 |
-| 6.7 Long-term memory | Implemented, unverified at full scope; preserve WORK-0094 |
+| 6.7 Long-term memory | WORK-0118 saved-memory controls tested on macOS; full acceptance open |
 | V2-01 Dedicated Answer Modes | Implemented, unverified |
-| V2-02 Session Preparation | Planned; controls prerequisite implemented |
+| V2-02 Session Preparation | WORK-0117 implemented and tested on macOS; runtime acceptance open |
 | V2-03 Responsive Desktop | In progress — WORK-0097 through WORK-0099 desktop UI |
 | V2-04 Models and Provider Health | Implemented, unverified |
 | V2-05 Intelligence Quality, Speed and Cost | In progress; next major production priority |
@@ -77,6 +77,8 @@ Owner supplied official icon for macOS, Windows and Linux. Verify generated mult
 
 ## V2-02 — Session Preparation
 
+**WORK-0117.** Offline draft saving and relaunch passed on macOS. Prepared starts and answer retrieval recheck exact selected source and configuration revisions. [Evidence and open checks](scripts/audit/work-0117-session-preparation.md).
+
 **Planned; session controls prerequisite implemented in WORK-0093.** Owner retired standalone Notes November 24; preserve meetings, profile notes and custom modes. Reuse Launcher, mode settings and current document/meeting stores. Add session types, drafts and four labeled cards: Session & Role, Sources, Model & Language, Answer Preferences. Include company, role, interview round, job description, résumé, authorized projects/documents, answer and transcription languages, style, length, coding language, user instructions, opt-in automation, capture and retention. Session type sets defaults; mode governs answer/retrieval policy.
 
 **Acceptance.** Verify create/reopen/edit/start, existing meeting/profile/custom-mode preservation, accurate source readiness, no capture from drafts, revoked/denied/failed source handling and cross-session isolation. Keep global settings by default. Depends on V2-01 contracts. Paths: `src/components/Launcher.tsx`, `src/components/SessionControlsPage.tsx`, `electron/session/SessionPreferences.ts`, `electron/session/SessionPreferencesStore.ts`, `electron/SessionTracker.ts`, `electron/db/DatabaseManager.ts`, `electron/intelligence/engine/AnswerRequest.ts`, `ProjectFileScope.ts` (same directory). Extend in 6.6.
@@ -94,6 +96,9 @@ Owner supplied official icon for macOS, Windows and Linux. Verify generated mult
 **Acceptance.** Test macOS/supported Windows display configurations, small/large windows, edge/multi-display placement, display changes, zoom, long translations, keyboard/screen reader controls, flicker, click targets and STOP while resizing. Independently verified toolbar repairs can ship first. ERR-115 remains open. Paths: `src/components/SneakPeekInterface.tsx`, `src/components/ModelSelectorWindow.tsx`, `electron/ModelSelectorWindowHelper.ts`, `electron/main.ts`. This is a separate UI track; do not use UI redesign as a substitute for backend fixes.
 
 ## V2-04 — Models and Provider Health
+
+WORK-0116 verifies exact selected-model defaults, explicit verified fallback, vision selection, bounded Retry-After and no substitute speech provider in native automated tests. The macOS desktop exercised the setting. Live provider availability, measured per-model performance and broader capability evidence remain open. [Verification report](scripts/audit/work-0116-provider-intelligence.md).
+
 
 **Implemented, unverified — TASK-0016 / WORK-0093.** Up to three ordered favorite chat models per configured provider. Answer selectors show eligible favorites; AI Providers owns full account chat selection. Reuse allow lists, app-owned health checks, request snapshots. Keep diagnostics in provider settings; owner November 24 direction removes availability labels from answer selection. Show exact selected and actual answering bindings. Use documented scoped quota data or clearly labeled estimates; never invent balances.
 
@@ -270,6 +275,9 @@ WORK-0109 checkpoint constrains repository citations to persisted verified impor
 
 ### A3.3 Project deletion and document ownership — prior static finding, verify current source
 
+WORK-0114 corrected the Phase 5 guard and verified the WORK-0113 automated ownership boundary on macOS. Builds, typecheck and 11,543 suite tests passed with zero failures. [Verification report](scripts/audit/work-0114-canonical-deletion-boundary.md).
+
+
 WORK-0113 checkpoint: explicit project deletion hard-deletes exclusively owned current and newly tracked retired canonical source rows, retains ordinary refresh history, preserves shared/independent sources, and journals app-copy cleanup. Owner WORK-0112 native tests passed (focused shared-test DB lock logged). Older untracked retired history, physical secure wipe, backup cleanup and full race acceptance remain open.
 
 WORK-0110 serializes personal upload creation outcomes, protects independent ownership and revokes partial failed-index evidence; My Files removes the app copy on explicit delete. Native verification, crash recovery and physical historical deletion remain open.
@@ -389,6 +397,9 @@ This is a candidate graph shape, not a claim every project has these components.
 
 ## 6.4 Advanced speech intelligence
 
+WORK-0115 implements a verified native automated checkpoint for live channel attribution, repeat and echo suppression, incomplete questions, pending STOP and selected-provider speech judging. Physical capture, vocabulary and matched speech-to-answer acceptance remain open. [Verification report](scripts/audit/work-0115-advanced-speech.md).
+
+
 **Highest priority · Reliability and performance · Extend TASK-0007.**
 
 **What it does:** Understands when a person has finished speaking, who is speaking, and whether they asked a meaningful question.
@@ -418,6 +429,8 @@ This is a candidate graph shape, not a claim every project has these components.
 **Paths:** `electron/services/CalendarManager.ts`, `src/components/ui/ConnectCalendarButton.tsx`, `UpcomingCalendarCard.tsx` (same directory), `src/components/Launcher.tsx`, `SessionControlsPage.tsx`, `electron/session/SessionPreferencesStore.ts`, `electron/SessionTracker.ts`, `electron/db/DatabaseManager.ts`, `electron/intelligence/engine/AnswerRequest.ts`, `ProjectFileScope.ts`; 6.5 research and Projects. Implement persisted draft/start snapshots with explicit source selection/readiness, role/round/JD, language, provider/model, retention and capture choices. Calendar read-only scopes first; opt-in scheduled preparation with user-visible status and bounded budget/cancel. Prepare citation-backed company/participant professional facts, question bank and relevant project pack before session; avoid sensitive or intrusive profiling. Refresh on changes/revocation; no auto recording or sending messages. **Acceptance:** create/edit/reopen/start, exact session identity, two simultaneous drafts, revoked/failed/deleted docs, model changes, calendar disconnect, cancellation and relaunch; no cross-session leakage/capture from draft. **Expected:** prepared session knowledge available immediately; fewer live retrieval/research calls with accurate source readiness.
 
 ## 6.7 Long-term memory
+
+**WORK-0118.** Opt-in user-confirmed notes with scoped local recall, correction, expiry and deletion passed native automated and disposable desktop checks. Hindsight consent revocation and cutoff passed controlled tests. [Evidence and open checks](scripts/audit/work-0118-retained-memory.md).
 
 **Extend existing conversation memory · WORK-0094 implemented checkpoint, complete lifecycle open (P1).**
 

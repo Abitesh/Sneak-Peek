@@ -2135,6 +2135,15 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
     // --- Default Model ---
     const [defaultModel, setDefaultModel] = useState<string>('gemini-3.7-flash');
     const [fastResponseMode, setFastResponseMode] = useState(false);
+    const [answerFallback, setAnswerFallback] = useState<boolean>();
+    const [fallbackSaving, setFallbackSaving] = useState(false);
+    const [fallbackError, setFallbackError] = useState('');
+    useEffect(() => {
+        let mounted = true;
+        void window.electronAPI?.getAnswerProviderFallback?.().then(value => { if (mounted) setAnswerFallback(value); })
+            .catch(() => { if (mounted) setFallbackError('Unable to read answer fallback settings.'); });
+        return () => { mounted = false; };
+    }, []);
     const [credentialsLoaded, setCredentialsLoaded] = useState(false);
     const canUseFastMode = !!(hasStoredKey.groq || hasStoredKey.sneakPeek || (codexCliConfig.enabled && codexOauthStatus.signedIn));
 
@@ -4594,6 +4603,23 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
             )}
 
             {(!workspace || !configuredProvider) && <details className="sp-disclosure"><summary>Answer defaults</summary>
+            <div className="aip-card p-5 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                    <label className="text-sm font-medium">Allow verified answer fallback</label>
+                    <p className="text-xs aip-muted">Try another verified provider only if the selected model fails before the answer starts.</p>
+                    {fallbackError && <p role="alert" className="text-xs sp-error">{fallbackError}</p>}
+                </div>
+                <AipSwitch label="Allow verified answer fallback" checked={answerFallback === true}
+                    disabled={answerFallback === undefined || fallbackSaving} onChange={async enabled => {
+                        setFallbackSaving(true);
+                        setFallbackError('');
+                        try {
+                            if (!await window.electronAPI.setAnswerProviderFallback(enabled)) throw new Error();
+                            setAnswerFallback(enabled);
+                        } catch { setFallbackError('Unable to save answer fallback settings.'); }
+                        finally { setFallbackSaving(false); }
+                    }} />
+            </div>
             <div className="aip-card p-5 flex items-center justify-between gap-4">
                     <div className="min-w-0">
                         <label className="block text-xs font-medium uppercase tracking-wide mb-0 aip-hero">{t('Active Model')}</label>

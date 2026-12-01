@@ -1,3 +1,4 @@
+import { parseSavedMemoryQuery } from '../memory/RetainedMemoryTypes';
 import { deterministicChatResponse } from './DeterministicChatResponse';
 import { freezeAnswerRequest } from './AnswerRequest';
 import type {
@@ -53,11 +54,13 @@ export class SneakPeekIntelligenceEngine {
   private readonly retrievalCoordinator: RetrievalCoordinator;
   private readonly preferences?: () => import('../../session/SessionPreferences').SessionPreferences;
   private readonly generationPort?: SneakPeekGenerationPort;
+  private readonly localMemoryResponse?: (request: SneakPeekIntelligenceRequest) => string | undefined;
 
   constructor(options?: {
     retrievalCoordinator?: RetrievalCoordinator;
     preferences?: () => import('../../session/SessionPreferences').SessionPreferences;
     generationPort?: SneakPeekGenerationPort;
+    localMemoryResponse?: (request: SneakPeekIntelligenceRequest) => string | undefined;
   } | RetrievalCoordinator) {
     // Each Electron entry is bundled separately; a coordinator supplied by
     // another entry can have a different class identity. Honor the port shape.
@@ -66,10 +69,11 @@ export class SneakPeekIntelligenceEngine {
       this.generationPort = undefined;
       return;
     }
-    const config = options as { retrievalCoordinator?: RetrievalCoordinator; generationPort?: SneakPeekGenerationPort; preferences?: () => import('../../session/SessionPreferences').SessionPreferences } | undefined;
+    const config = options as { retrievalCoordinator?: RetrievalCoordinator; generationPort?: SneakPeekGenerationPort; preferences?: () => import('../../session/SessionPreferences').SessionPreferences; localMemoryResponse?: (request: SneakPeekIntelligenceRequest) => string | undefined } | undefined;
     this.retrievalCoordinator = config?.retrievalCoordinator ?? new RetrievalCoordinator();
     this.generationPort = config?.generationPort;
     this.preferences = config?.preferences;
+    this.localMemoryResponse = config?.localMemoryResponse;
   }
 
   /**
@@ -148,11 +152,13 @@ export class SneakPeekIntelligenceEngine {
             || (!language || /^Answer in the language of the current question/i.test(language))
               && /^[\x00-\x7f]+$/.test(request.manualQuestion ?? request.userMessage)
               && /\b(?:project|projects|repo|repository|codebase|compare|explain|describe|meant)\b/i.test(request.manualQuestion ?? request.userMessage));
-        const directResponse = englishClarification
+        const memoryResponse = result.diagnostics.localMemoryRecall ? engine.localMemoryResponse?.(request)
+          ?? 'Saved memory is unavailable for this request.' : undefined;
+        const directResponse = memoryResponse ?? (englishClarification
           ? 'Which project do you mean? Please specify its exact name before I use its project information.'
           : missingProjectClaim
           ? 'I don’t have an authorized source for that project or the stated result. Share the project notes or measurement and I can help explain what changed.'
-          : result.evidence.items.length === 0 ? deterministicChatResponse(request) : undefined;
+          : result.evidence.items.length === 0 ? deterministicChatResponse(request) : undefined);
         const providerStream = directResponse === undefined
           ? engine.generationPort!.stream({ request, prompt: result.prompt, contextPlan: result.contextPlan, responsePlan: result.responsePlan, lifecycle })
           : (async function* () {
@@ -165,7 +171,7 @@ export class SneakPeekIntelligenceEngine {
           || result.contextPlan.requiredSources.some(source => source === 'profile' || source === 'project_knowledge'));
         // Claims about an actual choice or a quantified achievement can cause
         // harm if the provider's premise is wrong. Hold only those turns.
-        const reviewBeforeDisplay = !result.contextPlan.ambiguousProject && (result.prompt.includedSections?.includes('project_decision_policy')
+        const reviewBeforeDisplay = memoryResponse === undefined && !result.contextPlan.ambiguousProject && (result.prompt.includedSections?.includes('project_decision_policy')
           || (grounded && quantifiedQuestion && !missingProjectClaim));
         for await (const chunk of providerStream) {
           if (request.cancellationSignal?.aborted) break;
@@ -184,7 +190,7 @@ export class SneakPeekIntelligenceEngine {
           || (item.canonicalSource === 'profile' && request.activeContext?.profileProjectName)).map(item => item.text);
         const namedProject = Boolean(request.activeContext?.projectName
           && request.activeContext.projectSourceIds !== undefined);
-        const findings = completed && result.responsePlan.kind !== 'coding' && !request.action && !request.documentDraft
+        const findings = memoryResponse === undefined && completed && result.responsePlan.kind !== 'coding' && !request.action && !request.documentDraft
           ? inspectAnswerQuality({
               question: result.resolvedQuestion, answer: text, grounded,
               candidate: result.responsePlan.candidateVoice === true,
@@ -366,11 +372,13 @@ export class SneakPeekIntelligenceEngine {
     if (lifecycle?.state === 'PLANNING') lifecycle.transition('RETRIEVING', 'context plan created; retrieval started');
     endStage('plan');
     stages.push('retrieve');
-    const retrievalResult = await this.retrievalCoordinator.retrieve(
-      contextPlan,
-      request,
-      retrievalQuery,
-    );
+    const localMemoryRecall = Boolean(this.localMemoryResponse && !request.repair && !request.action
+      && !request.documentDraft && !request.screenContext
+      && (request.surface === 'manual-chat' || request.retrievalScope?.kind === 'global-meetings' || request.retrievalScope?.kind === 'meeting')
+      && parseSavedMemoryQuery(originalQuestion));
+    const retrievalResult = localMemoryRecall
+      ? { evidence: { items: [], sufficient: false }, trace: { callCount: 0, sourceOutcomes: [] } as const }
+      : await this.retrievalCoordinator.retrieve(contextPlan, request, retrievalQuery);
 
     endStage('retrieve');
     stages.push('build-evidence');
@@ -429,6 +437,7 @@ export class SneakPeekIntelligenceEngine {
       streamLifecycle: { status: 'not-started' },
       diagnostics: {
         traceId,
+        ...(localMemoryRecall ? { localMemoryRecall: true as const } : {}),
         stageMs,
         stages,
         pipelineStages,

@@ -34,6 +34,7 @@ export const JUDGE_CONTAINMENT_MIN = 0.65;
 export const JUDGE_CONTEXT_TURNS = 8;
 
 export interface JudgeRequest {
+    signal?: AbortSignal;
     candidateText: string;
     recentTurns: TranscriptTurn[];
     /**

@@ -1,21 +1,23 @@
 import { createHash } from 'crypto';
 import { buildActiveProfileContext } from '../../llm/ActiveProfileContext';
 import { planAnswer } from '../../llm/AnswerPlanner';
+import { preparedSources, readPreparationSources, type PreparedSessionSnapshot } from '../../session/SessionPreparation';
 import { resolveProjectFileScopeForTurn } from './ProjectFileScope';
 import type { CanonicalAnswerContext, SneakPeekIntelligenceRequest } from './types';
 
 /** Capture main-process configuration before the first asynchronous operation. No file contents are read. */
-export function captureAnswerContext(helper: any, mode: any, question: string, images = false, dataScopes: import('../../llm/ProviderRouter').ProviderDataScope[] = []): CanonicalAnswerContext {
+export function captureAnswerContext(helper: any, mode: any, question: string, images = false, dataScopes: import('../../llm/ProviderRouter').ProviderDataScope[] = [], preparation?: PreparedSessionSnapshot): CanonicalAnswerContext {
   const noPrivateMode=['coding-dsa','cs-fundamentals'].includes(mode?.templateType);
   const plan = planAnswer({ question, source: 'manual_input', speakerPerspective: 'user', activeMode: mode });
   let referenceSourceIds: string[] = [];
   let personalSourceIds: string[] = [];
   let modeInstructions = '';
+  let memoryProjectIds: string[] = [];
   const sourceVersions: Record<string, string> = {};
   try {
     const mm = require('../../services/ModesManager').ModesManager.getInstance();
     if (mode?.id && !noPrivateMode) {
-      referenceSourceIds = mm.getReferenceFiles(mode.id).map((file: { id: string; content: string }) => {
+      referenceSourceIds = (preparation && !preparation.draft.includeModeFiles ? [] : mm.getReferenceFiles(mode.id)).map((file: { id: string; content: string }) => {
         sourceVersions[String(file.id)] = createHash('sha256').update(file.content).digest('hex');
         return String(file.id);
       });
@@ -26,14 +28,24 @@ export function captureAnswerContext(helper: any, mode: any, question: string, i
     if(!noPrivateMode){
     const projectManager = require('../../projects/ProjectKnowledgeManager').getProjectKnowledgeManager();
     sourceVersions.__projectCatalog = projectManager.catalogVersion();
-    personalSourceIds = require('../../personalKnowledge').getPersonalKnowledgeManager().listFiles().filter((file: {id:string}) => projectManager.isSourceAvailable(file.id))
-      .map((file: { id: string; updatedAt: string }) => { sourceVersions[String(file.id)] = file.updatedAt; return String(file.id); });
+    if (preparation) {
+      const inventory = readPreparationSources();
+      personalSourceIds = [...preparedSources(preparation, inventory)];
+      memoryProjectIds = preparation.projects.filter(project => project.sourceIds.length > 0
+        && project.sourceIds.every(id => personalSourceIds.includes(id))
+        && inventory.projects.some(current => current.id === project.id && current.ready
+          && current.revision === project.revision && current.commit === project.commit)).map(project => project.id);
+      for (const id of personalSourceIds) sourceVersions[id] = preparation.sourceVersions[id];
+    } else {
+      personalSourceIds = require('../../personalKnowledge').getPersonalKnowledgeManager().listFiles().filter((file: {id:string}) => projectManager.isSourceAvailable(file.id))
+        .map((file: { id: string; updatedAt: string }) => { sourceVersions[String(file.id)] = file.updatedAt; return String(file.id); });
+    }
     }
   } catch { /* unavailable */ }
-  const profile = noPrivateMode ? {activeResume:null,activeJD:null} : buildActiveProfileContext(helper.getKnowledgeOrchestrator?.());
+  const profile = (noPrivateMode || (preparation && !preparation.draft.includeProfile)) ? {activeResume:null,activeJD:null} : buildActiveProfileContext(helper.getKnowledgeOrchestrator?.());
   const profileDocuments: NonNullable<CanonicalAnswerContext['profileDocuments']>[number][] = [];
   for (const [sourceType, doc] of [['RESUME', profile.activeResume], ['JOB_DESCRIPTION', profile.activeJD]] as const) {
-    if (doc) profileDocuments.push({ sourceId: String(doc.sourceId), revisionId: doc.documentHash,
+    if (doc && (!preparation || preparation.profileVersions[String(doc.sourceId)] === doc.documentHash)) profileDocuments.push({ sourceId: String(doc.sourceId), revisionId: doc.documentHash,
       sourceType, content: JSON.stringify(sourceType === 'RESUME' ? (() => {
         const structured = { ...doc.structured } as any;
         const projectManager = require('../../projects/ProjectKnowledgeManager').getProjectKnowledgeManager();
@@ -41,7 +53,15 @@ export function captureAnswerContext(helper: any, mode: any, question: string, i
         return structured;
       })() : doc.structured) });
   }
+  if (!noPrivateMode && preparation && (preparation.draft.company || preparation.draft.role || preparation.draft.jobDescription)) {
+    const { company, role, jobDescription } = preparation.draft;
+    profileDocuments.push({
+      sourceId: 'prepared-role:' + preparation.id, revisionId: preparation.preparedAt,
+      sourceType: 'JOB_DESCRIPTION', content: JSON.stringify({ company, role, jobDescription }),
+    });
+  }
   return {
+    ...(preparation ? { allowPreparedMemory: preparation.draft.includeMemory, memoryProjectIds } : {}),
     modeInstructions, mode: mode ? { templateType: mode.templateType } : null, sourceVersions,
     promptTier: helper.getPromptTier?.() ?? 'full',
     languageInstruction: helper.buildLanguageInstructionSuffix?.(),

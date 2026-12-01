@@ -281,3 +281,46 @@ test('a temporary 429 describes rate limiting and makes only one permitted reque
   assert.doesNotMatch(outcome.error, /exhausted quota/);
   assert.deepEqual(calls, ['gemini_flash']);
 });
+
+test('Retry-After allows one bounded retry on the selected model before commit', async () => {
+  const models = [];
+  const controller = new GenerationController({
+    async *streamFinalPrompt(_provider, model) {
+      models.push(model);
+      if (models.length === 1) throw Object.assign(new Error('requests per minute'), {
+        status: 429, headers: new Headers({ 'Retry-After': '0.01' }),
+      });
+      yield 'complete answer';
+    },
+  });
+  const { stream, outcome } = controller.stream({
+    requestId: 'retry-same-model', finalPrompt: 'prompt',
+    route: route({ preferredProvider: 'groq', allowedProviders: ['groq'] }),
+  });
+  assert.equal(await collect(stream), 'complete answer');
+  assert.deepEqual(models, ['qwen/qwen3.8-27b', 'qwen/qwen3.8-27b']);
+  assert.equal(outcome.fallbackUsed, false);
+});
+
+test('STOP interrupts a Retry-After wait and exhausted quota does not retry', async () => {
+  for (const quota of [false, true]) {
+    const abort = new AbortController();
+    let calls = 0;
+    const controller = new GenerationController({
+      async *streamFinalPrompt() {
+        calls++;
+        throw Object.assign(new Error(quota ? 'insufficient_quota' : 'requests per minute'), {
+          status: 429, headers: { 'retry-after': '1' },
+        });
+      },
+    });
+    const result = controller.stream({
+      requestId: 'cancel-backoff', finalPrompt: 'prompt', abortSignal: abort.signal,
+      route: route({ preferredProvider: 'groq', allowedProviders: ['groq'] }),
+      onAttemptStatus() { if (!quota) setImmediate(() => abort.abort()); },
+    });
+    assert.equal(await collect(result.stream), '');
+    assert.equal(calls, 1);
+    assert.equal(result.outcome.status, quota ? 'failed' : 'cancelled');
+  }
+});

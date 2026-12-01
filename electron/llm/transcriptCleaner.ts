@@ -3,6 +3,7 @@
 // Fast string-based processing for interview copilot
 
 export interface TranscriptTurn {
+    speakerId?: string;
     role: 'interviewer' | 'user' | 'assistant';
     text: string;
     timestamp: number;

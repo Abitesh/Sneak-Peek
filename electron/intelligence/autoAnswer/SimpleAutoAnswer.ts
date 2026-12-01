@@ -28,6 +28,7 @@
  */
 
 import type { TranscriptSegment } from '../../SessionTracker';
+import { LiveSpeechFinals } from '../../audio/LiveSpeechFinals';
 import type { TranscriptTurn } from '../../llm/transcriptCleaner';
 import type { Clock, ClockTimer } from './AutoAnswerClock';
 import { systemClock } from './AutoAnswerClock';
@@ -245,8 +246,8 @@ export class SimpleAutoAnswerEngine {
     private pending: Array<{ text: string; at: number; speaker?: string; glueNext?: boolean }> = [];
     /** Latest interviewer interim — the evidence for whether a final cut a word in half. */
     private lastInterviewerInterim = '';
-    /** speakerId per interviewer final, when the STT diarizes. Keyed by normalized text. */
-    private speakerByTurn = new Map<string, string>();
+    private readonly finals = new LiveSpeechFinals();
+    private readonly pendingJudges = new Set<AbortController>();
     private recentInterviewerFinals: Array<{ text: string; at: number }> = [];
     private timer: ClockTimer | null = null;
     /** Fires EARLY_JUDGE_MS after the interviewer's last word: asks, never commits. */
@@ -298,6 +299,18 @@ export class SimpleAutoAnswerEngine {
 
     onMeetingStart(): void { this.reset(); }
     onMeetingStop(): void { this.reset(); }
+
+    cancelPending(cause: 'manual_stop' | 'disabled' | 'meeting_reset' | 'user_answering'): void {
+        this.bumpJudgeSeq(cause);
+        this.disarm();
+        this.dropParked();
+        this.pending = [];
+        this.held = null;
+        this.lastJudgedKey = '';
+        this.lastInterviewerInterim = '';
+        for (const judge of this.pendingJudges) judge.abort();
+        this.pendingJudges.clear();
+    }
     /**
      * The engine went idle. A dispatch parked behind it should go NOW rather
      * than wait out the rest of its 500 ms poll — measured on a real interview,
@@ -312,7 +325,7 @@ export class SimpleAutoAnswerEngine {
 
     /** Provider says the interviewer's turn ended: confirm the stop sooner. */
     onProviderEndpoint(): void {
-        if (!this.host.isEnabled() || this.pending.length === 0) return;
+        if (!this.host.isEnabled() || !this.host.isMeetingActive() || this.pending.length === 0) return;
         this.arm(ENDPOINT_CONFIRM_MS);
     }
 
@@ -337,19 +350,12 @@ export class SimpleAutoAnswerEngine {
                 }
                 return;
             }
-            if (!text) return;
+            if (!this.finals.admit('interviewer', text, now, segment.speakerId)) return;
             this.recentInterviewerFinals.push({ text, at: now });
             while (this.recentInterviewerFinals.length > 8) this.recentInterviewerFinals.shift();
             this.punctuationGuaranteed = (segment as { punctuationSource?: string }).punctuationSource === 'provider' ||
                 (segment as { punctuationSource?: string }).punctuationSource === 'provider_final';
             const speaker = (segment as { speakerId?: string }).speakerId;
-            if (speaker) {
-                this.speakerByTurn.set(normalizeForCompare(text), speaker);
-                if (this.speakerByTurn.size > 64) {
-                    const oldest = this.speakerByTurn.keys().next().value;
-                    if (oldest !== undefined) this.speakerByTurn.delete(oldest);
-                }
-            }
             // Decide the seam NOW: the interim this final was cut from is still
             // in hand, and it is gone as soon as the next one arrives.
             const glueNext = isMidWordCut(text, this.lastInterviewerInterim);
@@ -408,18 +414,9 @@ export class SimpleAutoAnswerEngine {
         // dispatch parked behind a busy engine both belong to a question the
         // user is now answering themselves (review 2026-08-25).
         if (this.host.answerStreamActive?.()) this.host.cancelAutomaticAnswer?.('user_barge_in');
-        this.bumpJudgeSeq('user_answering');
-        this.dropParked();
-        // A held verdict is keyed to a candidate PREFIX, not to judgeSeq, so
-        // the seq guard no longer protects it: drop it explicitly or it fires
-        // into a question the user has just answered themselves.
-        this.held = null;
-        if (this.pending.length > 0 || this.timer !== null) {
-            this.disarm();
-            this.pending = [];
-            this.lastJudgedKey = '';
-            this.emit({ name: 'auto_answer_ignored', skipReason: 'user_answering' });
-        }
+        const hadCandidate = this.pending.length > 0 || this.timer !== null;
+        this.cancelPending('user_answering');
+        if (hadCandidate) this.emit({ name: 'auto_answer_ignored', skipReason: 'user_answering' });
     }
 
     // ── the stoppage ──────────────────────────────────────────────────────
@@ -446,6 +443,10 @@ export class SimpleAutoAnswerEngine {
         const candidate = joinTranscriptParts(this.pending);
         const key = normalizeForCompare(candidate);
         const words = candidate.split(/\s+/).filter(Boolean).length;
+        if (this.pending.at(-1)?.glueNext || /\b(?:and then|as well as|because|such as)[\s,.;:!?]*$/iu.test(candidate)) {
+            this.emit({ name: 'auto_answer_ignored', skipReason: 'incomplete', candidateWordCount: words });
+            return;
+        }
 
         // A verdict this candidate already earned, deferred because transcript
         // kept arriving. Checked BEFORE the lastJudgedKey return: an INTERIM
@@ -534,6 +535,7 @@ export class SimpleAutoAnswerEngine {
         const generation = this.host.meetingGeneration();
         let timer: ClockTimer | null = null;
         let timedOut = false;
+        const judge = new AbortController();
         const turns = this.turnsBefore(committedAt);
         const parts = this.pending.map(p => ({ speaker: p.speaker, text: p.text }));
         let raw: string | null = null;
@@ -541,19 +543,22 @@ export class SimpleAutoAnswerEngine {
         if (!this.host.judgeCandidate) {
             outcome = 'absent';
         } else {
+            this.pendingJudges.add(judge);
             try {
                 raw = await Promise.race([
                     this.host.judgeCandidate({
                         candidateText: candidate,
+                        signal: judge.signal,
                         recentTurns: turns,
-                        speakers: turns.map(t => (t.role === 'interviewer' ? this.speakerByTurn.get(normalizeForCompare(t.text)) : undefined)),
+                        speakers: turns.map(t => (t.role === 'interviewer' ? t.speakerId : undefined)),
                         candidateParts: parts,
                         modeName: this.host.modeName?.() ?? null,
                         questionId: id,
                         lastAnsweredText: this.lastAnsweredText,
                     }),
                     new Promise<null>((resolve) => {
-                        timer = this.clock.setTimeout(() => { timedOut = true; resolve(null); }, JUDGE_DEADLINE_MS);
+                        judge.signal.addEventListener('abort', () => resolve(null), { once: true });
+                        timer = this.clock.setTimeout(() => { timedOut = true; judge.abort(); }, JUDGE_DEADLINE_MS);
                     }),
                 ]);
                 if (timedOut) outcome = 'timeout';
@@ -561,6 +566,7 @@ export class SimpleAutoAnswerEngine {
                 outcome = 'error';
             } finally {
                 if (timer !== null) this.clock.clearTimeout(timer);
+                this.pendingJudges.delete(judge);
             }
         }
         const judgeMs = this.clock.now() - committedAt;
@@ -570,7 +576,7 @@ export class SimpleAutoAnswerEngine {
         // single one of them had said 'answer'.
         const verdict = outcome === 'verdict' ? parseJudgeVerdict(raw, candidate) : null;
         // Superseded: more interviewer speech arrived, the meeting moved on.
-        if (seq !== this.judgeSeq || !this.host.isMeetingActive() || this.host.meetingGeneration() !== generation) {
+        if (seq !== this.judgeSeq || !this.host.isEnabled() || !this.host.isMeetingActive() || this.host.meetingGeneration() !== generation) {
             this.emit({
                 name: 'auto_answer_judged', questionId: id, judgeOutcome: 'stale', judgeMs,
                 supersededBy: !this.host.isMeetingActive() ? 'meeting_ended'
@@ -588,7 +594,8 @@ export class SimpleAutoAnswerEngine {
             // Defer, don't discard. Only a POSITIVE verdict is held: a silent
             // one must not veto the grown candidate, because the ask may be in
             // the very words that superseded it.
-            if (verdict && this.host.isMeetingActive() && this.host.meetingGeneration() === generation) {
+            if (verdict && !judge.signal.aborted && this.host.isEnabled() && this.host.isMeetingActive() &&
+                this.host.meetingGeneration() === generation && (this.judgeSeqCause === 'interim' || this.judgeSeqCause === 'final')) {
                 const superseded = routeForVerdict(verdict);
                 if (superseded.route === 'evaluate' && superseded.action === 'answer'
                     && superseded.answerability > ANSWER_FLOOR) {
@@ -659,7 +666,7 @@ export class SimpleAutoAnswerEngine {
         const deadline = this.clock.now() + RETRY_TTL_MS;
         const seqAtDeliver = this.judgeSeq;
         const attempt = () => {
-            if (!this.host.isMeetingActive() || this.judgeSeq !== seqAtDeliver) { this.parkedAttempt = null; return; }
+            if (!this.host.isEnabled() || !this.host.isMeetingActive() || this.judgeSeq !== seqAtDeliver) { this.parkedAttempt = null; return; }
             if (!this.host.engineAccepting()) {
                 if (this.clock.now() >= deadline) {
                     this.parkedAttempt = null;
@@ -756,21 +763,18 @@ export class SimpleAutoAnswerEngine {
     private dropParked(): void { this.parkedAttempt = null; this.clearRetry(); }
 
     private reset(): void {
-        this.disarm();
-        this.dropParked();
+        this.cancelPending('meeting_reset');
         this.clearFeedback();
-        this.pending = [];
+        this.finals.clear();
         this.recentInterviewerFinals = [];
         this.lastInterviewerInterim = '';
         this.recentUserEcho = [];
         this.echoModeUntil = 0;
         this.lastInterviewerAt = 0;
-        this.speakerByTurn.clear();
         this.lastJudgedKey = '';
         this.lastAnsweredText = null;
         this.lastPrefetchAt = null;
         this.held = null;
-        this.bumpJudgeSeq('meeting_reset');
         this.sequence = 0;
     }
 

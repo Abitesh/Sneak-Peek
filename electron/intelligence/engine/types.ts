@@ -163,6 +163,8 @@ export type SneakPeekDocumentDraft =
 
 /** Frozen at the main-process request boundary, never accepted from retrieved text. */
 export interface CanonicalAnswerContext {
+    allowPreparedMemory?: boolean;
+    memoryProjectIds?: readonly string[];
   modeInstructions?: string;
   mode?: { templateType?: string } | null;
   sourceVersions?: Record<string, string>;
@@ -321,6 +323,7 @@ export interface SneakPeekDiagnostics {
   /** Exact architecture stage names used by the manual-chat migration trace. */
   pipelineStages: string[];
   warnings: string[];
+  localMemoryRecall?: true;
   /** Sanitized execution outcomes (no question, document text or source IDs). */
   retrieval?: import('./RetrievalCoordinator').RetrievalSourceOutcome[];
 }

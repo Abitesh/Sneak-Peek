@@ -482,7 +482,7 @@ test('judge action "silent" stays silent whatever the score says', async () => {
 test('diarization: speaker labels reach the judge for both the context and the candidate', async () => {
   const h = makeSimple(async () => JSON.stringify({ is_ask: true, directed_at_user: true, complete: true, act: 'question', action: 'answer', answerability: 0.95, question_text: null }));
   const seg = (text, speakerId) => ({ speaker: 'interviewer', text, final: true, timestamp: h.clock.now(), origin: 'stt', speakerId });
-  h.state.turns.push({ role: 'interviewer', text: 'So we have about forty minutes today.', timestamp: h.clock.now() });
+  h.state.turns.push({ role: 'interviewer', text: 'So we have about forty minutes today.', speakerId: 'speaker_1', timestamp: h.clock.now() });
   h.engine.ingest(seg('So we have about forty minutes today.', 'speaker_1'));
   await h.advance(STABILITY_MS + 200);
   h.state.turns.push({ role: 'interviewer', text: 'Why did you choose PostgreSQL over the alternatives here?', timestamp: h.clock.now() });
@@ -854,4 +854,57 @@ test('rapid successive asks retain one judge and dispatch per turn, and idle mak
   await h.advance(60_000);
   assert.equal(h.state.judgeCalls.length, 3, 'idle must not generate another judge request');
   assert.equal(h.state.dispatched.length, 3, 'idle must not generate another answer');
+});
+
+test('duplicate final before a verdict is judged once with the original utterance', async () => {
+  const h = makeSimple(async () => YES());
+  const question = 'How does the write-ahead log recover committed updates?';
+  h.interviewer(question);
+  await h.advance(170);
+  h.interviewer(question);
+  await h.advance(STABILITY_MS + 300);
+  assert.equal(h.state.judgeCalls.length, 1);
+  assert.equal(h.state.judgeCalls[0].candidateText, question);
+  assert.deepEqual(h.texts(), [question]);
+});
+
+test('a provider endpoint does not finalize an explicitly unfinished clause', async () => {
+  const h = makeSimple(async () => YES());
+  h.interviewer('Can you explain the index selection rule and then');
+  h.engine.onProviderEndpoint();
+  await h.advance(STABILITY_MS + 300);
+  assert.equal(h.state.judgeCalls.length, 0);
+  h.interviewer('show how it changes for a partial index?');
+  h.engine.onProviderEndpoint();
+  await h.advance(ENDPOINT_CONFIRM_MS + 300);
+  assert.deepEqual(h.texts(), ['Can you explain the index selection rule and then show how it changes for a partial index?']);
+});
+
+test('STOP aborts an in-flight judgement and drops a dispatch parked behind an answer', async () => {
+  let complete;
+  let signal;
+  const h = makeSimple((req, count) => count === 1
+    ? new Promise(resolve => { complete = resolve; signal = req.signal; })
+    : Promise.resolve(YES()));
+  h.interviewer('Why is index cardinality useful for planning?');
+  await h.advance(EARLY_JUDGE_MS + 30);
+  h.engine.cancelPending('manual_stop');
+  assert.equal(signal.aborted, true);
+  complete(YES());
+  await h.advance(STABILITY_MS + 300);
+  assert.deepEqual(h.texts(), []);
+  assert.equal(h.clock.pendingCount(), 0);
+
+  h.state.accepting = false;
+  h.interviewer('How does the optimizer handle a composite index?');
+  await h.advance(STABILITY_MS + 300);
+  h.engine.cancelPending('manual_stop');
+  h.state.accepting = true;
+  h.engine.onEngineIdle();
+  await h.advance(RETRY_MS + 100);
+  assert.deepEqual(h.texts(), []);
+
+  h.interviewer('What are the costs of an index-only scan?');
+  await h.advance(STABILITY_MS + 300);
+  assert.equal(h.texts().length, 1);
 });

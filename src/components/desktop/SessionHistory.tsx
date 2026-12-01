@@ -23,10 +23,10 @@ function formatDate(date: string) {
     return Number.isNaN(+parsed) ? date : parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-export function SessionHistory({ home, sessions, loading, error, query, onQuery, onOpen, onAll, onStart, onRefresh, active, starting, startError, revision }: {
+export function SessionHistory({ home, sessions, loading, error, query, onQuery, onOpen, onAll, onStart, onPrepare, onRefresh, active, starting, startError, revision }: {
     home: boolean; sessions: SessionRow[]; loading: boolean; error: string; query: string;
     onQuery: (query: string) => void; onOpen: (session: SessionRow) => void; onAll: () => void;
-    onStart: () => void; onRefresh: () => void; active: boolean; starting?: boolean; startError?: string; revision: number;
+    onStart: () => void; onPrepare: () => void; onRefresh: () => void; active: boolean; starting?: boolean; startError?: string; revision: number;
 }) {
     const [source, setSource] = useState('');
     const [dateRange, setDateRange] = useState('');
@@ -132,7 +132,9 @@ export function SessionHistory({ home, sessions, loading, error, query, onQuery,
     return <div key={home ? 'home' : 'sessions'} className={'sp-enter-workspace sp-session-workspace ' + (home ? 'sp-home' : '')}>
         <WorkspaceHeading title={home ? 'SNEAK PEEK' : 'All sessions'}
             description={home ? undefined : 'Search, revisit and manage your session history.'}
-            action={<button type="button" className="sp-start sp-primary" disabled={starting} aria-busy={starting} onClick={onStart}>{starting && <LoaderCircle size={16} className="sp-working" />}<span>{starting ? 'STARTING…' : active ? 'RESUME SESSION' : 'START SESSION'}</span></button>} />
+            action={<div className="flex flex-wrap justify-end items-center gap-3">
+                {home && !active && <button className="sp-secondary" type="button" onClick={onPrepare}>Prepare session</button>}
+                <button type="button" className="sp-start sp-primary" disabled={starting} aria-busy={starting} onClick={onStart}>{starting && <LoaderCircle size={16} className="sp-working" />}<span>{starting ? 'STARTING…' : active ? 'RESUME SESSION' : 'START SESSION'}</span></button></div>} />
         {startError && <p className="sp-error" role="alert">{startError}</p>}
         {home ? <div className="sp-section-heading">
             <h2>Recent sessions</h2><button type="button" onClick={onAll}>View all <ArrowRight size={16} /></button>

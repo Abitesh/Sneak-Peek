@@ -271,6 +271,10 @@ test('canonical fallback uses the exact tested binding rather than the first cat
   h.isCodexAvailable = () => false;
   h.getSelectedCodexCliModel = () => undefined;
   setCredentials({ health: { groq: { ...groq, models: [preset, proven] } } });
+  h.allowsVerifiedAnswerFallback = () => false;
+  assert.deepEqual(h.getSneakPeekGenerationRouteOptions([], false, { verifiedFallbacks: true }).allowedProviders, ['gemini_flash']);
+  assert.deepEqual(h.getSneakPeekGenerationRouteOptions([]).allowedProviders, ['gemini_flash']);
+  h.allowsVerifiedAnswerFallback = () => true;
   const route = h.getSneakPeekGenerationRouteOptions([], false, { verifiedFallbacks: true });
   assert.deepEqual(route.allowedProviders, ['gemini_flash', 'groq']);
   assert.equal(route.models.groq, proven.id);

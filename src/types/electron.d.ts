@@ -454,6 +454,14 @@ modesUpdateNoteSection: (id: string, updates: { title?: string; description?: st
 modesDeleteNoteSection: (id: string) => Promise<{ success: boolean; error?: string }>
 modesRemoveAllNoteSections: (modeId: string) => Promise<{ success: boolean; error?: string }>
 // Meeting Lifecycle
+getRetainedMemory: () => Promise<import('../../electron/intelligence/memory/RetainedMemoryTypes').RetainedMemoryView>;
+saveRetainedMemory: (input: import('../../electron/intelligence/memory/RetainedMemoryTypes').RetainedMemoryInput) => Promise<import('../../electron/intelligence/memory/RetainedMemoryTypes').RetainedMemoryEntry>;
+setRetainedMemoryEnabled: (enabled: boolean) => Promise<boolean>;
+setExternalMemoryDataEnabled: (enabled: boolean) => Promise<boolean>;
+removeRetainedMemory: (id: string) => Promise<boolean>;
+clearRetainedMemory: () => Promise<boolean>;
+getSessionPreparation: () => Promise<import('../../electron/session/SessionPreparationTypes').PreparationView>;
+saveSessionPreparation: (input: import('../../electron/session/SessionPreparationTypes').PreparationDraft, id?: string) => Promise<import('../../electron/session/SessionPreparationTypes').PreparationResult>;
 startMeeting: (metadata?: any) => Promise<{ success: boolean; error?: string; code?: string }>
 endMeeting: () => Promise<{ success: boolean; error?: string }>
 debugInjectTranscript: (segments: Array<{ speaker?: string; text: string; timestamp?: number; confidence?: number }>)
@@ -732,6 +740,8 @@ setSessionBehaviorPreferences: (patch: {
 getMeetingRetention: () => Promise<'forever' | '7d' | '30d' | 'never'>;
 setMeetingRetention: (retention: 'forever' | '7d' | '30d' | 'never') => Promise<{ success: boolean; error?: string }>;
 onMeetingRetentionChanged: (callback: (retention: 'forever' | '7d' | '30d' | 'never') => void) => () => void;
+getAnswerProviderFallback: () => Promise<boolean>;
+setAnswerProviderFallback: (enabled: boolean) => Promise<boolean>;
 getProviderDataScopes: () => Promise<{ transcript?: boolean; screenshots?: boolean; reference_files?: boolean; profile_history?: boolean; embeddings?: boolean; post_call_summary?: boolean }>;
 setProviderDataScopes: (scopes: { transcript?: boolean; screenshots?: boolean; reference_files?: boolean; profile_history?: boolean; embeddings?: boolean; post_call_summary?: boolean }) => Promise<{ success: boolean; error?: string }>;
 onProviderDataScopesChanged: (callback: (scopes: { transcript?: boolean; screenshots?: boolean; reference_files?: boolean; profile_history?: boolean; embeddings?: boolean; post_call_summary?: boolean }) => void) => () => void;

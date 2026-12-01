@@ -590,7 +590,7 @@ useEffect(() => {
     }
   };
 
-  const handleStartMeeting = async () => {
+  const handleStartMeeting = async (preparationId?: string) => {
     try {
       localStorage.setItem('natively_last_meeting_start', Date.now().toString());
       // Self-heal a poisoned preference. Until the picker started filtering
@@ -628,6 +628,7 @@ useEffect(() => {
 
       const meetingRetention = await window.electronAPI.getMeetingRetention?.().catch(() => 'forever');
       const result = await window.electronAPI.startMeeting({
+        preparationId,
         audio: { inputDeviceId, outputDeviceId },
         doNotPersist: meetingRetention === 'never'
       });
