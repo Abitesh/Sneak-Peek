@@ -29,7 +29,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../../..');
@@ -39,20 +39,9 @@ const REPO_ROOT = resolve(__dirname, '../../..');
 // its CSS custom properties via normal ancestry.
 const GUARDED_FILES = [
   'src/components/SettingsOverlay.tsx',
-  'src/components/settings/AIProvidersSettings.tsx',
-  'src/components/settings/ProviderCard.tsx',
-  'src/components/settings/HelpSettings.tsx',
-  'src/components/settings/HowItWorksRefund.tsx',
-  'src/components/settings/IntelligenceSettings.tsx',
-  'src/components/settings/RetainedMemorySettings.tsx',
-  'src/components/settings/NativelyApiSettings.tsx',
-  'src/components/settings/NativelyProSettings.tsx',
-  'src/components/settings/PhoneMirrorSettings.tsx',
-  'src/components/settings/PlansSettings.tsx',
-  'src/components/settings/Sidebar.tsx', // dead code (unused, zero imports) — covered in case it's ever revived
-  'src/components/settings/SkillsSettings.tsx',
-  'src/components/settings/ModesSettings.tsx',
-  'src/components/settings/VisionModelBenchmark.tsx',
+  ...readdirSync(resolve(REPO_ROOT, 'src/components/settings'))
+    .filter(file => file.endsWith('.tsx')).sort()
+    .map(file => `src/components/settings/${file}`),
   'src/components/LocalWhisperModelPanel.tsx',
   'src/components/ProfileIntelligenceSettings.tsx',
   'src/components/ui/AccordionSection.tsx', // shared disclosure primitive used by several guarded files above
@@ -95,7 +84,29 @@ describe('Periwinkle Settings — portal scope guard', () => {
         throw err;
       }
 
-      const scanned = stripComments(source);
+      let scanned = stripComments(source);
+      if (relPath === 'src/components/settings/SkillsSettings.tsx') {
+        // The intentionally portalled Skills dialog keeps the parent theme in
+        // both DOM roots. Exempt only its dialog import from the generic trap.
+        assert.equal(scanned.match(/<Dialog\.Portal(?:\s|>)/g)?.length, 1);
+        for (const component of ['Content', 'Overlay']) {
+          const tags = [...scanned.matchAll(new RegExp(`<Dialog\\.${component}\\b[^>]*>`, 'g'))];
+          assert.equal(tags.length, 1);
+          assert.match(tags[0][0], /data-settings-theme=\{settingsTheme\}/);
+        }
+        const parent = readFileSync(resolve(REPO_ROOT, 'src/components/SettingsOverlay.tsx'), 'utf8');
+        assert.match(parent, /const settingsTheme = workspace \? undefined : 'periwinkle'/);
+        assert.match(parent, /data-settings-theme=\{settingsTheme\}/);
+        assert.match(parent, /<SkillsSettings settingsTheme=\{settingsTheme\}/);
+        scanned = scanned.replace(/import \* as Dialog from ['"]@radix-ui\/react-dialog['"];?/, '');
+      }
+      if (relPath === 'src/components/settings/MyFilesPanel.tsx') {
+        // These dialogs render Content and Overlay inline. A future Portal
+        // must explicitly preserve the active Settings or Profile scope.
+        assert.match(scanned, /<Dialog\.Content\b/);
+        assert.doesNotMatch(scanned, /\bDialog\.(?!(?:Root|Content|Overlay|Title|Description|Close)\b)\w+/);
+        scanned = scanned.replace(/import \* as Dialog from ['"]@radix-ui\/react-dialog['"];?/, '');
+      }
       for (const sig of PORTAL_SIGNATURES) {
         assert.equal(
           sig.test(scanned),
@@ -110,21 +121,4 @@ describe('Periwinkle Settings — portal scope guard', () => {
     });
   }
 
-  test('guard file list is not stale — settings/*.tsx on disk matches GUARDED_FILES', () => {
-    const settingsDir = resolve(REPO_ROOT, 'src/components/settings');
-    const onDisk = readdirSync(settingsDir)
-      .filter((f) => f.endsWith('.tsx'))
-      .map((f) => `src/components/settings/${f}`)
-      .sort();
-    const guarded = GUARDED_FILES
-      .filter((f) => f.startsWith('src/components/settings/'))
-      .sort();
-    assert.deepEqual(
-      onDisk,
-      guarded,
-      'A file was added to or removed from src/components/settings/ without ' +
-      'updating GUARDED_FILES above — every Settings-tab component consumes ' +
-      'the accent-scoped tokens and needs portal coverage.'
-    );
-  });
 });

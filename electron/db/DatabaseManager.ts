@@ -7,6 +7,7 @@ import fs from 'fs';
 import * as sqliteVec from 'sqlite-vec';
 import { buildLegacySpaceCaseSql } from '../rag/embeddingSpace';
 import { installCanonicalRagSchema } from '../rag/canonical/CanonicalRagSchema';
+import { noteSourceChange } from '../personalKnowledge/SourceChangeEpoch';
 import { revokeCanonicalSources } from '../rag/canonical/CanonicalRagStorage';
 import type { ActionItem, DecisionItem, FollowUpDraft, MeetingSummaryGenerationMeta, MeetingSummaryModeMeta, MeetingSummarySectionV3, NoteBlock, PersonMention, QuestionItem, RiskItem, SourceQualityMeta, SpeakerLabelMap, SummaryStatus, TimelineItem } from '../services/meeting/types';
 // Interfaces for our data objects
@@ -2311,6 +2312,7 @@ this.db.transaction(() => {
   revokeCanonicalSources(this.db!, 'mode', files.map(file => file.id));
   this.db!.prepare('DELETE FROM modes WHERE id = ?').run(id);
 })();
+noteSourceChange();
 } catch (e) {
 console.error('[DatabaseManager] deleteMode failed:', e);
 }
@@ -2497,6 +2499,7 @@ this.db.transaction(() => {
   this.db!.prepare('DELETE FROM mode_reference_files WHERE id = ?').run(id);
   this.db!.prepare("DELETE FROM rag_index_status WHERE source_type = 'mode' AND document_id = ?").run(id);
 })();
+noteSourceChange();
 } catch (e) {
 console.error('[DatabaseManager] deleteReferenceFile failed:', e);
 }

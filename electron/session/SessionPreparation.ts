@@ -31,16 +31,25 @@ function normalize(input: unknown): PreparationDraft {
     };
 }
 
+export function modeReferenceVersions(files: readonly { id: string; content: string }[]): Record<string, string> {
+    return Object.fromEntries(files.map(file => [String(file.id), createHash('sha256').update(file.content).digest('hex')]));
+}
+
+export function preparedProjects(snapshot: PreparedSessionSnapshot, current: readonly PreparationInventory['projects'][number][]) {
+    const projects = new Map(current.map(project => [project.id, project]));
+    return snapshot.projects.flatMap(expected => {
+        const actual = projects.get(expected.id);
+        if (!actual?.ready || actual.revision !== expected.revision || actual.commit !== expected.commit) return [];
+        return [{ ...expected, sourceIds: expected.sourceIds.filter(id => actual.sourceIds.includes(id)) }];
+    });
+}
+
 export function preparedSources(snapshot: PreparedSessionSnapshot, current: Pick<PreparationInventory, 'documents' | 'projects'>): Set<string> {
     const versions = new Map(current.documents.filter(item => item.ready).map(item => [item.id, item.version]));
     const linked = new Set(current.projects.flatMap(project => project.sourceIds));
     const authorized = new Set(snapshot.draft.documentIds.filter(id => !linked.has(id)));
-    const projects = new Map(current.projects.map(item => [item.id, item]));
-    for (const expected of snapshot.projects) {
-        const actual = projects.get(expected.id);
-        if (actual?.ready && actual.revision === expected.revision && actual.commit === expected.commit) {
-            for (const id of expected.sourceIds) if (actual.sourceIds.includes(id)) authorized.add(id);
-        }
+    for (const project of preparedProjects(snapshot, current.projects)) {
+        for (const id of project.sourceIds) authorized.add(id);
     }
     return new Set([...authorized].filter(id => versions.has(id) && versions.get(id) === snapshot.sourceVersions[id]));
 }
@@ -72,7 +81,8 @@ export class SessionPreparationStore {
             draft, preparedAt: new Date().toISOString(), configuration: structuredClone(inventory.configuration),
             projects: inventory.projects.filter(project => draft.projectIds.includes(project.id) && project.ready)
                 .map(project => ({ ...project, sourceIds: [...project.sourceIds] })),
-            sourceVersions: {}, profileVersions: draft.includeProfile ? { ...inventory.profile } : {}, missing: [],
+            sourceVersions: {}, profileVersions: draft.includeProfile ? { ...inventory.profile } : {},
+            modeFileVersions: draft.includeModeFiles ? { ...inventory.modeFiles } : {}, missing: [],
         };
         const linked = new Set(inventory.projects.flatMap(project => project.sourceIds));
         const sourceIds = new Set(snapshot.projects.flatMap(project => project.sourceIds));
@@ -83,6 +93,7 @@ export class SessionPreparationStore {
             snapshot.missing.push('A selected document is unavailable or still indexing.');
         }
         if (draft.includeProfile && !Object.keys(snapshot.profileVersions).length) snapshot.missing.push('The selected profile has no ready sources.');
+        if (draft.includeModeFiles && !Object.keys(snapshot.modeFileVersions ?? {}).length) snapshot.missing.push('The selected mode has no reference files.');
         if (!inventory.configuration.modelId || inventory.configuration.modelConfigured === false) {
             snapshot.missing.push('Configure the selected answer model to generate answers.');
         }
@@ -110,6 +121,8 @@ export class SessionPreparationStore {
             current.speechProvider !== frozen.speechProvider || current.speechLanguage !== frozen.speechLanguage ||
             current.answerLanguage !== frozen.answerLanguage || current.provider !== frozen.provider ||
             current.modelConfigured !== frozen.modelConfigured || current.preferencesVersion !== frozen.preferencesVersion) return 'Stale';
+        if (snapshot.draft.includeModeFiles && (!snapshot.modeFileVersions ||
+            Object.entries(snapshot.modeFileVersions).some(([id, version]) => inventory.modeFiles?.[id] !== version))) return 'Stale';
         const available = preparedSources(snapshot, inventory);
         if (Object.keys(snapshot.sourceVersions).some(id => !available.has(id))) return 'Stale';
         if (snapshot.projects.some(project => !inventory.projects.some(p => p.id === project.id && p.ready && p.revision === project.revision && p.commit === project.commit))) return 'Stale';
@@ -132,7 +145,7 @@ export function readPreparationSources() {
         sourceIds: project.sources.map(source => source.id), ready: project.enabled && project.indexState === 'Ready',
     }));
     const documents = getPersonalKnowledgeManager().listFiles().map((file: import('../personalKnowledge/PersonalKnowledgeManager').PersonalFileRecord) => ({
-        id: file.id, name: file.fileName, version: file.updatedAt, ready: projectManager.isSourceAvailable(file.id),
+        id: file.id, name: file.fileName, version: file.updatedAt, ready: file.indexStatus === 'done' && projectManager.isSourceAvailable(file.id),
     }));
     return { projects, documents };
 }
@@ -150,11 +163,13 @@ export function sessionPreparationStore(helper: { getCurrentModelId(): string; g
         const retention = settings.get('meetingRetention') ?? 'forever';
         const route = helper.getSneakPeekGenerationRouteOptions();
         const modelConfigured = route ? routeGenerationProviders(route).length > 0 : false;
-        const credentials = CredentialsManager.getInstance(), mode = ModesManager.getInstance().getActiveMode();
+        const credentials = CredentialsManager.getInstance(), modes = ModesManager.getInstance();
+        const mode = modes.getActiveMode();
+        const modeFiles = mode ? modeReferenceVersions(modes.getReferenceFiles(mode.id)) : {};
         const { activeResume, activeJD } = buildActiveProfileContext(helper.getKnowledgeOrchestrator?.());
         const profile: Record<string, string> = {};
         for (const doc of [activeResume, activeJD]) if (doc) profile[doc.sourceId] = doc.documentHash;
-        return { ...readPreparationSources(), profile, configuration: {
+        return { ...readPreparationSources(), profile, modeFiles, configuration: {
             modeId: mode?.id ?? '', modeName: mode?.name ?? '', modelId: helper.getCurrentModelId(),
             provider: route?.preferredProvider, modelConfigured, autoAnswer, retention,
             answerStyle: { format: prefs.format, length: prefs.length, codeLanguages: prefs.codeLanguages },

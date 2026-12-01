@@ -1,5 +1,13 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-197 — Prepared source revision and scope (WORK-0119)
+
+A prepared session could read newer mode references than the selected revision, and a shared source ID could expose an unselected project descriptor. Preparation now compares revision hashes, rejects stale starts, and narrows the canonical request to the selected projects. Two new regressions failed before and passed after. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).
+
+## ERR-196 — Settings accent scope and stale test inventory (WORK-0119)
+
+The Skills inspector portalled outside legacy Settings, and the source guard's file list predated UI 3.0. The portal carries the parent accent explicitly. Settings source coverage is discovered from disk and checks the actual portalling behavior. The 57 selected renderer tests passed. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).
+
 ## ERR-195 — Memory controls, consent and stale recall (2026-12-01)
 
 TASK-0017 / ERR-195. Canonical explicit local recall, versioned user-confirmed notes on the existing database, source-aware corrections and deletion, and opt-in Hindsight cancellation. Both builds, native checkpoint and disposable macOS memory save/relaunch/correct/clear passed. Two selected renderer source failures reproduce on the input tree; physical, connected-service, packaged and production workload acceptance remain open. The old app lacked user-controlled durable local notes and could not abort pending external work on opt-out. Retained notes now recheck source authority and a clear cutoff blocks old remote results. [Verification report](../scripts/audit/work-0118-retained-memory.md).

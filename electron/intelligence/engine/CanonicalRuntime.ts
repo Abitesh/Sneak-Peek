@@ -272,6 +272,16 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
     };
   }));
 
+  const verifyModeSources = (modeId: string | undefined, ids: readonly string[], versions: Record<string, string>) => {
+    const files = require('../../services/ModesManager').ModesManager.getInstance().getReferenceFiles(modeId);
+    for (const id of ids) {
+      const file = files.find((file: { id: string }) => String(file.id) === id);
+      if (!file || createHash('sha256').update(file.content).digest('hex') !== versions[id]) {
+        throw new Error('Reference source changed during this request. Ask again.');
+      }
+    }
+  };
+
   const scopedCapabilities = capabilities.map(capability => ({
     source: capability.source,
     async retrieve(input: import('./RetrievalCoordinator').RetrievalCapabilityRequest) {
@@ -281,11 +291,7 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
         const ids = input.contextPlan.sourceIds?.[capability.source];
         if (!ids?.length) return;
         if (capability.source === 'mode_documents') {
-          const files = require('../../services/ModesManager').ModesManager.getInstance().getReferenceFiles(input.request.activeContext?.modeId);
-          for (const id of ids) {
-            const file = files.find((file: { id: string }) => String(file.id) === id);
-            if (!file || createHash('sha256').update(file.content).digest('hex') !== versions[id]) throw new Error('Reference source changed during this request. Ask again.');
-          }
+          verifyModeSources(input.request.activeContext?.modeId, ids, versions);
         } else if (['my_files', 'personal_knowledge', 'project_knowledge'].includes(capability.source)) {
           const files = require('../../personalKnowledge').getPersonalKnowledgeManager().listFiles();
           for (const id of ids) {
@@ -393,7 +399,9 @@ export function createPrimaryManualSneakPeekEngine(llmHelper: any, appState: any
         const manager = require('../../personalKnowledge').getPersonalKnowledgeManager();
         const projects = require('../../projects/ProjectKnowledgeManager').getProjectKnowledgeManager();
         const personalIds = [...new Set(['project_knowledge','my_files','personal_knowledge'].flatMap(source => contextPlan.sourceIds?.[source as ContextSource] ?? []))];
+        const modeIds = contextPlan.sourceIds?.mode_documents ?? [];
         const verify = () => {
+          if (modeIds.length) verifyModeSources(request.activeContext?.modeId, modeIds, versions);
           if (versions.__projectCatalog && projects.catalogVersion() !== versions.__projectCatalog) throw new Error('Project selection changed. Ask again using the current projects.');
           for (const id of personalIds) {
             const file = manager.getFile(id);

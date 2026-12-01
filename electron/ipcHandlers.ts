@@ -1384,14 +1384,16 @@ if (true as boolean) {
     const projectManager = require('./projects/ProjectKnowledgeManager').getProjectKnowledgeManager() as import('./projects/ProjectKnowledgeManager').ProjectKnowledgeManager;
     const requestedProjectIds = noPrivateMode?undefined:options?.projectIds;
     if (requestedProjectIds !== undefined && (!Array.isArray(requestedProjectIds) || requestedProjectIds.length > 8
-      || requestedProjectIds.some(id => typeof id !== 'string' || !projectManager.get(id)?.enabled))) throw new Error('One of the selected projects is unavailable.');
+      || requestedProjectIds.some(id => typeof id !== 'string' || !projectManager.get(id)?.enabled
+        || (canonicalSnapshot.preparedProjectIds && !canonicalSnapshot.preparedProjectIds.includes(id))))) throw new Error('One of the selected projects is unavailable.');
     const selectedProjectSourceIds = requestedProjectIds?.flatMap(id => projectManager.get(id)!.sources.map(source => source.id));
     const availablePersonalFiles = personalFiles.filter(file => projectManager.isSourceAvailable(file.id)
       && (!preparation || canonicalSnapshot.personalSourceIds.includes(file.id))
       && (!selectedProjectSourceIds || selectedProjectSourceIds.includes(file.id)));
     const linked = projectManager.linkedSourceIds();
     const projectDescriptors = noPrivateMode?[]:[...availablePersonalFiles.filter(file => !linked.has(file.id)),
-      ...projectManager.descriptors().filter(file => availablePersonalFiles.some(source => source.id === file.id))];
+      ...projectManager.descriptors().filter(file => (!canonicalSnapshot.preparedProjectIds || canonicalSnapshot.preparedProjectIds.includes(file.projectId))
+        && availablePersonalFiles.some(source => source.id === file.id))];
     const personalFilesAvailable = availablePersonalFiles.length > 0;
     const { resolveProjectFileScopeForTurn } = require('./intelligence/engine/ProjectFileScope') as typeof import('./intelligence/engine/ProjectFileScope');
     const scopedConversationTurns = options?.skipRollingContext ? [] : getRecentConversationTurns(nativeSessionId, 12);
@@ -1406,7 +1408,7 @@ if (true as boolean) {
           return Array.isArray(projects) ? projects.map((project: any) => String(project?.name ?? '')).filter(Boolean) : [];
         } catch { return []; }
       })());
-    const projectFilesAvailable = requestedProjectIds !== undefined ? Boolean(selectedProjectSourceIds?.length) : projectScope.projectAvailable;
+    const projectFilesAvailable = requestedProjectIds !== undefined ? availablePersonalFiles.length > 0 : projectScope.projectAvailable;
     canonicalSnapshot.personalSourceIds = availablePersonalFiles.map(file => file.id);
     if (canonicalSnapshot.sourceVersions?.__projectCatalog && canonicalSnapshot.sourceVersions.__projectCatalog !== projectManager.catalogVersion()) throw new Error('Project selection changed. Please ask again.');
     if (requestedProjectIds !== undefined) {

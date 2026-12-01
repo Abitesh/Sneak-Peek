@@ -165,6 +165,7 @@ export type SneakPeekDocumentDraft =
 export interface CanonicalAnswerContext {
     allowPreparedMemory?: boolean;
     memoryProjectIds?: readonly string[];
+    preparedProjectIds?: readonly string[];
   modeInstructions?: string;
   mode?: { templateType?: string } | null;
   sourceVersions?: Record<string, string>;

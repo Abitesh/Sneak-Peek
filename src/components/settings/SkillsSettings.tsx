@@ -59,7 +59,7 @@ const buildFilePayload = async (file: File): Promise<SkillUploadPayload> => ({
     contentBase64: await readFileAsBase64(file),
 });
 
-export const SkillsSettings: React.FC = () => {
+export const SkillsSettings: React.FC<{ settingsTheme?: 'periwinkle' }> = ({ settingsTheme }) => {
     const t = useT();
     const [skills, setSkills] = useState<SkillSummary[]>([]);
     const [skillsPath, setSkillsPath] = useState<string>('');
@@ -667,7 +667,9 @@ export const SkillsSettings: React.FC = () => {
                         </div>
                     )}
                 <Dialog.Root open={!!inspected} onOpenChange={open => { if (!open) setInspected(undefined); }}>
-                    <Dialog.Portal><Dialog.Overlay className="sp-dialog-overlay" /><Dialog.Content className="sp-dialog sp-file-preview">
+                    <Dialog.Portal>
+                        <Dialog.Overlay className="sp-dialog-overlay" data-settings-theme={settingsTheme} />
+                        <Dialog.Content className="sp-dialog sp-file-preview" data-settings-theme={settingsTheme}>
                         <div className="sp-section-heading"><Dialog.Title>{inspected?.name}</Dialog.Title><Dialog.Close className="sp-secondary">Close</Dialog.Close></div>
                         <Dialog.Description>Instructions used when this skill is selected.</Dialog.Description>
                         {inspected?.error ? <p role="alert">{inspected.error}</p> : inspected?.instructions !== undefined ? <pre>{inspected.instructions}</pre> : <p role="status">Loading instructions…</p>}

@@ -1,5 +1,9 @@
 # Sneak-Peek — project overview and setup
 
+## WORK-0119 — Phase 3 recovery and final verification (2026-12-01)
+
+Phase 3 uses the existing canonical engine, SQLite data and provider routing. Prepared scopes now check mode-file revisions and exact project selection. The real macOS app passed prepared Ambient Chat start/end and the saved-memory lifecycle in an isolated profile. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).
+
 ## WORK-0118 — Saved memory and Phase 3 integration (2026-12-01)
 
 TASK-0017 / ERR-195. Canonical explicit local recall, versioned user-confirmed notes on the existing database, source-aware corrections and deletion, and opt-in Hindsight cancellation. Both builds, native checkpoint and disposable macOS memory save/relaunch/correct/clear passed. Two selected renderer source failures reproduce on the input tree; physical, connected-service, packaged and production workload acceptance remain open. [Verification report](../scripts/audit/work-0118-retained-memory.md).

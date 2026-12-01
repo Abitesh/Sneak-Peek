@@ -82,3 +82,25 @@ test('bounds retained drafts and ignores malformed rows', t => {
     db.prepare('INSERT INTO session_preparations VALUES (?, ?, ?)').run('broken', '9999', '[');
     assert.equal(store.getView().drafts.length, 7);
 });
+
+test('snapshots only selected mode references and invalidates changed or removed versions', t => {
+    const { inventory, store } = fixture(t);
+    inventory.modeFiles = { unchanged: 'first', edited: 'old', deleted: 'old' };
+    const { snapshot } = store.save({ includeModeFiles: true });
+    assert.deepEqual(snapshot.modeFileVersions, inventory.modeFiles);
+    const { snapshot: excluded } = store.save({});
+    assert.deepEqual(excluded.modeFileVersions, {});
+    inventory.modeFiles = { unchanged: 'first', edited: 'new', newFile: 'first' };
+    assert.throws(() => store.start(snapshot.id), /stale/i);
+    assert.equal(store.start(excluded.id).id, excluded.id);
+});
+
+test('legacy preparations with mode files require saving again before start', t => {
+    const { db, inventory, store } = fixture(t);
+    inventory.modeFiles = { reference: 'version' };
+    const { snapshot } = store.save({ includeModeFiles: true });
+    delete snapshot.modeFileVersions;
+    db.prepare('UPDATE session_preparations SET snapshot_json=? WHERE id=?').run(JSON.stringify(snapshot), snapshot.id);
+    assert.equal(store.getView().drafts[0].state, 'Stale');
+    assert.throws(() => store.start(snapshot.id), /stale/i);
+});

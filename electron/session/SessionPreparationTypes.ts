@@ -42,6 +42,7 @@ export interface PreparationInventory {
     projects: PreparedProject[];
     documents: PreparedDocument[];
     profile: Record<string, string>;
+    modeFiles?: Record<string, string>;
 }
 
 export interface PreparedSessionSnapshot {
@@ -53,6 +54,7 @@ export interface PreparedSessionSnapshot {
     projects: PreparedProject[];
     sourceVersions: Record<string, string>;
     profileVersions: Record<string, string>;
+    modeFileVersions?: Record<string, string>;
     missing: string[];
 }
 

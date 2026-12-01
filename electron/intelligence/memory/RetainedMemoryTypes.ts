@@ -32,4 +32,3 @@ export function parseSavedMemoryQuery(question: string) {
   const match = /^recall saved memory about\s+([^\n]+?)(?:\s+for project\s+"([^"\n]+)")?\s*[?]?$/i.exec(question.trim());
   return match ? { topic: match[1].trim(), projectName: match[2]?.trim() } : undefined;
 }
-

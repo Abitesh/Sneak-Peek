@@ -469,6 +469,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
 }) => {
     const isLight = useResolvedTheme() === 'light';
     const { t, lang, setLang } = useLanguage();
+    const settingsTheme = workspace ? undefined : 'periwinkle';
     const initialSection = workspace && ['plans', 'natively-api', 'natively-pro'].includes(initialTab) ? 'ai-providers' : initialTab;
     const [activeTab, setActiveTabState] = useState(initialSection);
     const setActiveTab = (tab: string) => {
@@ -1859,7 +1860,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                         // that renders via createPortal(..., document.body) will mount OUTSIDE
                         // this data-settings-theme scope and silently fall back to the blue
                         // brand accent — portals must be scoped to this subtree (or avoided).
-                        data-settings-theme={workspace ? undefined : "periwinkle"}
+                        data-settings-theme={settingsTheme}
                         initial={workspace ? false : { scale: 0.94, opacity: 0, y: 20 }}
                         animate={{ scale: 1, opacity: 1, y: 0 }}
                         exit={{ scale: 0.94, opacity: 0, y: 20 }}
@@ -2689,7 +2690,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                                 />
                             )}
                             {activeTab === 'skills' && (
-                                <SkillsSettings />
+                                <SkillsSettings settingsTheme={settingsTheme} />
                             )}
                             {(activeTab === 'plans' || activeTab === 'natively-api' || activeTab === 'natively-pro') && (
                                 <PlansSettings initialIsPremium={initialIsPremium} initialHasSneakPeekKey={hasSneakPeekKey} />

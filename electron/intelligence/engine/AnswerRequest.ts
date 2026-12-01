@@ -1,7 +1,7 @@
 import { createHash } from 'crypto';
 import { buildActiveProfileContext } from '../../llm/ActiveProfileContext';
 import { planAnswer } from '../../llm/AnswerPlanner';
-import { preparedSources, readPreparationSources, type PreparedSessionSnapshot } from '../../session/SessionPreparation';
+import { modeReferenceVersions, preparedProjects, preparedSources, readPreparationSources, type PreparedSessionSnapshot } from '../../session/SessionPreparation';
 import { resolveProjectFileScopeForTurn } from './ProjectFileScope';
 import type { CanonicalAnswerContext, SneakPeekIntelligenceRequest } from './types';
 
@@ -12,15 +12,18 @@ export function captureAnswerContext(helper: any, mode: any, question: string, i
   let referenceSourceIds: string[] = [];
   let personalSourceIds: string[] = [];
   let modeInstructions = '';
+  let preparedProjectIds: string[] = [];
   let memoryProjectIds: string[] = [];
   const sourceVersions: Record<string, string> = {};
   try {
     const mm = require('../../services/ModesManager').ModesManager.getInstance();
     if (mode?.id && !noPrivateMode) {
-      referenceSourceIds = (preparation && !preparation.draft.includeModeFiles ? [] : mm.getReferenceFiles(mode.id)).map((file: { id: string; content: string }) => {
-        sourceVersions[String(file.id)] = createHash('sha256').update(file.content).digest('hex');
-        return String(file.id);
-      });
+      if (!preparation || (preparation.draft.includeModeFiles && preparation.configuration.modeId === mode.id)) {
+        const currentVersions = modeReferenceVersions(mm.getReferenceFiles(mode.id));
+        referenceSourceIds = Object.keys(currentVersions).filter(id =>
+          !preparation || preparation.modeFileVersions?.[id] === currentVersions[id]);
+        for (const id of referenceSourceIds) sourceVersions[id] = currentVersions[id];
+      }
       modeInstructions = mm.getActiveModePinnedInstructions(plan.answerType, mode.id);
     }
   } catch { /* unavailable source inventories grant no IDs */ }
@@ -31,10 +34,10 @@ export function captureAnswerContext(helper: any, mode: any, question: string, i
     if (preparation) {
       const inventory = readPreparationSources();
       personalSourceIds = [...preparedSources(preparation, inventory)];
-      memoryProjectIds = preparation.projects.filter(project => project.sourceIds.length > 0
-        && project.sourceIds.every(id => personalSourceIds.includes(id))
-        && inventory.projects.some(current => current.id === project.id && current.ready
-          && current.revision === project.revision && current.commit === project.commit)).map(project => project.id);
+      const projects = preparedProjects(preparation, inventory.projects);
+      preparedProjectIds = projects.filter(project => project.sourceIds.some(id => personalSourceIds.includes(id))).map(project => project.id);
+      memoryProjectIds = projects.filter(project => project.sourceIds.length > 0
+        && project.sourceIds.every(id => personalSourceIds.includes(id))).map(project => project.id);
       for (const id of personalSourceIds) sourceVersions[id] = preparation.sourceVersions[id];
     } else {
       personalSourceIds = require('../../personalKnowledge').getPersonalKnowledgeManager().listFiles().filter((file: {id:string}) => projectManager.isSourceAvailable(file.id))
@@ -61,7 +64,7 @@ export function captureAnswerContext(helper: any, mode: any, question: string, i
     });
   }
   return {
-    ...(preparation ? { allowPreparedMemory: preparation.draft.includeMemory, memoryProjectIds } : {}),
+    ...(preparation ? { allowPreparedMemory: preparation.draft.includeMemory, preparedProjectIds, memoryProjectIds } : {}),
     modeInstructions, mode: mode ? { templateType: mode.templateType } : null, sourceVersions,
     promptTier: helper.getPromptTier?.() ?? 'full',
     languageInstruction: helper.buildLanguageInstructionSuffix?.(),
@@ -96,7 +99,8 @@ export function buildAnswerRequest(input: {
     const projects = require('../../projects/ProjectKnowledgeManager').getProjectKnowledgeManager();
     const linked = projects.linkedSourceIds();
     descriptors = [...files.filter(file => !linked.has(file.id)),
-      ...projects.descriptors().filter((descriptor: {id:string}) => files.some(file => file.id === descriptor.id))];
+      ...projects.descriptors().filter((descriptor: { id: string; projectId: string }) =>
+        (!snapshot.preparedProjectIds || snapshot.preparedProjectIds.includes(descriptor.projectId)) && files.some(file => file.id === descriptor.id))];
   } catch { descriptors = []; }
   const project = resolveProjectFileScopeForTurn(question, descriptors, (input.history ?? []).map(turn => ({
     id: turn.id, text: turn.content, role: turn.role, speaker: turn.role,

@@ -6,6 +6,8 @@
 
 ## Current checkpoint and execution order
 
+**WORK-0119 — Phase 3 recovery (2026-12-01).** The native chain and focused renderer suite passed. Prepared source revocation and opt-in saved memory were exercised through controlled fixtures and the real desktop. Phase 3 physical speech, connected providers, and the V2-05 quality and latency acceptance remain open. [Verification and remaining checks](scripts/audit/work-0119-phase-3-final-verification.md).
+
 WORK-0094 / TASK-0017 (2026-11-26) implements scoped 6.1 continuity/corrections/Unicode identity, 6.2 adaptive budgets, and 6.7 bounded provenance-preserving recall with current source-revision/retention checks. [Report](scripts/audit/work-0094-phase-one-stabilization.md): Electron 9,070 pass / 67 skipped; intelligence 2,263 pass / 9 TODO; Projects/Practice 46 pass; library 391 pass / 1 skipped; scripts 103 pass; new focused tests 11/11 (not added to the broad total); both builds and five typechecks pass; disposable macOS session controls pass both phases with controlled transports. Broad total 11,873 passes, no recorded failures, 68 skips and 9 TODOs. Prior hosted WORK-0093 Build Smoke [45610388362](https://github.com/Abitesh/Sneak-Peek/actions/runs/45610388362) succeeded on macOS and Windows; Windows Electron remains advisory unless current workflow proves otherwise. Latest WORK-0094 hosted [46057360380](https://github.com/Abitesh/Sneak-Peek/actions/runs/46057360380) was in progress at review. Real-model final-answer quality/latency, physical audio, live Hindsight/remote erasure, full fact/relationship controls and platform acceptance remain open.
 
 | Scope | Current status |

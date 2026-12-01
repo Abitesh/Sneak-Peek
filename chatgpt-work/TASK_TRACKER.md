@@ -1,5 +1,9 @@
 # Sneak-Peek — authoritative task tracker
 
+## WORK-0119 — Phase 3 recovery and final verification (2026-12-01)
+
+V2-02 / V2-04 / V2-05 / 6.4 / 6.7. Both builds and typecheck passed, with 11,565 broad suite passes, zero failures, 88 skips and 9 TODOs. The 57 renderer checks and 134 focused checks passed. Physical capture, paid and remote services, and real workload timing and quality acceptance remain open. [Phase 3 recovery and final verification](../scripts/audit/work-0119-phase-3-final-verification.md).
+
 ## WORK-0118 — Saved memory and Phase 3 integration (2026-12-01)
 
 TASK-0017 / ERR-195. Canonical explicit local recall, versioned user-confirmed notes on the existing database, source-aware corrections and deletion, and opt-in Hindsight cancellation. Both builds, native checkpoint and disposable macOS memory save/relaunch/correct/clear passed. Two selected renderer source failures reproduce on the input tree; physical, connected-service, packaged and production workload acceptance remain open. [Verification report](../scripts/audit/work-0118-retained-memory.md).
