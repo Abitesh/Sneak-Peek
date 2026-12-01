@@ -3,6 +3,7 @@ WORK-0124
   electron/services/__tests__/MeetingActionReview124.test.mjs
   src/components/MeetingActionReviewPanel.tsx
   scripts/audit/work-0124-meeting-action-review.md
+scripts/audit/work-0125-adaptive-practice.md
   Existing MeetingDetails, IPC and preload/type contract extended in place.
 
 WORK-0123
@@ -105452,7 +105453,9 @@ WORK-0091 current structure additions (2026-11-21). Historical inventory above p
 electron/intelligence/engine/SourceStreamGuard.ts
 electron/personalKnowledge/SourceChangeEpoch.ts
 electron/practice/MeetingReview.ts
+electron/practice/PracticeCoach.ts
 electron/practice/PracticeService.ts
+electron/practice/__tests__/PracticeCoach125.test.mjs
 electron/practice/__tests__/PracticeService.test.mjs
 electron/practice/practiceIpc.ts
 electron/projects/GitHubProjectImporter.ts

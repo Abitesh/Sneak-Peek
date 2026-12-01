@@ -1,5 +1,10 @@
 # Sneak-Peek — error and investigation register
 
+## ERR-204 — WORK-0125 stale practice feedback and isolated verification
+
+Matched SQLite fixture: editing answer retained old feedback on WORK-0124; WORK-0125 invalidates it. Existing shared chat-event feedback path was not request-bound at the renderer; new explicit main-process canonical feedback invocation returns and persists only the owning completed response. Project and document identity checks reject stale saves. Initial controlled project suite missing emitted SourceStreamGuard; compiled unchanged source and rerun succeeded. Native build lacks esbuild. Hindsight startup error in owner disposable profile remains external-service acceptance, not a demonstrated practice regression. [Report](../scripts/audit/work-0125-adaptive-practice.md).
+
+
 ## ERR-203 — WORK-0124 saved meeting action-review acceptance
 
 Existing generated summary action claims are not independent transcript confirmation. Added bounded explicit saved-transcript review and version-checked clipboard. Initial isolated meeting-suite failures: missing emitted SummaryPolisher; resolved by compiling unchanged source and ChunkSummaryGenerator. Initial renderer test failure: missing TypeScript package resolution; resolved with scratch-only symlink to installed TS. Final 285 selected controlled passes. Native build fails missing esbuild. Native fixture, actual renderer, persistent action corrections and production acceptance pending. No user DB or external calls. [Report](../scripts/audit/work-0124-meeting-action-review.md).

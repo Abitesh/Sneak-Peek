@@ -47,9 +47,12 @@ updateContentDimensions: (dimensions: { width: number; height: number }) => Prom
 updateContentDimensionsCentered: (dimensions: { width: number; height: number }) => Promise<void>;
 personalFilesPickAndIngest: () => Promise<{ success?: boolean; cancelled?: boolean; file?: any; error?: string }>;
 practiceList: () => Promise<{success:boolean;value?:any[];error?:string}>;
-practiceCreate: (category:string,projectIds:string[]) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceCreate: (category:string,projectIds:string[],focus?:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceAnswer: (id:string,questionId:string,answer:string,feedback?:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceReview: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceCoaching: (id:string,q:string) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceFollowUp: (id:string,q:string) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceGenerateFeedback: (id:string,q:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceDelete: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceMeetings: () => Promise<{success:boolean;value?:any[];error?:string}>;
 practiceMeetingReview: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
@@ -1228,7 +1231,10 @@ updateContentDimensionsCentered: (dimensions: { width: number; height: number })
 ipcRenderer.invoke('update-content-dimensions-centered', dimensions),
 personalFilesPickAndIngest: () => ipcRenderer.invoke('personal-files:pick-and-ingest'),
 practiceList: () => ipcRenderer.invoke('practice:list'),
-practiceCreate: (category,ids) => ipcRenderer.invoke('practice:create',category,ids),
+practiceCreate: (category,ids,focus) => ipcRenderer.invoke('practice:create',category,ids,focus),
+practiceCoaching: (id,q) => ipcRenderer.invoke('practice:coaching',id,q),
+practiceFollowUp: (id,q) => ipcRenderer.invoke('practice:follow-up',id,q),
+practiceGenerateFeedback: (id,q) => ipcRenderer.invoke('practice:generate-feedback',id,q),
 practiceAnswer: (id,q,a,f) => ipcRenderer.invoke('practice:answer',id,q,a,f),
 practiceReview: id => ipcRenderer.invoke('practice:review',id),
 practiceDelete: id => ipcRenderer.invoke('practice:delete',id),

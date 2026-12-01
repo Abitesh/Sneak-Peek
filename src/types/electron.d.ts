@@ -96,9 +96,12 @@ followUpDraft: string;
 }
 export interface ElectronAPI {
 practiceList: () => Promise<{success:boolean;value?:any[];error?:string}>;
-practiceCreate: (category:string,projectIds:string[]) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceCreate: (category:string,projectIds:string[],focus?:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceAnswer: (id:string,questionId:string,answer:string,feedback?:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceReview: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceCoaching: (id:string,q:string) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceFollowUp: (id:string,q:string) => Promise<{success:boolean;value?:any;error?:string}>;
+practiceGenerateFeedback: (id:string,q:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceDelete: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceMeetings: () => Promise<{success:boolean;value?:any[];error?:string}>;
 practiceMeetingReview: (id:string) => Promise<{success:boolean;value?:any;error?:string}>;
