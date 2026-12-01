@@ -517,6 +517,8 @@ getRecentMeetings: (offset?: number) => Promise<
 Array<{ id: string; title: string; date: string; duration: string; summary: string }>
 >;
 getMeetingDetails: (id: string) => Promise<any>;
+getMeetingActionReview: (id: string) => Promise<{ success: boolean; value?: import('./services/meeting/MeetingActionReview').MeetingActionReview; error?: string }>;
+copyMeetingActionReview: (id: string, version: string, kind: 'report' | 'followUpDraft') => Promise<{ success: boolean; error?: string }>;
 searchGlobalMeetings: (query: string, filters?: any) => Promise<{ enabled: boolean; results: any[] }>;
 searchInMeeting: (query: string) => Promise<{ enabled: boolean; results: any[] }>;
 generateLectureNotes: (opts?: { title?: string; course?: string }) => Promise<{ enabled: boolean; notes: any }>;
@@ -1933,6 +1935,8 @@ onListenCaptureError: (callback: (payload: { id?: string; kind: 'permission' | '
 searchSavedTranscripts: (query) => ipcRenderer.invoke('search-saved-transcripts', query),
 getRecentMeetings: (offset?: number) => ipcRenderer.invoke('get-recent-meetings', offset),
 getMeetingDetails: (id: string) => ipcRenderer.invoke('get-meeting-details', id),
+getMeetingActionReview: id => ipcRenderer.invoke('meeting:action-review', id),
+copyMeetingActionReview: (id, version, kind) => ipcRenderer.invoke('meeting:action-review-copy', id, version, kind),
 searchGlobalMeetings: (query: string, filters?: any) => ipcRenderer.invoke('search:global-meetings', { query, filters }),
 searchInMeeting: (query: string) => ipcRenderer.invoke('search:in-meeting', { query }),
 generateLectureNotes: (opts?: { title?: string; course?: string }) => ipcRenderer.invoke('lecture:generate-notes', opts),

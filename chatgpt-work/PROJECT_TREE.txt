@@ -1,3 +1,10 @@
+WORK-0124
+  electron/services/meeting/MeetingActionReview.ts
+  electron/services/__tests__/MeetingActionReview124.test.mjs
+  src/components/MeetingActionReviewPanel.tsx
+  scripts/audit/work-0124-meeting-action-review.md
+  Existing MeetingDetails, IPC and preload/type contract extended in place.
+
 WORK-0123
   electron/session/PreparationBriefing.ts
   electron/services/__tests__/PreparationBriefing123.test.mjs

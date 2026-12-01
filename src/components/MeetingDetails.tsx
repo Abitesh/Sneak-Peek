@@ -1,3 +1,4 @@
+import MeetingActionReviewPanel from './MeetingActionReviewPanel';
 import { SearchMatch } from './desktop/SearchMatch';
 import { MeetingModelSelector } from './ui/MeetingModelSelector';
 import React, { useState, useRef, useEffect, useId } from 'react';
@@ -1299,6 +1300,7 @@ ${meeting.detailedSummary.keyPoints?.map(item => `- ${item}`).join('\n') || 'Non
                         {activeTab === 'summary' && (
                             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                                 {summaryError && <p role="alert" className="mb-4 text-sm text-red-400">{summaryError}</p>}
+                                <MeetingActionReviewPanel key={meeting.id} meetingId={meeting.id} formatEvidenceTime={formatEvidenceTime} onEvidence={timestamp => jumpToEvidence([{ timestamp }])} />
                                 {!meeting.detailedSummary?.overview?.trim() && !v3Tldr.length && (
                                     <section className="sp-summary-empty sp-card">
                                         <span className="sp-empty-icon"><FileText size={25} aria-hidden="true" /></span>

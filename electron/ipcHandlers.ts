@@ -10,7 +10,7 @@ import { createPrimaryManualSneakPeekEngine } from './intelligence/engine/Canoni
 import { isExplicitResearchCommand, parseExplicitResearchCommand, companyResearchQuery, researchStatusMessage, publicResearchModeBlockReason } from './services/PublicResearch';
 // ipcHandlers.ts
 import * as crypto from 'crypto';
-import { app, BrowserWindow, dialog, ipcMain, shell, systemPreferences } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell, systemPreferences } from 'electron';
 import { micSettingsUri } from '../src/lib/micPermissionPolicy.mjs';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -6599,7 +6599,12 @@ return { success: false, error: err.message };
 });
 safeHandle('delete-meeting', async (_, id: string) => {
 const deleted = DatabaseManager.getInstance().deleteMeeting(id);
-if (deleted) require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
+if (deleted) {
+require('./intelligence/memory/MemoryConsent').revokeExternalMemoryWork();
+for (const win of BrowserWindow.getAllWindows()) {
+try { if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('meetings-updated'); } catch { /* deletion already committed */ }
+}
+}
 return deleted;
 });
 safeHandle('check-for-updates', async () => {
@@ -10460,6 +10465,15 @@ safeHandle('get-meeting-details', async (event, id) => {
 // Helper to fetch full details
 return DatabaseManager.getInstance().getMeetingDetails(id);
 });
+// Explicit local action review of one saved meeting. Never accepts renderer-supplied transcript text.
+safeHandle('meeting:action-review', (_event, id: unknown) => {
+const { readMeetingActionReview, loadMeetingActionReviewSource } = require('./services/meeting/MeetingActionReview') as typeof import('./services/meeting/MeetingActionReview');
+return readMeetingActionReview(id, undefined, meetingId => loadMeetingActionReviewSource(DatabaseManager.getInstance().getDb(), meetingId));
+});
+safeHandle('meeting:action-review-copy', (_event, id: unknown, version: unknown, kind: unknown) => {
+const { copyMeetingActionReview, loadMeetingActionReviewSource } = require('./services/meeting/MeetingActionReview') as typeof import('./services/meeting/MeetingActionReview');
+return copyMeetingActionReview(id, version, kind, meetingId => loadMeetingActionReviewSource(DatabaseManager.getInstance().getDb(), meetingId), text => clipboard.writeText(text));
+});
 // GLOBAL MEETING SEARCH V2 (Phase 9 wiring, behind global_search_v2_enabled).
 // REAL local-DB literal/lexical search over past meetings — replaces the fake
 // "literal search" in Launcher.tsx that just re-ran the AI query. Builds search
@@ -10687,6 +10701,9 @@ return { success: true };
 });
 safeHandle('flush-database', async () => {
 const result = DatabaseManager.getInstance().clearAllData();
+if (result) for (const win of BrowserWindow.getAllWindows()) {
+try { if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send('meetings-updated'); } catch { /* clear already committed */ }
+}
 return { success: result };
 });
 // UX2: in-app TCC repair button.

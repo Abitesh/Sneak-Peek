@@ -85,6 +85,15 @@ format: 'bullets' | 'short_script' | 'code' | 'checklist' | 'summary'
 tone: string
 }
 }
+// Structural mirror of the local saved-meeting review IPC; no main-process runtime import.
+export interface MeetingActionReview {
+meetingId: string;
+version: string;
+items: Array<{ kind: 'action' | 'decision' | 'question'; text: string; owner: string | null; deadline: string | null; status: 'stated' | 'open' | 'completed' | 'cancelled' | 'review'; evidence: Array<{ speaker: string; timestamp: number; quote: string }> }>;
+warnings: string[];
+report: string;
+followUpDraft: string;
+}
 export interface ElectronAPI {
 practiceList: () => Promise<{success:boolean;value?:any[];error?:string}>;
 practiceCreate: (category:string,projectIds:string[]) => Promise<{success:boolean;value?:any;error?:string}>;
@@ -477,6 +486,8 @@ onListenCaptureError: (callback: (event: { id?: string; kind: 'permission' | 'mi
 searchSavedTranscripts: (query: string) => Promise<Array<{ meetingId: string; excerpt: string }>>;
 getRecentMeetings: (offset?: number) => Promise<Array<{ id: string; title: string; date: string; duration: string; summary: string }>>
 getMeetingDetails: (id: string) => Promise<any>
+getMeetingActionReview: (id: string) => Promise<{ success: boolean; value?: MeetingActionReview; error?: string }>;
+copyMeetingActionReview: (id: string, version: string, kind: 'report' | 'followUpDraft') => Promise<{ success: boolean; error?: string }>;
 searchGlobalMeetings: (query: string, filters?: any) => Promise<{ enabled: boolean; results: any[] }>
 searchInMeeting: (query: string) => Promise<{ enabled: boolean; results: any[] }>
 generateLectureNotes: (opts?: { title?: string; course?: string }) => Promise<{ enabled: boolean; notes: any }>
