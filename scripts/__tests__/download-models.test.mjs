@@ -49,7 +49,7 @@ describe('shouldSkipModelDownload', () => {
   test('skips when required model files are already on disk', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dm-present-'));
     seedModelsDir(dir);
-    const d = shouldSkipModelDownload({}, dir);
+    const d = shouldSkipModelDownload({}, dir, 'darwin');
     assert.equal(d.skip, true);
     assert.match(d.reason, /already present/);
   });

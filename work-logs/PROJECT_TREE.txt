@@ -1,3 +1,12 @@
+WORK-0134
+  scripts/windows-model-provisioning.js
+  scripts/verify-windows-local-model-runtime.js
+  scripts/__tests__/windows-model-provisioning134.test.mjs
+  scripts/audit/work-0134-windows-model-provisioning.md
+  scripts/download-models.js and existing download-models test updated
+  .github/workflows/build-smoke.yml Windows runtime gate and preserved macOS tokenizer restore
+  ROADMAP.md and work-logs/ checkpoint records updated
+
 WORK-0127
   work-logs/ (nine original records moved; references updated)
   electron/rag/StartupEmbeddingConfig.ts

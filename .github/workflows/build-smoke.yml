@@ -221,8 +221,10 @@ jobs:
       # GitHub stores an LFS POINTER for the BGE tokenizer, but the LFS blob is
       # missing from the repository's LFS server. macOS must load the REAL
       # cross-encoder; fetch the immutable upstream tokenizer with a pinned hash
-      # after npm ci, never via git lfs pull. Both platform inference tests need it.
+      # after npm ci, never via git lfs pull. Windows now provisions and
+      # verifies the same hash before the required-assets gate (WORK-0134).
       - name: Restore verified BGE tokenizer for native inference tests
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           set -euo pipefail
@@ -280,6 +282,13 @@ jobs:
       - name: Run Electron unit tests
         continue-on-error: ${{ runner.os == 'Windows' }}
         run: npm test
+
+      # Windows asset presence alone cannot certify that ONNX actually loads.
+      # Enforce the native local-only load in separate processes, without
+      # preventing the other independent test suites from reporting.
+      - name: Verify Windows required model runtime loads
+        if: ${{ runner.os == 'Windows' && !cancelled() }}
+        run: node scripts/verify-windows-local-model-runtime.js
 
       # The four test steps here are INDEPENDENT suites over disjoint globs, so
       # each of the three below carries `!cancelled()`. Without it a failed step

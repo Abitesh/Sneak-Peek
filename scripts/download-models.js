@@ -3,6 +3,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const https = require('https');
 const { spawnSync } = require('child_process');
+const { windowsAssetProblems, provisionWindowsAssets } = require('./windows-model-provisioning');
 
 // Required core-fallback model files. The BGE reranker is also required for
 // smart-retrieval Phase 1/3 (confidence-gated local rerank escalation) and is
@@ -51,7 +52,8 @@ function modelFileOk(modelsDir, rel) {
     }
 }
 
-function requiredModelsPresent(modelsDir = MODELS_DIR) {
+function requiredModelsPresent(modelsDir = MODELS_DIR, platform = process.platform) {
+    if (platform === 'win32') return windowsAssetProblems(modelsDir).length === 0;
     return REQUIRED_MODEL_FILES.every((rel) => modelFileOk(modelsDir, rel));
 }
 
@@ -59,11 +61,11 @@ function requiredModelsPresent(modelsDir = MODELS_DIR) {
  * Decide whether postinstall should skip the transformers.js download entirely.
  * Pure — unit-tested. Skip avoids loading onnxruntime-node (SIGABRT on teardown).
  */
-function shouldSkipModelDownload(env = process.env, modelsDir = MODELS_DIR) {
+function shouldSkipModelDownload(env = process.env, modelsDir = MODELS_DIR, platform = process.platform) {
     if (isSkipModelDownload(env)) {
         return { skip: true, reason: 'NATIVELY_SKIP_MODEL_DOWNLOAD=1' };
     }
-    if (requiredModelsPresent(modelsDir)) {
+    if (requiredModelsPresent(modelsDir, platform)) {
         return { skip: true, reason: 'required model files already present' };
     }
     return { skip: false, reason: null };
@@ -149,19 +151,18 @@ async function downloadSmartTurn(modelsDir) {
     console.log('[download-models] smart-turn-v3.1 downloaded and sha256-verified.');
 }
 
-function verifyModels({ exitOnFail = true } = {}) {
-    const missing = [];
-    for (const rel of REQUIRED_MODEL_FILES) {
-        if (!modelFileOk(MODELS_DIR, rel)) missing.push(path.join(MODELS_DIR, rel));
-    }
+function verifyModels({ exitOnFail = true, modelsDir = MODELS_DIR, platform = process.platform } = {}) {
+    const missing = platform === 'win32'
+        ? windowsAssetProblems(modelsDir).map(({ rel, reason }) => `${path.join(modelsDir, rel)} (${reason})`)
+        : REQUIRED_MODEL_FILES.filter(rel => !modelFileOk(modelsDir, rel)).map(rel => path.join(modelsDir, rel));
     if (missing.length > 0) {
-        console.error('[download-models] VERIFY FAILED — required model files missing or empty:');
+        console.error('[download-models] VERIFY FAILED — required model assets missing or invalid:');
         for (const m of missing) console.error('  ✗', m);
         if (exitOnFail) process.exit(1);
         return false;
     }
     for (const rel of OPTIONAL_MODEL_FILES) {
-        if (!modelFileOk(MODELS_DIR, rel)) {
+        if (!modelFileOk(modelsDir, rel)) {
             console.warn(`[download-models] optional asset missing (feature degrades gracefully): ${rel}`);
         }
     }
@@ -267,6 +268,31 @@ async function runWorkerDownload() {
     }
 }
 
+function useWindowsProvisioning(platform = process.platform, env = process.env) {
+    return platform === 'win32' && ((env.NATIVELY_RERANKER_DTYPE || 'q8').trim() || 'q8') === 'q8';
+}
+
+async function runWindowsProvision() {
+    const failures = await provisionWindowsAssets(MODELS_DIR);
+    for (const { rel, reason } of failures) console.error(`[download-models] required asset incomplete: ${rel} (${reason})`);
+    // Keep the optional Smart Turn behavior, with the same verified bounded
+    // downloader on Windows. Its failure is not a required-asset success.
+    try {
+        const relDir = 'pipecat-ai/smart-turn-v3';
+        const manifest = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, relDir, 'manifest.json'), 'utf8'));
+        const optional = await provisionWindowsAssets(MODELS_DIR, { assets: [{
+            rel: `${relDir}/${manifest.file}`, url: manifest.url, sha256: manifest.sha256,
+            bytes: manifest.bytes, maxBytes: manifest.bytes,
+        }], attempts: 1, totalMs: 300_000 });
+        if (optional.length) console.warn('[download-models] optional Smart Turn asset unavailable');
+    } catch (e) {
+        console.warn('[download-models] optional Smart Turn provisioning failed:', e.code || e.name);
+    }
+    const outcome = resolvePostWorkerOutcome({ status: failures.length ? 1 : 0, modelsPresent: requiredModelsPresent() });
+    console.log(`[download-models] ${outcome.message}`);
+    process.exitCode = outcome.exitCode;
+}
+
 function main() {
     if (process.argv.includes('--verify')) {
         verifyModels();
@@ -289,6 +315,13 @@ function main() {
         return;
     }
 
+    if (useWindowsProvisioning()) {
+        runWindowsProvision().catch(e => {
+            console.error('[download-models] Windows provisioning failed:', e.code || e.name);
+            process.exitCode = 1;
+        });
+        return;
+    }
     runDownloadWorker();
 }
 
@@ -302,6 +335,7 @@ module.exports = {
     shouldSkipModelDownload,
     resolvePostWorkerOutcome,
     verifyModels,
+    useWindowsProvisioning,
 };
 
 if (require.main === module) {
