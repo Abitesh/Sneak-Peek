@@ -194,6 +194,6 @@ Project repository: https://github.com/Abitesh/Sneak-Peek
 Please review [LICENSE](LICENSE) for the applicable personal-use, modification, distribution, and attribution requirements.
 
 All applicable copyright and attribution notices must remain intact.
-### Optional local AI and owner-local API (development checkpoint)
+### AI providers
 
-Apple Silicon developers can run the optional Qwen-based **Sneak-Peek AI** integration and authenticated loopback chat API through Settings → AI Providers. See [setup, provenance and measured limitations](scripts/local-ai/README.md) and [API endpoints and examples](docs/local-ai/API.md). A real experimental LoRA adapter exists, but it regressed on the held-out quality evaluation and is not recommended. Neither this candidate nor the full production acceptance is marked Verified. Existing provider selection remains under your control; no services start automatically.
+Use a configured BYOK provider, the Cloud sandbox, or optional user-managed Ollama. Local retrieval and speech models remain available. The former managed Qwen/MLX runtime and standalone Desktop Local Intelligence API are retired.

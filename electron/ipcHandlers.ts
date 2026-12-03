@@ -1,5 +1,4 @@
 import { registerCloudSandbox } from './cloud/registerCloudSandbox';
-import { registerLocalAi } from './api/registerLocalAi';
 import { sessionPreferencesStore } from './session/SessionPreferencesStore';
 import { parseSavedMemoryQuery } from './intelligence/memory/RetainedMemoryTypes';
 import { registerPracticeIpc } from './practice/practiceIpc';
@@ -152,7 +151,6 @@ ipcMain.removeAllListeners(channel);
 ipcMain.on(channel, listener);
 };
 registerPerson1Ipc(safeHandle);
-registerLocalAi(safeHandle, appState);
 registerCloudSandbox(safeHandle);
 safeHandle('session-preferences:get', () => sessionPreferencesStore().get());
 safeHandle('session-preferences:save', (_event, value: unknown, section?:unknown) => {if(section!==undefined&&section!=='presentation'&&section!=='favorites')throw new Error('Invalid preference section.');const store=sessionPreferencesStore();const current=store.get();const input=value as import('./session/SessionPreferences').SessionPreferences;const merged=section==='favorites'?{...current,favorites:input?.favorites}:section==='presentation'?{...input,favorites:current.favorites}:value;const saved=store.save(merged);for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('session-preferences-changed');return saved;});
@@ -173,6 +171,7 @@ try {
 const { CredentialsManager } = require('./services/CredentialsManager');
 const cm = CredentialsManager.getInstance();
 const defaultModel = cm.getDefaultModel();
+if (defaultModel === 'custom-sneak-peek-ai') return null;
 const curlProviders = cm.getCurlProviders() || [];
 const legacyProviders = cm.getCustomProviders() || [];
 const allProviders = [...curlProviders, ...legacyProviders];
@@ -10225,6 +10224,7 @@ return { success: false, error: error?.message || String(error) };
 }
 });
 safeHandle('set-model', async (_, modelId: string) => {
+if (modelId === 'custom-sneak-peek-ai') return { success: false, error: 'This model is unavailable. Choose another AI model.' };
 try {
 const llmHelper = appState.processingHelper.getLLMHelper();
 const { CredentialsManager } = require('./services/CredentialsManager');
@@ -10249,7 +10249,7 @@ return { success: false, error: error.message };
 });
 // Persist default model (from Settings), update runtime, and notify model UI surfaces
 safeHandle('set-default-model', async (_, modelId: string) => {
-if (typeof modelId !== 'string' || !modelId.trim()) return { success: false, error: 'Choose an AI model.' };
+if (typeof modelId !== 'string' || !modelId.trim() || modelId === 'custom-sneak-peek-ai') return { success: false, error: 'Choose an available AI model.' };
 try {
 const { CredentialsManager } = require('./services/CredentialsManager');
 const cm = CredentialsManager.getInstance();

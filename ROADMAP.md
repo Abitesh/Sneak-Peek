@@ -1,5 +1,9 @@
 # Sneak-Peek Roadmap 2.0 — consolidated development plan
 
+## WORK-0139 / TASK-0025 — owner-directed retirement
+
+Change 18 managed Qwen/MLX generation and Change 19 standalone Desktop Local Intelligence HTTP API are retired by product decision. Historical records and evaluation evidence remain. BYOK, user-managed Ollama, local retrieval, speech and Cloud sandbox remain in scope. Verification is in progress.
+
 ## Desktop completion checkpoint · 2026-12-03
 
 WORK-0135 owner-native evidence recovered and checked: nine passing stages, 25 provisioning and 51 focused passes. WORK-0136 hardens the loopback API and repairs caller-supplied conversation and explicit answer formats. WORK-0137 provisions pinned MLX assets outside app.asar and corrects the actual ARM64 native preflight and legacy smoke profile isolation. WORK-0138 connects the alpha.3 SDK to an opt-in loopback Cloud v0.2.0 sandbox through the canonical answer execution. Verified software paths do not close production intelligence quality, signed distribution, hosted Cloud, physical Windows or audio acceptance. [Acceptance matrix and evidence](scripts/audit/work-0136-0138-desktop-completion.md).

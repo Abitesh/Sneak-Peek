@@ -2464,6 +2464,7 @@ export const AIProvidersSettings: React.FC<AIProvidersSettingsProps> = ({
     useEffect(() => {
         if (!credentialsLoaded || workspace) return;
         const opts = buildAvailableModelOptions();
+        if (defaultModel === 'custom-sneak-peek-ai') return;
         if (!defaultModel || opts.some(o => o.id === defaultModel) || opts.length === 0) return;
         const next = opts[0].id;
         setDefaultModel(next);

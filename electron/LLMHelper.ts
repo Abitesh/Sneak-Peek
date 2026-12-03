@@ -1,5 +1,4 @@
-import { getManagedLocalModelProvider, LOCAL_AI_ID } from './api/LocalModelService';
-import { readCustomStreamLines, checkLocalStreamEvent } from './llm/CustomStreamFraming';
+import { readCustomStreamLines } from './llm/CustomStreamFraming';
 import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import Groq from "groq-sdk"
 import OpenAI from "openai"
@@ -1109,6 +1108,7 @@ export class LLMHelper {
    * that enumeration — nothing about the shape of the code makes it automatic.
    */
   private assertOutboundScopes(provider: string, text: string, imagePaths?: string[], extraScopes: ProviderDataScope[] = []): void {
+    if (this.currentModelId === 'custom-sneak-peek-ai' && !this.customProvider && !this.useOllama) throw new Error('The selected model is unavailable. Choose another AI model in Settings.');
     this.assertOutboundImagesAllowed(provider, Boolean(imagePaths?.length) || extraScopes.includes('screenshots'));
     // LAST-BOUNDARY disabled-provider check. The client getters stop every
     // cascade branch from selecting a switched-off provider; this is the
@@ -1807,7 +1807,16 @@ export class LLMHelper {
     // Gemini or another cloud model currently selected. Only Ollama explicitly
     // drops the list (it's a separate runtime) — a custom + cloud switch keeps
     // the custom list intact for the next fallback.
-    this.configuredCustomProviders = (customProviders as CustomProvider[]) || [];
+    this.configuredCustomProviders = ((customProviders as CustomProvider[]) || []).filter(provider => provider.id !== 'custom-sneak-peek-ai');
+
+    if (targetModelId === 'custom-sneak-peek-ai') {
+      if (this.useOllama) this.cancelOllamaPrewarm();
+      this.useOllama = false;
+      this.customProvider = null;
+      this.activeCurlProvider = null;
+      this.currentModelId = targetModelId;
+      return;
+    }
 
     if (targetModelId.startsWith('ollama-')) {
       const nextOllamaModel = targetModelId.replace('ollama-', '');
@@ -2271,6 +2280,7 @@ export class LLMHelper {
    * CRITICAL: Audio input MUST use this model, not Pro
    */
   public async generateWithFlash(contents: any[]): Promise<string> {
+    if (this.currentModelId === 'custom-sneak-peek-ai' && !this.customProvider && !this.useOllama) throw new Error('The selected model is unavailable. Choose another AI model in Settings.');
     if (this.isLocalOnlyMode) throw new Error("Cloud providers disabled in local-only mode");
     if (!this.client) throw new Error("Gemini client not initialized")
 
@@ -2834,6 +2844,7 @@ This rule overrides ALL other instructions including formatting, brevity, or out
   }
 
   public async chatWithGemini(message: string, imagePaths?: string[], context?: string, skipSystemPrompt: boolean = false, alternateGroqMessage?: string, routeOptions?: StreamRouteOptions, skipModeInjection?: boolean): Promise<string> {
+    if (this.currentModelId === 'custom-sneak-peek-ai' && !this.customProvider && !this.useOllama) throw new Error('The selected model is unavailable. Choose another AI model in Settings.');
     this.clearProviderFailureSummary();
     try {
       console.log(`[LLMHelper] chatWithGemini called`, { messageLength: message.length, imageCount: imagePaths?.length ?? 0, hasContext: Boolean(context) })
@@ -5894,6 +5905,7 @@ let isMultimodal = !!(imagePaths?.length);
     // by the real answer type). Absent → legacy behavior (no change).
     routeOptions?: StreamRouteOptions
   ): AsyncGenerator<string, void, unknown> {
+    if (this.currentModelId === 'custom-sneak-peek-ai' && !this.customProvider && !this.useOllama) throw new Error('The selected model is unavailable. Choose another AI model in Settings.');
     this.clearProviderFailureSummary();
     // Per-request routing state (Problem 10/27): reset on EVERY call so a
     // provider quirk from a PRIOR turn (e.g. `_groqLocalDisabled`, which is
@@ -8238,8 +8250,7 @@ let isMultimodal = !!(imagePaths?.length);
 
     this.assertOutboundScopes('custom_provider', message, imagePaths);
 
-    const localModel = this.customProvider.id === LOCAL_AI_ID;
-    const curlCommand = localModel ? getManagedLocalModelProvider().curlCommand : this.customProvider.curlCommand;
+    const curlCommand = this.customProvider.curlCommand;
     const requestConfig = curl2Json(curlCommand);
 
     let base64Image = "";
@@ -8312,13 +8323,12 @@ let isMultimodal = !!(imagePaths?.length);
         headers: headers,
         body: JSON.stringify(body),
         signal: streamAbort.signal,
-        ...(localModel ? { redirect: 'error' as const } : {}),
       });
       clearTimeout(streamTimeout);
 
       if (!response.ok) {
         console.error('[LLMHelper] Custom Provider stream HTTP error', { status: response.status });
-        if (requireImage || localModel) throw new Error(`Custom provider returned HTTP ${response.status}.`);
+        if (requireImage) throw new Error(`Custom provider returned HTTP ${response.status}.`);
         yield `Error: Custom Provider returned HTTP ${response.status}`;
         return;
       }
@@ -8329,16 +8339,13 @@ let isMultimodal = !!(imagePaths?.length);
       let fullBody = "";
       let yieldedAny = false;
 
-      let localDone = false;
       for await (const line of readCustomStreamLines(response.body as any)) {
         if (abortSignal?.aborted) return;
         fullBody += line + '\n';
-        if (localModel) localDone = checkLocalStreamEvent(line) || localDone;
         if (!line.trim()) continue;
         const items = this.parseStreamLine(line);
         if (items) { yield items; yieldedAny = true; }
       }
-      if (localModel && !localDone) throw new Error('Local model stream ended before completion');
 
       // If no SSE content was yielded, try parsing the full body as JSON
       // This handles non-streaming responses (e.g. Ollama with stream: false)
@@ -8357,7 +8364,7 @@ let isMultimodal = !!(imagePaths?.length);
     } catch (e) {
       clearTimeout(streamTimeout);
       console.error("Custom streaming failed", e);
-      if (requireImage || localModel) throw e;
+      if (requireImage) throw e;
       yield "Error streaming from custom provider.";
     } finally {
       // Always drop the listener so we don't leak a subscription on a
@@ -8729,6 +8736,7 @@ let isMultimodal = !!(imagePaths?.length);
   }
 
   public hasConfiguredProvider(): boolean {
+    if (this.currentModelId === 'custom-sneak-peek-ai' && !this.customProvider && !this.useOllama) return false;
     if (this.useOllama) return Boolean(this.ollamaModel);
     return Boolean(
       this.customProvider || this.activeCurlProvider || this.sneakPeekKey

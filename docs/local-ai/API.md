@@ -1,3 +1,5 @@
+> **Historical record.** The standalone Desktop Local Intelligence API and managed MLX generation were retired by owner decision in WORK-0139. This document describes the former implementation.
+
 # Local Intelligence API v1
 
 An opt-in, loopback-only adapter around Sneak-Peek's existing canonical answer execution. It is not a hosted service, independent Intelligence Engine, or replacement database.

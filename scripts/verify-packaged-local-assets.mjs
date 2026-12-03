@@ -219,7 +219,6 @@ function verifyPackaged(appArg) {
       'native-module/index.win32-x64-msvc.node',
     ];
   });
-  checkFile(resources, 'local-ai/serve.py', 'managed local runtime entry point');
   for (const rel of [...REQUIRED_UNPACKED_NATIVE, ...platformAssets]) {
     checkAny(unpacked, [rel], `unpacked native asset ${rel}`);
   }

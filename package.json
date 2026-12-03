@@ -170,10 +170,6 @@
       {
         "from": "resources/models/",
         "to": "models/"
-      },
-      {
-        "from": "scripts/local-ai/serve.py",
-        "to": "local-ai/serve.py"
       }
     ],
     "mac": {

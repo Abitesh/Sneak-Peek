@@ -1,3 +1,5 @@
+> **Historical record.** The standalone Desktop Local Intelligence API and managed MLX generation were retired by owner decision in WORK-0139. This document describes the former implementation.
+
 # Sneak-Peek AI local development
 
 This is an optional local inference runtime for Apple silicon macOS. It uses the canonical Intelligence Engine and requires explicit setup and model selection. On Windows, use an existing supported local provider such as Ollama.

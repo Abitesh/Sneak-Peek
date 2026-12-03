@@ -1,4 +1,6 @@
-# Security and local AI boundaries
+# Security boundaries
+
+The standalone Desktop Local Intelligence API and managed MLX generation described below are retired as of WORK-0139. The following descriptions are retained as historical security context.
 
 Report vulnerabilities privately to the repository owner; do not publish real credentials, transcripts or documents in issues. This file describes implemented boundaries, not a completed independent security audit.
 

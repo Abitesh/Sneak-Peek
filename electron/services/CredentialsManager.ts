@@ -709,8 +709,7 @@ export class CredentialsManager {
     }
 
     public getCustomProviders(): CustomProvider[] {
-        return (this.credentials.customProviders || []).map(provider =>
-            provider.id === 'custom-sneak-peek-ai' ? { ...provider, curlCommand: '', localOnly: true, multimodal: false } : provider);
+        return (this.credentials.customProviders || []).filter(provider => provider.id !== 'custom-sneak-peek-ai');
     }
 
     public getSttProvider(): 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'nvidia_nim' | 'natively' | 'local-whisper' {
@@ -1369,7 +1368,7 @@ export class CredentialsManager {
     }
 
     public getCurlProviders(): CurlProvider[] {
-        return this.credentials.curlProviders || [];
+        return (this.credentials.curlProviders || []).filter(provider => provider.id !== 'custom-sneak-peek-ai');
     }
 
     public saveCurlProvider(provider: CurlProvider): void {

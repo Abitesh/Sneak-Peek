@@ -18,6 +18,13 @@ const fs = require('fs');
 const rootDir = path.resolve(__dirname, '..');
 const outDir = path.resolve(rootDir, 'dist-electron');
 
+// Remove obsolete compiled entry points left by builds from before WORK-0139.
+for (const name of ['InstalledMlxRuntime', 'LocalIntelligenceApi', 'LocalModelService', 'registerLocalAi']) {
+  for (const suffix of ['.js', '.js.map']) {
+    fs.rmSync(path.join(outDir, 'electron', 'api', name + suffix), { force: true });
+  }
+}
+
 const entryPoints = [];
 
 // Function to recursively find all .ts files in a directory
