@@ -1,3 +1,4 @@
+import { CloudSandboxSettings } from './settings/CloudSandboxSettings';
 import { LocalAiSettings } from './settings/LocalAiSettings';
 import { SETTINGS_DESTINATIONS } from './desktop/settingsDestinations';
 import { ThemeCards, DesktopShortcuts } from './settings/DesktopSettingsCards';
@@ -2677,7 +2678,7 @@ const SettingsOverlay: React.FC<SettingsOverlayProps> = ({
                             )}
 
                             {activeTab === 'ai-providers' && (
-                              <div><LocalAiSettings />
+                              <div><LocalAiSettings /><CloudSandboxSettings />
                                 <AIProvidersSettings
                                     workspace={workspace}
                                     aiResponseLanguage={aiResponseLanguage}

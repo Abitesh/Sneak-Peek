@@ -12,7 +12,7 @@ test('canonical API owns unique conversation, denies every private source and fa
 test('API discovery excludes remote Ollama and cloud, never substitutes model',async(t)=>{
  const old=globalThis.fetch;globalThis.fetch=async()=>({ok:true,json:async()=>({models:[{name:'exact'}]})});t.after(()=>{globalThis.fetch=old;});
  const local={status:()=>({running:false})};
- assert.deepEqual(await canonicalApiPorts(()=>helper,local).models(),[{id:'exact',name:'exact'}]);
+ assert.deepEqual(await canonicalApiPorts(()=>helper,local).models(),[{id:'exact',name:'exact',capabilities:['chat','streaming','cancellation']}]);
  assert.deepEqual(await canonicalApiPorts(()=>({...helper,getOllamaBaseUrl:()=> 'https://remote.invalid'}),local).models(),[]);
  assert.deepEqual(await canonicalApiPorts(()=>({...helper,isUsingOllama:()=>false}),local).models(),[]);
  await assert.rejects(async()=>{for await(const _ of canonicalApiPorts(()=>helper,local).generate({model:'wrong',messages:[]},new AbortController().signal,'r')){}},/Exact selected/);

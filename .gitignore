@@ -117,6 +117,7 @@ web_modules/
 
 # Output of 'npm pack'
 *.tgz
+!vendor/sneak-peek-sdk-0.1.0-alpha.3.tgz
 
 # Yarn Integrity file
 .yarn-integrity
@@ -496,6 +497,11 @@ docs/*
 # Per-release notes are published artifacts (linked from the README), not scratch notes.
 !docs/releases/
 !docs/releases/**
+!docs/local-ai/
+!docs/local-ai/API.md
+!docs/local-ai/openapi.json
+!docs/release/
+!docs/release/desktop-distribution.md
 # Usage ledger — the progress file is the mandated handoff contract across three
 # campaigns (16 architectural decisions, 5 open findings, the full forensics
 # record), the architecture doc is the system's specification, and the privacy
@@ -569,6 +575,8 @@ __pycache__/
 /models/
 .natively-user-data/
 *.jsonl
+!scripts/local-ai/data/heldout.jsonl
+!scripts/local-ai/data/desktop-holdout.jsonl
 
 # Python virtual environments
 .venv/
@@ -613,3 +621,6 @@ venv/
 # Project-local AI experiment; never commit environments or weights
 /.local-ai-venv/
 /.local-ai/
+
+/.local/
+/.local-artifacts/

@@ -1,12 +1,13 @@
 import { app, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { LocalIntelligenceApi } from './LocalIntelligenceApi';
-import { LocalModelService, LOCAL_AI_ID } from './LocalModelService';
+import { LocalModelService, LOCAL_AI_ID, managedLocalModelMetadata } from './LocalModelService';
 import { canonicalApiPorts } from './CanonicalApi';
 import { SettingsManager } from '../services/SettingsManager';
 import { CredentialsManager } from '../services/CredentialsManager';
 import { isTrustedAppUrl } from '../utils/windowTrust';
 export function registerLocalAi(safeHandle:(name:string,fn:(event:IpcMainInvokeEvent,...args:any[])=>any)=>void,appState:any) {
-  const local=new LocalModelService(app.getAppPath());const settings=SettingsManager.getInstance();
+  const local=new LocalModelService(app.getAppPath(), app.isPackaged
+    ? { profile: app.getPath('userData'), resources: process.resourcesPath } : undefined);const settings=SettingsManager.getInstance();
   const selected=()=>appState.processingHelper.getLLMHelper();
   const api=new LocalIntelligenceApi({...canonicalApiPorts(selected,local),readKeys:()=>settings.get('localApiKeys')??[],saveKeys:keys=>{if(!settings.set('localApiKeys',keys))throw new Error('Could not save API keys');}});
   const trusted=(event:IpcMainInvokeEvent)=>{
@@ -19,7 +20,7 @@ export function registerLocalAi(safeHandle:(name:string,fn:(event:IpcMainInvokeE
       case 'model-start':{
         if(value!==undefined&&typeof value!=='boolean')throw new Error('Invalid adapter selection');
         await local.start(value===true);
-        try{const provider=local.provider();const credentials=CredentialsManager.getInstance();credentials.saveCustomProvider(provider);
+        try{const provider=managedLocalModelMetadata;const credentials=CredentialsManager.getInstance();credentials.saveCustomProvider(provider);
           if(!credentials.getCustomProviders().some(p=>p.id===provider.id&&p.curlCommand===provider.curlCommand))throw new Error('Could not save local provider');
           if(selected().getCurrentModelId()===LOCAL_AI_ID)selected().setModel(LOCAL_AI_ID,[provider]);
         }catch(error){await local.stop();throw error;}

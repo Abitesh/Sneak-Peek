@@ -1,3 +1,4 @@
+import { getManagedLocalModelProvider, LOCAL_AI_ID } from './api/LocalModelService';
 import { readCustomStreamLines, checkLocalStreamEvent } from './llm/CustomStreamFraming';
 import { GoogleGenAI, ThinkingLevel } from "@google/genai"
 import Groq from "groq-sdk"
@@ -8174,6 +8175,9 @@ let isMultimodal = !!(imagePaths?.length);
         headers: { 'Content-Type': 'application/json' },
         body: serializedBody,
         signal: ollamaSignal,
+        // A local listener must not forward prompt data outside its selected origin.
+        ...(/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/.test(this.ollamaUrl)
+          ? { redirect: 'error' as const } : {}),
       });
 
       if (!response.ok) {
@@ -8234,8 +8238,8 @@ let isMultimodal = !!(imagePaths?.length);
 
     this.assertOutboundScopes('custom_provider', message, imagePaths);
 
-    const localModel = this.customProvider.id === 'custom-sneak-peek-ai';
-    const curlCommand = this.customProvider.curlCommand;
+    const localModel = this.customProvider.id === LOCAL_AI_ID;
+    const curlCommand = localModel ? getManagedLocalModelProvider().curlCommand : this.customProvider.curlCommand;
     const requestConfig = curl2Json(curlCommand);
 
     let base64Image = "";
@@ -8308,6 +8312,7 @@ let isMultimodal = !!(imagePaths?.length);
         headers: headers,
         body: JSON.stringify(body),
         signal: streamAbort.signal,
+        ...(localModel ? { redirect: 'error' as const } : {}),
       });
       clearTimeout(streamTimeout);
 

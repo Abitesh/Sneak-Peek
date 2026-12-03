@@ -1,3 +1,4 @@
+import { registerCloudSandbox } from './cloud/registerCloudSandbox';
 import { registerLocalAi } from './api/registerLocalAi';
 import { sessionPreferencesStore } from './session/SessionPreferencesStore';
 import { parseSavedMemoryQuery } from './intelligence/memory/RetainedMemoryTypes';
@@ -152,6 +153,7 @@ ipcMain.on(channel, listener);
 };
 registerPerson1Ipc(safeHandle);
 registerLocalAi(safeHandle, appState);
+registerCloudSandbox(safeHandle);
 safeHandle('session-preferences:get', () => sessionPreferencesStore().get());
 safeHandle('session-preferences:save', (_event, value: unknown, section?:unknown) => {if(section!==undefined&&section!=='presentation'&&section!=='favorites')throw new Error('Invalid preference section.');const store=sessionPreferencesStore();const current=store.get();const input=value as import('./session/SessionPreferences').SessionPreferences;const merged=section==='favorites'?{...current,favorites:input?.favorites}:section==='presentation'?{...input,favorites:current.favorites}:value;const saved=store.save(merged);for(const win of BrowserWindow.getAllWindows())if(!win.isDestroyed())win.webContents.send('session-preferences-changed');return saved;});
 registerProjectKnowledgeIpc(safeHandle, async (event,id,imageId) => {

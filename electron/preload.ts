@@ -44,6 +44,8 @@ updatedAt: string;
 // Types for the exposed Electron API
 interface ElectronAPI {
 localAiControl: (action: string, value?: unknown) => Promise<any>;
+cloudSandboxControl: (action: 'connect'|'disconnect'|'allowances'|'answer'|'stop', value?: unknown) => Promise<any>;
+onCloudSandboxToken: (callback: (id: string, text: string) => void) => () => void;
 updateContentDimensions: (dimensions: { width: number; height: number }) => Promise<void>;
 updateContentDimensionsCentered: (dimensions: { width: number; height: number }) => Promise<void>;
 personalFilesPickAndIngest: () => Promise<{ success?: boolean; cancelled?: boolean; file?: any; error?: string }>;
@@ -1219,6 +1221,12 @@ function subscribeListen<T>(channel: string, callback: (payload: T) => void): ()
 
 contextBridge.exposeInMainWorld('electronAPI', {
 localAiControl: (action: string, value?: unknown) => ipcRenderer.invoke('local-ai:control', action, value),
+cloudSandboxControl: (action: string, value?: unknown) => ipcRenderer.invoke('cloud-sandbox:control', action, value),
+onCloudSandboxToken: (callback: (id: string, text: string) => void) => {
+  const listener = (_event: Electron.IpcRendererEvent, id: string, text: string) => callback(id, text);
+  ipcRenderer.on('cloud-sandbox:token', listener);
+  return () => ipcRenderer.removeListener('cloud-sandbox:token', listener);
+},
 // TEST-ONLY eval bridges (gated in main by NODE_ENV==='test')
 // Exposed unconditionally but inert in production: the underlying IPC handlers
 // ('test-inject-transcript') refuse unless NODE_ENV==='test'. Used by the real

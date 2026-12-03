@@ -277,20 +277,12 @@ export async function runLocalFallbackPreflight(options: { ollamaSelected?: bool
     checks.push(await timedCheck('rust native audio module', async () => checkNativeModuleUnpacked()));
     checks.push(await timedCheck('rust native audio module loadable', async () => tryRequireNativeModule()));
     checks.push(await timedCheck('better-sqlite3 native', async () => checkUnpackedNativeDir('node_modules/better-sqlite3/build/Release/better_sqlite3.node')));
-    // sharp / sqlite-vec ship as per-OS packages, so these checks MUST be
-    // platform-scoped. They used to be darwin-only paths run unconditionally,
-    // which meant every packaged WINDOWS build failed four checks for binaries
-    // that are never installed there — flipping `nativeOk` false and telling the
-    // user "Please reinstall Sneak-Peek" on a perfectly good install. (Dev mode
-    // short-circuits checkUnpacked*, which is why it never showed up locally.)
-    //
-    // The darwin branch is byte-for-byte what shipped before; only the win32
-    // branch is new. Linux gets neither (as before) rather than a guess.
+    // sharp and sqlite-vec ship per platform and architecture. Runtime checks
+    // need the current slice. Release verification checks all slices in a bundle.
     if (process.platform === 'darwin') {
-      checks.push(await timedCheck('sharp darwin-arm64 native', async () => checkUnpackedNativeDir('node_modules/@img/sharp-darwin-arm64/lib')));
-      checks.push(await timedCheck('sharp darwin-x64 native', async () => checkUnpackedNativeDir('node_modules/@img/sharp-darwin-x64/lib')));
-      checks.push(await timedCheck('sqlite-vec darwin-arm64 dylib', async () => checkUnpackedNativeDir('node_modules/sqlite-vec-darwin-arm64/vec0.dylib')));
-      checks.push(await timedCheck('sqlite-vec darwin-x64 dylib', async () => checkUnpackedNativeDir('node_modules/sqlite-vec-darwin-x64/vec0.dylib')));
+      const target = `darwin-${process.arch}`;
+      checks.push(await timedCheck(`sharp ${target} native`, async () => checkUnpackedNativeDir(`node_modules/@img/sharp-${target}/lib`)));
+      checks.push(await timedCheck(`sqlite-vec ${target} dylib`, async () => checkUnpackedNativeDir(`node_modules/sqlite-vec-${target}/vec0.dylib`)));
     } else if (process.platform === 'win32') {
       // Prefix-matched: Windows ships x64 AND ia32 installers (and arm64 is
       // possible), so the arch suffix cannot be hardcoded. Both directories are

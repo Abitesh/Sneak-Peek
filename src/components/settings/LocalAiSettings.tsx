@@ -17,10 +17,10 @@ export function LocalAiSettings() {
   const button='px-3 py-2 rounded-lg bg-[var(--ui2-control,#243C58)] text-text-primary disabled:opacity-50';
   return <section className="space-y-4 mb-6 p-6 rounded-xl border border-white/10 bg-[var(--ui2-panel,#182943)]" aria-label="Local AI and API">
     <h3 className="text-lg font-semibold text-text-primary">Sneak-Peek AI &amp; local API</h3>
-    <p className="text-sm text-text-secondary">Qwen3 1.7B · MLX · Apache 2.0. Runs on this Mac. Starting makes the model available; select it explicitly in the model picker. Both services stop when the app closes.</p>
-    <p className="text-sm">{state?.model.running?'Model ready':state?.model.available?'Model installed, stopped':'Model not installed — see scripts/local-ai/README.md'} · {state?.model.adapter?'Experimental LoRA':'Pretrained model'} · 4,096 input tokens</p>
+    <p className="text-sm text-text-secondary">Qwen3 1.7B · MLX · Apache 2.0. Runs locally on supported Apple silicon Macs. Starting makes the model available; select it explicitly in the model picker. Both services stop when the app closes.</p>
+    <p className="text-sm">{state?.model.running?'Model ready':state?.model.available?'Model installed, stopped':'Model unavailable. See the local AI setup guide.'} · {state?.model.adapter?'Experimental LoRA':'Pretrained model'} · 4,096 input tokens</p>
     <div className="flex flex-wrap gap-3 items-center">
-      <label className="text-sm flex gap-2"><input type="checkbox" checked={adapter} disabled={busy||state?.model.running||!state?.model.adapterAvailable} onChange={e=>setAdapter(e.target.checked)}/> Use experimental trained adapter (failed quality acceptance)</label>
+      {state?.model.adapterAvailable&&<label className="text-sm flex gap-2"><input type="checkbox" checked={adapter} disabled={busy||state?.model.running} onChange={e=>setAdapter(e.target.checked)}/> Use experimental trained adapter (failed quality acceptance)</label>}
       <button className={button} disabled={busy||!state?.model.available} onClick={()=>void run(state?.model.running?'model-stop':'model-start',adapter)}>{state?.model.running?'Stop local model':'Start local model'}</button>
       <button className={button} disabled={busy} onClick={()=>void run('status')}>Refresh status</button>
     </div>

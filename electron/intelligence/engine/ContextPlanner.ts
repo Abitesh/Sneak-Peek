@@ -496,6 +496,11 @@ export function planContext(input: ContextPlannerInput): ContextPlan {
     rationale.push('The named project has no authorized sources. Do not substitute the rest of the portfolio.');
   }
 
+  if (request.answerContext?.callerSuppliedConversation && request.contextPermissions.conversation && request.recentConversation.length) {
+    require('recent_conversation');
+    rationale.push('Use the bounded history explicitly supplied with this API request.');
+  }
+
   const ambiguousProject = !noPrivateMode && request.activeContext?.projectReferenceAmbiguous === true
     && !request.action && !request.documentDraft && !request.retrievalScope && !request.screenContext && !request.imageAnalysis;
   if (ambiguousProject) {

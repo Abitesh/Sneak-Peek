@@ -1,6 +1,6 @@
 # Sneak-Peek AI local development
 
-This is an optional Apple Silicon development integration. It does not replace the canonical Intelligence Engine or the selected provider. Installed-app distribution and Windows MLX are not supported by this checkpoint.
+This is an optional local inference runtime for Apple silicon macOS. It uses the canonical Intelligence Engine and requires explicit setup and model selection. On Windows, use an existing supported local provider such as Ollama.
 
 ## Status and quality
 
@@ -8,7 +8,22 @@ The upstream model is **Qwen/Qwen3-1.7B-MLX-4bit**, Apache-2.0, immutable revisi
 
 A real 48-step QLoRA adapter was trained on 24 original synthetic examples, with four validation examples and 12 separate held-out evaluation cases. It is **experimental and not recommended**: assistant-reviewed factual/completeness results were 7/12 for the base and 5/12 for the adapter. Both fail the production quality target. Keyword checks overestimate quality and are not the acceptance metric. Never use a model's text as a source-authorization decision; the canonical engine still enforces permissions. No personal documents, conversations, transcripts or credentials were used for training.
 
-## Reproduce on an Apple Silicon Mac
+## Set up the installed app on Apple silicon
+
+The app contains the MLX transport script. Model weights and the Python environment are installed separately with owner consent. Keep approximately 3 GB of free disk for the pinned model, virtual environment and import headroom. Use a trusted ARM64 Python 3.13 environment with the locked packages below. Keep that environment at the same absolute path after import.
+
+1. Quit Sneak-Peek and locate this installation's user-data directory.
+2. From this repository, run the command below, substituting the actual profile and local file paths.
+3. Launch Sneak-Peek. Open **Settings → AI Providers → Sneak-Peek AI & local API**, click **Start local model** and explicitly select **Sneak-Peek AI · Qwen3 1.7B**.
+
+```sh
+node scripts/local-ai/provision.mjs "/absolute/path/to/app-profile" \
+  "/absolute/path/to/verified/model" "/absolute/path/to/trusted/venv"
+```
+
+The import verifies size and SHA-256 of every pinned file, including the upstream license and model card, before activating a version. A partial import leaves the active version untouched. Start repeats integrity checks before inference. For removal or recovery, quit the app, move only `<profile>/local-ai/v1` to an owner-controlled backup, and import again if needed. Restoring that backup at the same path restores the previous version. Keep user-data, external model sources and the Python environment intact. The experimental adapter is excluded from installed mode.
+
+## Reproduce the development environment
 
 From the repository root, with at least 3 GB free disk and adequate available unified memory:
 
@@ -23,11 +38,11 @@ bash scripts/local-ai/train.sh
 npm start
 ```
 
-Downloads are an explicit setup operation, never an app-start action. The downloader pins and records the immutable revision above before downloading. It does not use a Hugging Face credential or remote model code. Dependencies were installed into the project-only environment. No persistent service is installed.
+Downloads are an explicit setup operation, never an app-start action. The downloader pins and records the immutable revision above before downloading. It does not use a Hugging Face credential or remote model code. Dependencies were installed into the project-only environment. The pinned MLX 0.32.5, MLX Metal 0.32.5 and MLX-LM 0.32.2 distributions include MIT license files. Retain those notices with any future redistribution and review the locked transitive dependencies separately. The environment in this checkpoint is owner-provisioned and no persistent service is installed.
 
 In **Settings → AI Providers → Sneak-Peek AI & local API**, click **Start local model**. Then explicitly choose **Sneak-Peek AI · Qwen3 1.7B (pretrained)** using the existing model/default-model controls. Starting does not change the selected model. The optional adapter checkbox is for evaluation, not a quality-approved default. Stop releases the owned process and stops the API. Relaunch preserves provider configuration and API-key hashes but intentionally leaves both services stopped.
 
-The model subprocess binds only `127.0.0.1:43128` and requires a random transport credential stored through the existing credential manager. Do not share that transport credential. For programmatic use, use the separately scoped Intelligence API, not the inference transport.
+The managed subprocess binds only to a system-assigned port on `127.0.0.1` and requires a fresh transport credential held in Electron main-process and worker memory. The picker stores provider metadata alone. Do not share that transport credential. For programmatic use, use the separately scoped Intelligence API, not the inference transport.
 
 Runtime limits: 4,096 input tokens, 512 generated tokens in the application provider template, one inference job at a time, 90-second inference deadline, 10-second stalled-client limit. Oversized context is rejected; output-limit termination is an incomplete-answer error, never a completed answer. Extensive code beyond these limits requires a more capable selected model; it is not silently truncated into a successful answer. This checkpoint does not automatically change model settings or substitute another model.
 
@@ -43,6 +58,7 @@ The upstream tokenizer template in this snapshot ignores `enable_thinking=False`
 - `data/manifest.json`: version, split sizes and hashes.
 - `requirements.lock.txt`: exact project Python dependencies from this run.
 - `train.sh`: fixed seed, 48 iterations, batch 1, four LoRA layers, rank 8, learning rate 5e-5, sequence length 256, gradient checkpointing, prompt masking.
+- `data/desktop-holdout.jsonl`: additional frozen synthetic Desktop cases, supplied evidence and per-case scoring criteria.
 - `evaluate.py`: raw answers and token/latency/Metal-memory measurements. Lexical checks are explicitly partial. Perform semantic review before choosing any candidate.
 
 Training validation loss fell from 6.919 to 1.356 at step 24, then rose to 1.422 at step 48. This is not evidence of improved held-out quality. Only the final adapter was compared on the held-out set; selecting a checkpoint by repeatedly tuning to that set would contaminate the comparison.

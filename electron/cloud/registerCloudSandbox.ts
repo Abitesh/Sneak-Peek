@@ -1,0 +1,49 @@
+import { app, BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { CloudSandboxSession } from './CloudSandboxSession';
+import { isTrustedAppUrl } from '../utils/windowTrust';
+
+export function registerCloudSandbox(
+  safeHandle: (channel: string, handler: (event: IpcMainInvokeEvent, action: unknown, data?: unknown) => unknown) => void,
+) {
+  const sessions = new Map<WebContents, CloudSandboxSession>();
+  const shutdown = () => {
+    for (const session of sessions.values()) session.disconnect();
+    sessions.clear();
+  };
+  app.once('will-quit', shutdown);
+  safeHandle('cloud-sandbox:control', async (event, action, raw) => {
+    const frame = event.senderFrame;
+    if (frame !== event.sender.mainFrame ||
+        !isTrustedAppUrl(frame?.url ?? '', app.getAppPath(), !app.isPackaged && process.env.NODE_ENV === 'development') ||
+        !BrowserWindow.fromWebContents(event.sender)?.isVisible()) throw new Error('Cloud controls require the visible application.');
+    const data = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+    let session = sessions.get(event.sender);
+    if (action === 'connect') {
+      if (!session) {
+        session = new CloudSandboxSession();
+        sessions.set(event.sender, session);
+        event.sender.once('destroyed', () => {
+          sessions.get(event.sender)?.disconnect();
+          sessions.delete(event.sender);
+        });
+        event.sender.on('did-start-navigation', (_event, _url, isInPlace, isMainFrame) => {
+          if (isMainFrame && !isInPlace) sessions.get(event.sender)?.disconnect();
+        });
+      }
+      return session.connect(data.endpoint, data.secret);
+    }
+    if (action === 'disconnect') { session?.disconnect(); return; }
+    if (action === 'stop') return session?.stop();
+    if (!session) throw new Error('Connect to the Cloud sandbox first.');
+    if (action === 'allowances') return session.allowances();
+    if (action === 'answer' && typeof data.id === 'string' && /^[a-f0-9-]{36}$/.test(data.id) && typeof data.stream === 'boolean') {
+      const id = data.id;
+      return session.answer(data.model, data.question, data.stream ? text => {
+        if (!event.sender.isDestroyed() && event.senderFrame === event.sender.mainFrame) {
+          event.sender.send('cloud-sandbox:token', id, text);
+        }
+      } : undefined);
+    }
+    throw new Error('Unsupported Cloud sandbox operation.');
+  });
+}

@@ -96,6 +96,8 @@ followUpDraft: string;
 }
 export interface ElectronAPI {
 localAiControl: (action: string, value?: unknown) => Promise<any>;
+cloudSandboxControl: (action: 'connect'|'disconnect'|'allowances'|'answer'|'stop', value?: unknown) => Promise<any>;
+onCloudSandboxToken: (callback: (id: string, text: string) => void) => () => void;
 practiceList: () => Promise<{success:boolean;value?:any[];error?:string}>;
 practiceCreate: (category:string,projectIds:string[],focus?:string) => Promise<{success:boolean;value?:any;error?:string}>;
 practiceAnswer: (id:string,questionId:string,answer:string,feedback?:string) => Promise<{success:boolean;value?:any;error?:string}>;

@@ -60,3 +60,6 @@ Windows acceptance, installed GUI acceptance, physical Windows
 acceptance and the remaining Changes 18-19 requirements remain open.
 The original native Windows ENOTEMPTY mechanism is unconfirmed.
 
+## Native recovery evidence · 2026-12-03
+
+The owner-native evidence at `.local-artifacts/WORK-0135/native.xxFPlO/` confirms all nine stages exited zero. The 12 pinned assets matched. The provisioning suite passed 25/25, focused Electron passed 51/51 and the native model gate loaded the three required q8 models. The next hosted Windows advisory and physical installed Windows acceptance remain open. The installed Mac and the smoke helper correction are recorded in [the Desktop completion checkpoint](work-0136-0138-desktop-completion.md).

@@ -21,6 +21,7 @@
 // lazy-download path exists only as a dev/self-heal fallback.)
 
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -104,14 +105,6 @@ const REQUIRED_UNPACKED_NATIVE = [
   'node_modules/better-sqlite3/build/Release/better_sqlite3.node',
   'node_modules/keytar/build/Release/keytar.node',
   'node_modules/onnxruntime-node/bin',
-  'node_modules/@img/sharp-darwin-arm64/lib',
-  'node_modules/@img/sharp-libvips-darwin-arm64/lib',
-  'node_modules/@img/sharp-darwin-x64/lib',
-  'node_modules/@img/sharp-libvips-darwin-x64/lib',
-  'node_modules/sqlite-vec-darwin-arm64/vec0.dylib',
-  'node_modules/sqlite-vec-darwin-x64/vec0.dylib',
-  'native-module/index.darwin-arm64.node',
-  'native-module/index.darwin-x64.node',
 ];
 
 const errors = [];
@@ -177,6 +170,18 @@ function resolveResourcesDir(appArg) {
   return macResources;
 }
 
+function macPackageArchitectures(resources) {
+  const contents = path.dirname(resources);
+  const executable = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleExecutable',
+    path.join(contents, 'Info.plist')], { encoding: 'utf8' }).trim();
+  const slices = execFileSync('/usr/bin/lipo', ['-archs', path.join(contents, 'MacOS', executable)],
+    { encoding: 'utf8' }).trim().split(/\s+/);
+  if (slices.some(slice => !['arm64', 'x86_64'].includes(slice))) {
+    throw new Error('Unsupported packaged macOS architecture: ' + slices.join(', '));
+  }
+  return slices.map(slice => slice === 'x86_64' ? 'x64' : slice);
+}
+
 function verifyPackaged(appArg) {
   console.log('[verify-packaged-local-assets] packaged mode:', appArg);
   const resources = resolveResourcesDir(appArg);
@@ -196,8 +201,26 @@ function verifyPackaged(appArg) {
     if (!exists(path.join(unpacked, dir))) errors.push(`Missing unpacked dependency: app.asar.unpacked/${dir}`);
   }
 
-  // Native binaries & modules that must be present in the packaged app.
-  for (const rel of REQUIRED_UNPACKED_NATIVE) {
+  // Check every architecture carried by the artifact, rather than the architecture
+  // of the process running this verifier. Universal macOS bundles need both.
+  const isMac = exists(path.join(path.dirname(resources), 'Info.plist'));
+  const platform = isMac ? 'darwin' : 'win32';
+  const architectures = isMac ? macPackageArchitectures(resources) : ['x64'];
+  const platformAssets = architectures.flatMap(arch => {
+    const target = platform + '-' + arch;
+    return platform === 'darwin' ? [
+      'node_modules/@img/sharp-' + target + '/lib',
+      'node_modules/@img/sharp-libvips-' + target + '/lib',
+      'node_modules/sqlite-vec-' + target + '/vec0.dylib',
+      'native-module/index.' + target + '.node',
+    ] : [
+      'node_modules/@img/sharp-' + target + '/lib',
+      'node_modules/sqlite-vec-windows-x64/vec0.dll',
+      'native-module/index.win32-x64-msvc.node',
+    ];
+  });
+  checkFile(resources, 'local-ai/serve.py', 'managed local runtime entry point');
+  for (const rel of [...REQUIRED_UNPACKED_NATIVE, ...platformAssets]) {
     checkAny(unpacked, [rel], `unpacked native asset ${rel}`);
   }
 

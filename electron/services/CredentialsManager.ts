@@ -709,7 +709,8 @@ export class CredentialsManager {
     }
 
     public getCustomProviders(): CustomProvider[] {
-        return this.credentials.customProviders || [];
+        return (this.credentials.customProviders || []).map(provider =>
+            provider.id === 'custom-sneak-peek-ai' ? { ...provider, curlCommand: '', localOnly: true, multimodal: false } : provider);
     }
 
     public getSttProvider(): 'none' | 'google' | 'groq' | 'openai' | 'deepgram' | 'elevenlabs' | 'azure' | 'ibmwatson' | 'soniox' | 'nvidia_nim' | 'natively' | 'local-whisper' {

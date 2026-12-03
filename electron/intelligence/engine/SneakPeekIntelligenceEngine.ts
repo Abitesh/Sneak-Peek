@@ -330,7 +330,8 @@ export class SneakPeekIntelligenceEngine {
       const turns = request.recentConversation.slice(-12).map(turn => this.toConversationTurn(turn));
       const currentTurn = this.toConversationTurn(request.currentTurn);
       const previous = turns.filter(turn => turn.id !== currentTurn.id);
-      conversationContext = { currentTurn, immediatePreviousTurns: previous.slice(-2).reverse(),
+      const previousLimit = request.answerContext?.callerSuppliedConversation ? 12 : 2;
+      conversationContext = { currentTurn, immediatePreviousTurns: previous.slice(-previousLimit).reverse(),
         recentTranscriptWindow: [...previous, currentTurn].slice(-12),
         olderConversationTurnsAvailable: Math.max(0, request.recentConversation.length - 12),
         currentTurnIncluded: true, longTermKnowledgeIncluded: false };

@@ -40,6 +40,10 @@ const lc = (s?: string) => (s || '').toLowerCase().trim();
 const CODE_ONLY_RE =
   /\b(?:just|only)\s+(?:the\s+|me\s+the\s+)?code\b|\bcode[- ]?only\b|\bonly\s+(?:give|write|show)\s+(?:me\s+)?(?:the\s+)?code\b|\bno\s+explanation,?\s+just\b|\bgive\s+me\s+(?:only\s+)?the\s+code\b|\bcode\s+(?:and\s+)?nothing\s+else\b/i;
 
+// "Write only a Python function" and similar code deliverables.
+const CODE_ARTIFACT_ONLY_RE =
+  /\b(?:write|return|output|provide|give|show)\s+(?:me\s+)?only\s+(?:(?:the|a|an)\s+)?(?:[\w+#.-]+\s+){0,2}(?:function|method|class|query|program|script)\b/i;
+
 // "dry run" / "trace through" / "walk through the code".
 const DRY_RUN_RE =
   /\bdry[- ]?run\b|\btrace\s+(?:through|it|the\s+code|the\s+solution|this)\b|\bwalk\s+(?:me\s+)?through\s+(?:the|your)\s+(?:code|solution|execution)\b|\bstep\s+through\s+(?:the|your|this)\b/i;
@@ -66,7 +70,7 @@ const EXPLAIN_ONLY_RE =
 export function detectExplicitCodingContract(question: string): ExplicitCodingContract {
   const q = lc(question);
   if (!q) return null;
-  if (CODE_ONLY_RE.test(q)) return 'code_only';
+  if (CODE_ONLY_RE.test(q) || CODE_ARTIFACT_ONLY_RE.test(q)) return 'code_only';
   if (DRY_RUN_RE.test(q)) return 'dry_run_only';
   if (EXPLAIN_ONLY_RE.test(q)) return 'explain_only';
   if (COMPLEXITY_RE.test(q) || COMPLEXITY_BARE_RE.test(q) || BIG_O_RE.test(q)) return 'complexity_only';

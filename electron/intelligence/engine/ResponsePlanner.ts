@@ -396,7 +396,7 @@ export function planResponse(input: ResponsePlannerInput): ResponsePlan {
   const minimal = !input.liveAnswer && !input.hasImageOrScreen && !plan.projectGrounded
     && !plan.firstPerson && plan.kind !== 'coding'
     && /^(?:hi|hello|hey|thanks|thank you|good (?:morning|afternoon|evening))[!.?]*$/i.test(question);
-  const oneWord = /\b(?:in|use|answer in)\s+(?:one|1|a single)\s+word\b/i.test(question);
+  const oneWord = /\b(?:in|use|exactly)\s+(?:exactly\s+)?(?:one|1|a single)\s+word\b/i.test(question);
   const oneSentence = !oneWord && (style === 'one_liner' || /\b(?:in|use|answer in)\s+(?:a single|one|1)\s+sentence\b/i.test(question));
   const twoSentences = /\b(?:in|use|answer in)\s+(?:two|2)\s+sentences\b/i.test(question);
   const exactLength = /\b(?:(?:in|use|within|under|at most|at least|about|exactly|no more than)\s+\d+\s+(?:words?|sentences?|paragraphs?)|as long as|without a length limit)\b/i.test(question);

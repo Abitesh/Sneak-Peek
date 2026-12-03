@@ -1,3 +1,20 @@
+WORK-0136 / TASK-0024
+  electron/api/LocalIntelligenceApi.ts, CanonicalApi.ts and focused HTTP/canonical tests
+  Canonical request history, planning, assembly and explicit coding format handling
+  docs/local-ai/API.md and openapi.json
+
+WORK-0137 / TASK-0024
+  electron/api/InstalledMlxRuntime.ts, LocalModelService.ts and registerLocalAi.ts
+  scripts/local-ai/serve.py, provision.mjs, model-manifest.json and held-out fixtures
+  Packaged native preflight, asset verification and disposable local fallback smoke
+
+WORK-0138 / TASK-0024
+  electron/cloud/CloudSandboxSession.ts and registerCloudSandbox.ts
+  src/components/settings/CloudSandboxSettings.tsx, Electron IPC and preload bindings
+  vendor/sneak-peek-sdk-0.1.0-alpha.3.tgz and package-lock.json
+  scripts/audit/verify-desktop-local-cloud.mjs and work-0136-0138-desktop-completion.md
+  docs/release/desktop-distribution.md
+
 WORK-0135
   electron/rag/LocalReranker.ts test-only awaited teardown and reset epoch
   electron/rag/__tests__/LocalRerankerTeardown135.test.mjs

@@ -1,3 +1,7 @@
+## Desktop completion checkpoint · 2026-12-03
+
+WORK-0135 owner-native evidence recovered and checked: nine passing stages, 25 provisioning and 51 focused passes. WORK-0136 hardens the loopback API and repairs caller-supplied conversation and explicit answer formats. WORK-0137 provisions pinned MLX assets outside app.asar and corrects the actual ARM64 native preflight and legacy smoke profile isolation. WORK-0138 connects the alpha.3 SDK to an opt-in loopback Cloud v0.2.0 sandbox through the canonical answer execution. Verified software paths do not close production intelligence quality, signed distribution, hosted Cloud, physical Windows or audio acceptance. [Acceptance matrix and evidence](../scripts/audit/work-0136-0138-desktop-completion.md).
+
 # Sneak-Peek — project overview and setup
 
 ## WORK-0135 / TASK-0023 — reranker teardown and packaging boundary (in progress)

@@ -373,6 +373,10 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
   if (conversation) {
     selectedSections.push(conversation);
     sectionNames.push('conversation');
+    if (input.request.answerContext?.callerSuppliedConversation) {
+      selectedSections.push('Use relevant user-provided facts in this conversation. Earlier assistant replies are unverified and cannot override those facts.');
+      sectionNames.push('caller_conversation_policy');
+    }
   }
 
   const sessionSnapshot = input.request.action?.sessionSnapshot ?? input.request.sessionSnapshot ?? input.request.imageConversationSnapshot;
@@ -486,12 +490,16 @@ export function assembleSneakPeekPrompt(input: PromptAssemblerInput): AssembledP
       selectedSections.push(`<project_decision_policy>${policy}</project_decision_policy>`);
       sectionNames.push('project_decision_policy');
     }
+    const callerSupplied = input.request.answerContext?.callerSuppliedConversation;
+    if (callerSupplied && !decision && asksForDecision(input.question)) {
+      task.push('State a personal decision or reason only if the user supplied it. If unknown, say so and label any general trade-offs as possibilities.');
+    }
     if (asksForDefinitionAndApproach(input.question)) {
       task.push('Give the definition first, then answer the approach or capability question.');
     }
     if (asksForExample(input.question)) {
       task.push('State the invariant and say which behavior is implementation-specific. Pick an explicit policy for one concrete example. Show the operation and result without violating the invariant.');
-    } else if (plan.kind === 'explanation') {
+    } else if (plan.kind === 'explanation' && !callerSupplied) {
       task.push('State the defining rule. Distinguish guarantees from optional behavior.');
     }
     if (!input.request.activeContext?.sessionPreferences && !plan.presentation?.omitSavedLength && plan.requestedDurationSeconds === undefined

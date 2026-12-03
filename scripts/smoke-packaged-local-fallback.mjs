@@ -8,13 +8,12 @@
 //     "Cannot find package 'onnxruntime-common'" / a fatal zero-shot worker failure
 //
 // Usage:
-//   node scripts/smoke-packaged-local-fallback.mjs --app release/mac-arm64/Natively.app [--no-ollama] [--no-keys]
+//   node scripts/smoke-packaged-local-fallback.mjs --app release/mac-arm64/Natively.app
 //
 // Notes:
 //   - The app writes its debug log to <documents>/natively_debug.log AND to
 //     stdout via console; we capture stdout/stderr here.
-//   - --no-ollama strips any dir containing an `ollama` binary from PATH.
-//   - --no-keys clears provider key env vars for the child.
+//   - The child gets a disposable home and an allow-listed environment.
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -26,7 +25,6 @@ function argVal(name) {
   const i = args.indexOf(name);
   return i !== -1 ? args[i + 1] : undefined;
 }
-const hasFlag = (name) => args.includes(name);
 
 const HOLD_SECONDS = Number(process.env.SMOKE_HOLD_SECONDS || '30');
 const appArg = argVal('--app');
@@ -50,41 +48,27 @@ if (!fs.existsSync(exe)) {
   process.exit(2);
 }
 
-const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'natively-smoke-'));
-
-// Clear any stale debug log from a previous run so the smoke only inspects
-// what THIS run emitted. The documents debug log is appended to on every
-// launch, so a leftover "Unhandled Rejection" from an older run would
-// otherwise falsely fail this run's check.
-try {
-  const debugLogPath = path.join(os.homedir(), 'Documents', 'natively_debug.log');
-  if (fs.existsSync(debugLogPath)) {
-    try { fs.unlinkSync(debugLogPath); } catch { /* best effort */ }
-  }
-} catch { /* best effort */ }
-
-const env = { ...process.env };
-env.NATIVELY_TEST_USERDATA = userData;
-env.NATIVELY_LOCAL_PREFLIGHT_DELAY_MS = '500';
-env.NATIVELY_INTENT_WARMUP_DELAY_MS = '800';
-
-if (hasFlag('--no-keys')) {
-  for (const k of ['OPENAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GROQ_API_KEY', 'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'DEEPSEEK_API_KEY', 'NATIVELY_API_KEY']) {
-    delete env[k];
-  }
-}
-
-if (hasFlag('--no-ollama')) {
-  const parts = (env.PATH || '').split(path.delimiter).filter((dir) => {
-    try { return !fs.existsSync(path.join(dir, 'ollama')); } catch { return true; }
-  });
-  env.PATH = parts.join(path.delimiter);
-}
-
+const home = fs.mkdtempSync(path.join(os.tmpdir(), 'natively-smoke-'));
+const documents = path.join(home, 'Documents');
+const userData = path.join(home, 'profile');
+fs.mkdirSync(documents);
+fs.mkdirSync(userData);
+const env = {
+  HOME: home, CFFIXED_USER_HOME: home, USERPROFILE: home,
+  APPDATA: path.join(home, 'AppData'), LOCALAPPDATA: path.join(home, 'LocalAppData'),
+  PATH: process.platform === 'win32' ? (process.env.SystemRoot ?? 'C:\\Windows') + '\\System32' : '/usr/bin:/bin:/usr/sbin:/sbin',
+  ...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot ?? 'C:\\Windows' } : {}),
+  NATIVELY_TEST_USERDATA: userData,
+  NATIVELY_LOCAL_PREFLIGHT_DELAY_MS: '500',
+  NATIVELY_INTENT_WARMUP_DELAY_MS: '800',
+  NATIVELY_DISABLE_PHONE_MIRROR: '1',
+};
 console.log('[smoke] launching', exe);
 console.log('[smoke] userData', userData);
-
-const child = spawn(exe, [], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+const child = spawn(exe, ['--use-mock-keychain', '--user-data-dir=' + userData],
+  { cwd: home, env, stdio: ['ignore', 'pipe', 'pipe'] });
+child.once('error', error => { console.error('[smoke] launch failed:', error.message); process.exitCode = 1; });
+child.once('close', () => fs.rmSync(home, { recursive: true, force: true }));
 
 let logBuf = '';
 const append = (b) => { logBuf += b.toString(); };
@@ -111,7 +95,7 @@ setTimeout(() => {
   // Give logging a beat to flush.
   const debugLog = (() => {
     try {
-      const p = path.join(os.homedir(), 'Documents', 'natively_debug.log');
+      const p = path.join(documents, 'natively_debug.log');
       return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
     } catch { return ''; }
   })();

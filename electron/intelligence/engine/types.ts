@@ -173,6 +173,8 @@ export interface CanonicalAnswerContext {
   realtimeInstruction?: string;
   skill?: { id: string; name: string; instruction: string };
   callerInstruction?: string;
+  /** This API turn may include only caller-submitted conversation, with no Desktop history access. */
+  callerSuppliedConversation?: true;
   promptTier: 'full' | 'tiny';
   languageInstruction?: string;
   answerPlan?: AnswerPlan;

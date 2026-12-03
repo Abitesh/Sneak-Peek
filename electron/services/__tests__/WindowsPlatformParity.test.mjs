@@ -20,33 +20,17 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), 'utf8');
 
 // ── 1. Packaged Windows builds failed their own asset preflight ──────────────
-// sharp / sqlite-vec ship as per-OS packages. The four darwin paths used to run
-// unconditionally, so every packaged Windows build failed them, flipped
-// `nativeOk` false, and told the user "Please reinstall Sneak-Peek" on a good
-// install. Dev mode short-circuits the check, hiding it locally.
-
-test('preflight: the darwin-only native asset checks are gated to darwin', () => {
+// macOS single-architecture packages require their own native assets. The
+// artifact verifier separately validates both slices of a universal build.
+test('preflight requires macOS native assets for the running architecture only', () => {
   const src = read('electron/services/LocalFallbackPreflight.ts');
-  const block = src.slice(
-    src.indexOf('// sharp / sqlite-vec ship as per-OS packages'),
-    src.indexOf('// 4. Ollama optional path.'),
-  );
-  assert.ok(block.length > 0, 'platform-scoped native-asset block not found');
-  assert.match(
-    block,
-    /if \(process\.platform === 'darwin'\) \{[\s\S]*?sharp darwin-arm64 native/,
-    'BUG: the darwin sharp/sqlite-vec checks must sit behind a darwin gate — running them on ' +
-      'Windows fails four checks for binaries that are never installed there.',
-  );
-  // Every darwin check must still be present and unchanged (no macOS regression).
-  for (const id of [
-    'sharp darwin-arm64 native',
-    'sharp darwin-x64 native',
-    'sqlite-vec darwin-arm64 dylib',
-    'sqlite-vec darwin-x64 dylib',
-  ]) {
-    assert.ok(block.includes(id), `BUG: macOS regression — the "${id}" check disappeared.`);
-  }
+  const start = src.indexOf("if (process.platform === 'darwin') {");
+  const end = src.indexOf("} else if (process.platform === 'win32') {", start);
+  const block = src.slice(start, end);
+  assert.ok(block.includes('const target = `darwin-${process.arch}`;'));
+  assert.ok(block.includes('node_modules/@img/sharp-${target}/lib'));
+  assert.ok(block.includes('node_modules/sqlite-vec-${target}/vec0.dylib'));
+  assert.doesNotMatch(block, /darwin-(arm64|x64)/);
 });
 
 test('preflight: Windows has its own sharp / sqlite-vec checks, arch-agnostic', () => {
