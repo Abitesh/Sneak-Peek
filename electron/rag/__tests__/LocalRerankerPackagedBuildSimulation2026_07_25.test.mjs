@@ -37,6 +37,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Module from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cleanupRerankerFixture } from './fixtures/rerankerFixtureCleanup.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -77,7 +78,7 @@ describe('resources/models/Xenova/bge-reranker-base is actually present on disk 
 });
 
 describe('LocalReranker packaged-layout preflight and actual inference', () => {
-  test('packaged LFS pointers fail closed; genuine model assets must actually run inference', async () => {
+  test('packaged LFS pointers fail closed; genuine model assets must actually run inference', async (t) => {
     // Simulate electron-builder's packaged layout: a resourcesPath directory
     // containing models/Xenova/bge-reranker-base/... — exactly what
     // extraResources: [{from: 'resources/models/', to: 'models/'}] produces,
@@ -85,6 +86,36 @@ describe('LocalReranker packaged-layout preflight and actual inference', () => {
     // `path.join(process.resourcesPath, 'models')` candidate checks first
     // when app.isPackaged is true.
     const simulatedResourcesPath = fs.mkdtempSync(path.join(os.tmpdir(), 'reranker-packaged-sim-'));
+    let userData;
+    let reranker = null;
+    const origLoad = Module._load;
+    const resourcesDescriptor = Object.getOwnPropertyDescriptor(process, 'resourcesPath');
+    const isolatedEnv = {
+      HOME: process.env.HOME,
+      NATIVELY_LOCAL_MODELS_PATH: process.env.NATIVELY_LOCAL_MODELS_PATH,
+      NATIVELY_RERANKER_MODEL: process.env.NATIVELY_RERANKER_MODEL,
+      NATIVELY_RERANKER_DTYPE: process.env.NATIVELY_RERANKER_DTYPE,
+    };
+    // Register immediately so a partial fixture-copy failure also gets cleaned.
+    t.after(() => cleanupRerankerFixture({
+      reset: () => reranker?.__resetForTests(),
+      restore: () => {
+        Module._load = origLoad;
+        if (resourcesDescriptor) Object.defineProperty(process, 'resourcesPath', resourcesDescriptor);
+        else delete process.resourcesPath;
+        for (const [key, value] of Object.entries(isolatedEnv)) {
+          if (value === undefined) delete process.env[key];
+          else process.env[key] = value;
+        }
+      },
+      directories: [simulatedResourcesPath, userData],
+    }));
+    userData = fs.mkdtempSync(path.join(os.tmpdir(), 'reranker-packaged-userdata-'));
+    // Exercise packaged resolution, never an owner cache or experimental override.
+    process.env.HOME = userData;
+    delete process.env.NATIVELY_LOCAL_MODELS_PATH;
+    process.env.NATIVELY_RERANKER_MODEL = 'Xenova/bge-reranker-base';
+    process.env.NATIVELY_RERANKER_DTYPE = 'q8';
     const modelsDestDir = path.join(simulatedResourcesPath, 'models', 'Xenova', 'bge-reranker-base');
     fs.mkdirSync(path.join(modelsDestDir, 'onnx'), { recursive: true });
     const srcDir = path.resolve(repoRoot, 'resources/models/Xenova/bge-reranker-base');
@@ -96,8 +127,6 @@ describe('LocalReranker packaged-layout preflight and actual inference', () => {
       path.join(modelsDestDir, 'onnx/model_quantized.onnx'),
     );
 
-    const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'reranker-packaged-userdata-'));
-    const origLoad = Module._load;
     Module._load = function patched(request, _p, _m) {
       if (request === 'electron') {
         return {
@@ -111,47 +140,36 @@ describe('LocalReranker packaged-layout preflight and actual inference', () => {
       }
       return origLoad.apply(this, arguments);
     };
-    const origResourcesPath = process.resourcesPath;
     Object.defineProperty(process, 'resourcesPath', { value: simulatedResourcesPath, configurable: true });
 
-    let reranker = null;
+    const rerankerPath = path.resolve(repoRoot, 'dist-electron/electron/rag/LocalReranker.js');
+    const { getLocalReranker } = await import(`${pathToFileURL(rerankerPath).href}?t=${Date.now()}`);
+    reranker = getLocalReranker();
 
-    try {
-      const rerankerPath = path.resolve(repoRoot, 'dist-electron/electron/rag/LocalReranker.js');
-      const { getLocalReranker } = await import(`${pathToFileURL(rerankerPath).href}?t=${Date.now()}`);
-      reranker = getLocalReranker();
-
-      const cached = await reranker.isCached();
-      const { inspectRerankerAssets } = await import(
-        `${pathToFileURL(path.resolve(repoRoot, 'dist-electron/electron/rag/RerankerAssetPreflight.js')).href}?t=${Date.now()}`
-      );
-      const preflight = inspectRerankerAssets(path.join(simulatedResourcesPath, 'models'), 'Xenova/bge-reranker-base');
-      assert.equal(cached, preflight.ready,
-        'packaged preflight must reject LFS pointers, not treat filename existence as a loaded model');
-      if (!preflight.ready) {
-        // A Git-LFS pointer is NOT a model. An optional absent model must
-        // preserve answer generation instead of attempting broken inference.
-        assert.match(preflight.reason ?? '', /missing|invalid|pointer/i);
-        assert.equal(await reranker.isAvailable(), false);
-        return;
-      }
-
-      // Only when genuine assets are available may we claim inference works.
-      const available = await reranker.isAvailable();
-      assert.equal(available, true, 'the packaged-layout model must actually load and be usable, not silently degrade to top-K');
-
-      const results = await reranker.rerank('What is the capital of France?', [
-        'Bananas are a good source of potassium.',
-        'Paris is the capital and most populous city of France.',
-      ]);
-      assert.ok(Array.isArray(results) && results.length === 2, 'rerank() must actually run end-to-end against the packaged-layout model, not no-op');
-      assert.equal(results[0].index, 1, 'the relevant passage must rank first — proves real inference, not a stub');
-    } finally {
-      reranker?.__resetForTests();
-      Module._load = origLoad;
-      Object.defineProperty(process, 'resourcesPath', { value: origResourcesPath, configurable: true });
-      fs.rmSync(simulatedResourcesPath, { recursive: true, force: true });
-      fs.rmSync(userData, { recursive: true, force: true });
+    const cached = await reranker.isCached();
+    const { inspectRerankerAssets } = await import(
+      `${pathToFileURL(path.resolve(repoRoot, 'dist-electron/electron/rag/RerankerAssetPreflight.js')).href}?t=${Date.now()}`
+    );
+    const preflight = inspectRerankerAssets(path.join(simulatedResourcesPath, 'models'), 'Xenova/bge-reranker-base');
+    assert.equal(cached, preflight.ready,
+      'packaged preflight must reject LFS pointers, not treat filename existence as a loaded model');
+    if (!preflight.ready) {
+      // A Git-LFS pointer is NOT a model. An optional absent model must
+      // preserve answer generation instead of attempting broken inference.
+      assert.match(preflight.reason ?? '', /missing|invalid|pointer/i);
+      assert.equal(await reranker.isAvailable(), false);
+      return;
     }
+
+    // Only when genuine assets are available may we claim inference works.
+    const available = await reranker.isAvailable();
+    assert.equal(available, true, 'the packaged-layout model must actually load and be usable, not silently degrade to top-K');
+
+    const results = await reranker.rerank('What is the capital of France?', [
+      'Bananas are a good source of potassium.',
+      'Paris is the capital and most populous city of France.',
+    ]);
+    assert.ok(Array.isArray(results) && results.length === 2, 'rerank() must actually run end-to-end against the packaged-layout model, not no-op');
+    assert.equal(results[0].index, 1, 'the relevant passage must rank first — proves real inference, not a stub');
   });
 });

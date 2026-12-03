@@ -43,9 +43,9 @@ describe('LocalReranker — real bundled model', () => {
     process.env.NATIVELY_LOCAL_MODELS_PATH = bundledModelsRoot;
   });
 
-  after(() => {
+  after(async () => {
     try {
-      rerankerForTest?.__resetForTests();
+      await rerankerForTest?.__resetForTests();
       rerankerForTest = null;
     } finally {
       if (previousModelsRoot === undefined) {

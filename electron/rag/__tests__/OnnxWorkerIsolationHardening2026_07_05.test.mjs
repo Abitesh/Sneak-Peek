@@ -390,7 +390,7 @@ describe('LocalEmbeddingProvider — behavioral worker delegation (mocked Worker
 describe('LocalReranker — behavioral worker delegation (mocked Worker)', () => {
   test('rerank() round-trips through postMessage to the dedicated worker script, never in-process', async () => {
     const reranker = getLocalReranker();
-    reranker.__resetForTests(); // drop any worker from a prior test/import
+    await reranker.__resetForTests(); // drop any worker from a prior test/import
 
     activeWorkerHandler = (worker, msg) => {
       if (msg.type === 'init') {
@@ -419,7 +419,7 @@ describe('LocalReranker — behavioral worker delegation (mocked Worker)', () =>
         `every constructed worker must be the dedicated reranker worker script, got: ${JSON.stringify(newPaths)}`,
       );
     } finally {
-      reranker.__resetForTests();
+      await reranker.__resetForTests();
     }
   });
 });

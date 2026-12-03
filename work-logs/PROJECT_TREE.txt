@@ -1,3 +1,12 @@
+WORK-0135
+  electron/rag/LocalReranker.ts test-only awaited teardown and reset epoch
+  electron/rag/__tests__/LocalRerankerTeardown135.test.mjs
+  electron/rag/__tests__/fixtures/rerankerFixtureCleanup.mjs
+  Existing packaged simulation, real-model and mocked-worker teardown callers updated
+  .github/workflows/build-smoke.yml macOS restoration ordering and postinstall verification
+  scripts/__tests__/windows-model-provisioning134.test.mjs ordering regression
+  scripts/audit/work-0135-reranker-teardown.md and permanent records updated
+
 WORK-0134
   scripts/windows-model-provisioning.js
   scripts/verify-windows-local-model-runtime.js

@@ -77,6 +77,10 @@ const WORKER_RERANK_TIMEOUT_MS = 15_000; // a single rerank() call (bounded cand
 
 class LocalRerankerImpl {
     private worker: Worker | null = null;
+    // Test-only teardown barrier. Epoch checks fence requests that were awaiting
+    // a cache probe or ONNX slot when an explicit test reset began.
+    private testResetPromise: Promise<void> | null = null;
+    private testResetEpoch = 0;
     private requestId = 0;
     private pendingRequests = new Map<number, { resolve: (v: any) => void; reject: (e: any) => void; timer: ReturnType<typeof setTimeout> }>();
     private loadingPromise: Promise<void> | null = null;
@@ -270,6 +274,7 @@ class LocalRerankerImpl {
     }
 
     private postToWorker<T>(message: any, timeoutMs: number): Promise<T> {
+        if (this.testResetPromise) return Promise.reject(new Error('reset for tests'));
         this.requestId = (this.requestId + 1) % Number.MAX_SAFE_INTEGER;
         const id = this.requestId;
         message.requestId = id;
@@ -325,20 +330,25 @@ class LocalRerankerImpl {
      * keeps the current top-K.
      */
     async isAvailable(): Promise<boolean> {
+        const epoch = this.testResetEpoch;
+        if (this.testResetPromise) return false;
         if (startupPoisoned) return false;
         if (this.loadFailed) return false;
         // Never download/repair the optional cross-encoder during a user chat.
         // Model downloads belong to the existing explicit download service.
         if (!this.loaded && !(await this.isCached())) return false;
         try {
+            if (epoch !== this.testResetEpoch) return false;
             await this.ensureLoaded();
-            return this.loaded;
+            return epoch === this.testResetEpoch && this.loaded;
         } catch {
             return false;
         }
     }
 
     private async ensureLoaded(): Promise<void> {
+        const epoch = this.testResetEpoch;
+        if (this.testResetPromise) throw new Error('reset for tests');
         if (this.loaded) return;
         if (startupPoisoned) throw new Error('reranker skipped: previous launch poisoned the load');
         if (this.loadFailed) throw new Error('reranker previously failed to load');
@@ -361,11 +371,17 @@ class LocalRerankerImpl {
         // Acquire the shared slot. Held for the lifetime of this worker — the
         // release function is wired into worker `error`/`exit` handlers in
         // getWorker() so the slot frees automatically when the worker dies.
+        if (epoch !== this.testResetEpoch) throw new Error('reset for tests');
         const releaseSlot = await acquireOnnxSlot('normal');
+        if (epoch !== this.testResetEpoch || this.testResetPromise) {
+            releaseSlot();
+            throw new Error('reset for tests');
+        }
 
         this.loadingPromise = (async () => {
             try {
                 await this.postToWorker({ type: 'init', ...this.workerConfig() }, WORKER_INIT_TIMEOUT_MS);
+                if (epoch !== this.testResetEpoch) throw new Error('reset for tests');
                 this.loaded = true;
                 // Stash the release so getWorker()'s error/exit handlers can
                 // call it. If we never set it (e.g. error before loaded=true),
@@ -383,11 +399,11 @@ class LocalRerankerImpl {
             // Reset transient failure state so retries are possible. The
             // genuine "load failed" latch is only set when the worker reports
             // a load error (handled via the worker `error`/`exit` handlers).
-            this.loaded = false;
+            if (epoch === this.testResetEpoch) this.loaded = false;
             console.warn('[LocalReranker] model load failed (rerank disabled, falling back to top-K):', e instanceof Error ? e.message : e);
             throw e;
         } finally {
-            this.loadingPromise = null;
+            if (epoch === this.testResetEpoch) this.loadingPromise = null;
         }
     }
 
@@ -402,14 +418,16 @@ class LocalRerankerImpl {
      * tens-of-milliseconds range on the local ONNX runtime.
      */
     async rerank(query: string, passages: string[]): Promise<RerankResult[] | null> {
+        const epoch = this.testResetEpoch;
         if (!query.trim() || passages.length === 0) return null;
         try {
-            if (!(await this.isAvailable())) return null;
+            if (!(await this.isAvailable()) || epoch !== this.testResetEpoch) return null;
 
             const result = await this.postToWorker<{ scores?: number[] }>(
                 { type: 'rerank', query, passages, ...this.workerConfig() },
                 WORKER_RERANK_TIMEOUT_MS,
             );
+            if (epoch !== this.testResetEpoch) return null;
             const data = result.scores;
             if (!data || data.length < passages.length) {
                 console.warn('[LocalReranker] unexpected logits shape — skipping rerank');
@@ -425,18 +443,33 @@ class LocalRerankerImpl {
         }
     }
 
-    /** Test-only: reset cached load state so a test can re-exercise loading. */
-    __resetForTests(): void {
-        if (this.worker) {
-            this.worker.terminate().catch(() => {});
-            this.worker = null;
-        }
-        // Release any held ONNX gate slot so subsequent tests start clean.
-        if (this.slotRelease) { this.slotRelease(); this.slotRelease = null; }
-        this.rejectAllPending(new Error('reset for tests'));
-        this.loadingPromise = null;
-        this.loadFailed = false;
-        this.loaded = false;
+    /** Test-only: do not let fixtures delete assets until the worker has exited. */
+    __resetForTests(): Promise<void> {
+        if (this.testResetPromise) return this.testResetPromise;
+        this.testResetEpoch++;
+        // Publish the barrier before terminate() or its exit callbacks run.
+        this.testResetPromise = Promise.resolve().then(async () => {
+            const loading = this.loadingPromise;
+            const worker = this.worker;
+            if (worker) {
+                // Node resolves terminate() only after the exit event. On rejection,
+                // retain the live worker/state and propagate the failure to the test.
+                await worker.terminate();
+                this.worker = null;
+            }
+            // The exit handler normally settles these. Also support test doubles
+            // whose terminate() resolves without emitting an exit event.
+            this.rejectAllPending(new Error('reset for tests'));
+            if (loading) await loading.catch(() => { /* expected cancelled load */ });
+            if (this.slotRelease) { this.slotRelease(); this.slotRelease = null; }
+            clearOnnxLoadSentinel('reranker', this.modelId);
+            this.loadingPromise = null;
+            this.loadFailed = false;
+            this.loaded = false;
+        }).finally(() => {
+            this.testResetPromise = null;
+        });
+        return this.testResetPromise;
     }
 
     /**

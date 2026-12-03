@@ -219,5 +219,18 @@ test('required Windows asset and runtime CI gates are both enforcing; macOS rest
     const workflow = fs.readFileSync(new URL('../../.github/workflows/build-smoke.yml', import.meta.url), 'utf8');
     assert.match(workflow, /name: Verify required local models present\s+run: node scripts\/download-models\.js --verify/);
     assert.match(workflow, /name: Restore verified BGE tokenizer for native inference tests\s+if: runner\.os == 'macOS'/);
+    const setup = workflow.indexOf('name: Setup Node.js');
+    const restore = workflow.indexOf('name: Restore verified BGE tokenizer for native inference tests');
+    const install = workflow.indexOf('name: Install dependencies');
+    const postinstall = workflow.indexOf('name: Verify macOS BGE tokenizer after postinstall');
+    const required = workflow.indexOf('name: Verify required local models present');
+    const source = workflow.indexOf('name: Verify packaged local fallback assets (source mode)');
+    assert.ok(setup >= 0 && setup < restore && restore < install && install < postinstall && postinstall < required && required < source);
+    const pinnedHash = '48564c5c7d3fa64d85d95e65414a542385f88b0f128fd8d4163fd7a57f2be05c';
+    for (const section of [workflow.slice(restore, install), workflow.slice(postinstall, required)]) {
+        assert.ok(section.includes(pinnedHash));
+        assert.ok(section.includes('shasum -a 256 -c -'));
+        assert.ok(section.includes('JSON.parse'));
+    }
     assert.match(workflow, /name: Verify Windows required model runtime loads\s+if: \$\{\{ runner\.os == 'Windows' && !cancelled\(\) \}\}\s+run: node scripts\/verify-windows-local-model-runtime\.js/);
 });
