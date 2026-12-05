@@ -1473,3 +1473,10 @@ WORK-0109 verification: targeted baseline replay red, final controlled project a
 
 ## ERR-220 — Local API dropped caller-submitted context and format (WORK-0136)
 2026-12-03. Both installed models missed the same supplied-history questions. A provider-boundary capture reproduced the exact prompt without prior turns. The canonical planner did not select recent conversation for those general/question types, even though the API had accepted the turns. Recognize bounded caller-supplied history on this trust boundary, retain conversation permission and distinguish user-supplied claims from previous assistant replies. Also recognize explicit one-word and code-artifact formats and omit generic definition scaffolding for caller-supplied chat. Isolated provider-boundary regression passes for the changed contract. Full model quality and latency remain measured acceptance items.
+
+## ERR-222 — interrupted fixture.2 shutdown check
+One retained fixture.2 packaged run reported a nonzero shutdown outcome after cleanup markers. A serialized rerun exited cleanly. The fixture.4 packaged run also exited normally after Cloud disconnection. No native cleanup failure reproduced on the later runs.
+
+## ERR-223 — Private package update-feed error and Cloud follow-up verification
+
+The ad-hoc ARM64 package lacks a bundled update feed. The normal startup timer attempted to open app-update.yml and surfaced an ENOENT event. Private packages now skip the timer and a manual request reports the unavailable feed. Signed packages with a bundled feed retain the existing channel and downgrade guards. The follow-up verification first used an exact text-based label after the textarea had been populated. A native rerun using the accessible textbox role passed the intended consent and source exclusions.

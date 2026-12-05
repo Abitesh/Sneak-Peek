@@ -314,7 +314,7 @@
     "@paper-design/shaders-react": "^0.0.78",
     "@radix-ui/react-dialog": "^1.1.2",
     "@radix-ui/react-toast": "^1.2.2",
-    "@sneak-peek/sdk": "file:vendor/sneak-peek-sdk-0.1.0-alpha.3.tgz",
+    "@sneak-peek/sdk": "file:vendor/sneak-peek-sdk-0.1.0-alpha.11.tgz",
     "@tanstack/react-query": "^5.100.10",
     "@tavily/core": "^0.7.2",
     "@types/keytar": "^4.4.0",

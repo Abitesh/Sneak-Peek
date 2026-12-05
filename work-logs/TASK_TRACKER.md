@@ -862,3 +862,12 @@ TASK-0002 / CHG-19: Verified within the owner-approved scoped cancellation clean
 - **CI-WIN-001 / ERR-061:** All 11 Windows intelligence failures are `ENOENT` in source-reading tests. Three tests construct the source root from `URL.pathname`, causing the logged doubled-drive path `D:\D:\a\...`. The assertions did not run, so these failures do not establish production intelligence regressions.
 
 **Recommended next step:** After owner approval, make only the Windows test helper path conversion and model asset hydration/content-verification fixes; preserve test assertions and reranker degradation behavior. Run the three affected test files on both platforms, then the Windows intelligence suite; verify real tokenizer JSON and run the focused reranker inference test on macOS. CHG-19 remains Verified; CHG-20 remains unstarted. See ERR-060/061 and WORK-0047 in CHANGE_LOG.
+
+## WORK-0140 / TASK-0026 — combined Cloud preview
+Integrated alpha.9 in the trusted main process and verified the packaged macOS arm64 application against local Cloud fixture.4. Preserve stable v0.2.0, BYOK, Ollama, local retrieval and audio, and the WORK-0139 retirement. Physical-device, Windows and genuine external service acceptance remain separate.
+
+## WORK-0141 / TASK-0027 — Explicit Cloud follow-up context
+
+The optional Cloud sandbox can include the previous completed, source-free turn for the same exact model when explicitly selected for that request. The trusted main process owns the bounded turn and clears it with the connection. Source-backed responses and cancelled or failed output are excluded. The coordinator exercises normal, denied and allowed follow-up paths through the native app.
+
+Local acceptance complete for this scope. The final fixture.5 package verified source-safe follow-up and explicit unavailable update-feed handling. Native regressions, installer checksum, local retrieval startup and disposable upgrade/rollback passed. Production and physical-device requirements remain gated.

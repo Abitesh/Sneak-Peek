@@ -1,6 +1,222 @@
-# Sneak-Peek Roadmap 2.0 — consolidated development plan
+# Sneak-Peek Desktop Roadmap — 2.0 consolidated plan and customer product finalization
+
+**Updated: 2026-12-05 · Owner-approved product direction · Desktop repository**
+
+This is the replacement roadmap for `~/Documents/Sneak-Peek/ROADMAP.md`. The approved product-finalization requirements below are the active direction for the installed Sneak-Peek application. The retained Roadmap 2.0 text and its WORK/TASK/ERR records preserve prior technical requirements, evidence and history; they are not new acceptance claims.
+
+**Precedence:** the product decisions in this revision supersede conflicting older plans, including automatic Natively profile reuse, the retired standalone Desktop Local Intelligence HTTP API and managed Qwen/MLX runtime, unrestricted anonymous/local/BYOK access, customer-facing sandbox configuration and development-repository release distribution. Unrelated existing reliability, intelligence, privacy, retrieval, audio, platform and quality requirements remain in force. This revision does not allocate WORK/TASK/ERR numbers, implement source changes, approve live expenditure or certify production readiness.
+
+**Coordination:** Desktop owns native onboarding, permissions, feature gates, secure local state, provider settings, storage and packaging. Cloud owns identity, entitlements, trial admissions, activation keys, billing and settlement; SDK owns typed Cloud communication; Web owns browser authentication, pricing/checkout and the authorized administrator portal. Changes to those dependencies must be coordinated with the combined ecosystem work, not implemented as competing Desktop authorities. Preserve verified contracts and packages and version new wire behavior explicitly.
+
+## Current acceptance and sequencing
+
+- WORK-0139 retired the standalone Desktop Local Intelligence HTTP API and application-managed Qwen/MLX generation. The published retirement checkpoint and historical evidence are preserved; do not restore either feature.
+- The supplied roadmap records WORK-0140: optional native Cloud provider using SDK alpha.11 with fixture.5 over local PostgreSQL, passing ARM64 private packaging, retrieval assets, supported account/metered capability flows, STOP and cancellation. This is the latest evidence in the uploaded roadmap, not a fresh verification of current local source or public production acceptance.
+- Complete and reconcile the ongoing four-repository implementation and its actual verification first. Then implement the product-finalization scope below, coordinating any required successor Cloud and SDK changes. Do not interrupt or overwrite in-progress combined work, and do not restart accepted implementation without evidence of a defect.
+- Existing physical capture, Windows, live-provider quality, public signing/notarization, external identity/payment configuration and independent security acceptance remain separate gates where not verified.
+- All PF labels below are new roadmap identifiers, not allocated work-log IDs. All are planned unless supported by later implementation and acceptance evidence. Use one consolidated product-finalization assignment with internal recoverable checkpoints, not owner approval after every milestone.
+
+## Product finalization — approved requirements
+
+### PF-01 · Independent application identity and storage (P0)
+
+**Problem:** the published pre-WORK-0140 source imported `electron/preserveLegacyUserData.ts`, which searches for `Natively`/`natively` under Electron `appData` and assigns that path to both `userData` and `sessionData` if found. This explains why downloads from a Sneak-Peek development launch can land in Natively's Application Support folder. The published `electron/main.ts` also contained inherited runtime identifiers and diagnostics, and `package.json` used `com.electron.meeting-notes`. Recheck all findings against the actual latest local tree before editing.
+
+**Required implementation**
+
+- Remove automatic Natively profile selection, fallback, shared session storage and all operational dependencies on Natively services, account systems, credentials, endpoints, audio relays, browser extensions and updater infrastructure. Trace callers and replace required behavior with Sneak-Peek-owned equivalents or explicitly retire it. Do not remove generic shared technology merely because it originated upstream.
+- Assign unique, stable Sneak-Peek bundle/application IDs, Windows AppUserModelIDs, Linux desktop identifiers, protocol schemes, single-instance identity, keychain/credential-vault namespaces, database names, logs, environment variables, native resource identifiers and customer-facing branding. Choose exact identifiers after checking collisions and signing/update consequences; do not use Natively identifiers or a generic inherited bundle ID.
+- Establish paths early in startup, before database, download manager, Chromium session/cache, logging, model loader and credential initialization. Both `npm start` and packaged launches must use Sneak-Peek-owned roots. Explicit test/development profile overrides must be isolated, validated and never silently point at a production or Natively profile. A separate development subprofile is permitted where needed.
+- macOS installation: `/Applications/Sneak-Peek.app`; application data: `~/Library/Application Support/Sneak-Peek/`. Use appropriate Sneak-Peek-owned OS application-data directories on Windows and Linux; prefer OS-native cache/log directories when appropriate, always independently namespaced.
+- Provide organized persistent storage for models, database, settings, sessions, app-owned files, downloads, cache and logs. Keep credentials in the OS secure store, not plaintext settings or logs. Keep downloaded models outside the read-only/signed application bundle and survive updates. Separate disposable cache from durable user data.
+- Never automatically read, write, import, delete or rename Natively's data, even when both apps are installed. If the owner needs historical Sneak-Peek data copied out of the old shared directory, provide a separate explicit, reviewed, non-destructive migration with backup, ownership checks, versioned import and rollback. No wholesale legacy import, automatic credential copying or destructive cleanup.
+- Remove inherited product branding from active runtime and customer-facing surfaces. Preserve legally required licenses, copyright notices, provenance and accurate historical evidence. Privacy and independence do not authorize erasing attribution.
+
+**Acceptance:** test fresh macOS/Windows development and installed profiles, coexistence with a disposable decoy Natively profile, model download, DB and session initialization, credentials, relaunch, upgrade, uninstall/reinstall behavior and explicit migration. Verify no read/write/network dependence on Natively; compare decoy file hashes and credentials before/after. Test profile separation and download paths in the actual packaged application, not just a path helper. Record OS permission reauthorization caused by identity/signing changes and update compatibility.
+
+### PF-02 · Mandatory account authentication and first-launch onboarding (P0)
+
+**Customer flow:** open app → welcome/sign-in screen → default browser on Sneak-Peek Web → authenticate or create account → securely return to Desktop → refresh authoritative account and access → permission onboarding → main application.
+
+- Require an authenticated Sneak-Peek account for normal product use, including free trial, subscribers and activation-key users. Allow welcome, sign-in, recovery, help and required setup without premium access. Do not allow anonymous generation or arbitrary local API keys to skip authentication.
+- Present familiar Continue with Apple, Continue with Google, email/password sign-in and sign-up paths. Use the same Web identity authority and consistent sign-in/sign-up template. The Desktop welcome screen may show the email entry/choice, but password submission should occur on the trusted website in the default browser rather than in a duplicated native credential form.
+- If the browser already has a valid Sneak-Peek session, reuse it where permitted after verifying the account and requesting account selection/confirmation when necessary. Otherwise show login/sign-up and resume the original authorized flow after successful authentication. Never infer login merely from an open browser or matching email string.
+- Implement a secure native authorization-code exchange: exact approved callback, cryptographically random state, PKCE S256, single-use short-lived code bound to the initiating installation/session, expiry, replay rejection and cancellation. Choose an OS-appropriate verified application callback or loopback mechanism; no arbitrary redirect targets, tokens/passwords in URLs, credential forwarding to renderer or external site. Handle app already running, cold launch, repeated callbacks and wrong-account attempts.
+- Cloud remains authoritative for verified email, account identity, Apple/Google linking, password recovery and session lifecycle. Apple Sign-In is a new dependency requiring explicit protocol implementation and external configuration. Google and Apple must be exercised with controlled identity transports first; do not claim external login is live until separately verified. Do not auto-link accounts by email alone (including Apple private relay addresses).
+- Securely persist only the approved session material in the trusted Electron main process and OS credential store. Handle startup restore, expiration, refresh/rotation, revocation, logout, password/email changes, account switching, offline/unreachable Cloud and failed browser return. Clear account-bound state and fence pending requests on switch/logout; do not expose another user's data.
+- Do not put access tokens, activation secrets, session IDs, Google/Apple secrets or upstream provider keys in URLs, renderer storage, screenshots, telemetry or logs.
+
+**Acceptance:** clean first launch; email sign-in/sign-up/verification/recovery; controlled Apple/Google flows and explicit linking; valid browser reuse; wrong account; expired/replayed/forged callback; canceled browser; multiple simultaneous attempts; logout/relaunch/revocation and secure credential persistence. Verify actual browser → Web → Cloud/SDK → native app return.
+
+### PF-03 · Permission onboarding and normal application entry (P0)
+
+After successful sign-in and entitlement retrieval, display the first-launch permission/setup panel before entering the main workspace.
+
+- Explain and request microphone, screen recording/sharing, system audio recording and Accessibility access only for features that actually require them. Notifications are optional. Use real OS permission status, not invented grants or simulated prompts in production.
+- Allow skip/deny for permissions that are not needed for the customer's selected use. Basic chat must not require microphone, screen recording or Accessibility. Provide Settings recheck, retry/help and targeted remediation for denied, restricted, unknown or revoked permissions.
+- Do not start hidden capture or model calls merely because the user signs in, completes onboarding or opens the app. Require appropriate user action, participant consent and applicable assessment/recording rules. Stop capture when the owning feature or entitlement ends.
+- Remember setup completion/dismissal appropriately per profile and account, recheck on OS changes, and preserve existing truthful device and permission handling.
+
+**Acceptance:** real macOS permission grant/deny/skip/revoke/relaunch, supported Windows equivalents, capture remains inactive before explicit authorized start, accurate onboarding state, safe reauthorization after app identity changes, no premium capability bypass through permission grants.
+
+### PF-04 · Unified commercial entitlement model (P0)
+
+There are three customer access categories, and only two routes to paid/advanced features: an active subscription or a valid owner-issued full-access activation key.
+
+| Feature | Authenticated free trial | Active subscription | Owner-issued full-access activation key |
+| --- | --- | --- | --- |
+| Account, profile, Plans & Billing, support | Available | Available | Available |
+| Basic LLM assistance | Time-limited, fixed local model | According to plan | Available |
+| Local Ollama | Fixed approved free route | According to plan | Available |
+| Sneak-Peek hosted AI | Not available to free trial | Plan/budget authorized | Key/budget authorized |
+| Chat model selection and BYOK settings | Hidden/locked | According to plan | All supported selections |
+| Audio provider selection | Hidden/locked | According to plan | All supported selections |
+| Basic local speech if needed for trial | Time-limited | According to plan | Available |
+| My Files, uploads, RAG, project knowledge | Locked | According to plan | Available |
+| Advanced research, memory, intelligence, practice and other premium features | Locked | According to plan | Available |
+| Usage | Three trial sessions with cooldown | Authoritative plan limits | Owner-configured budget/limits |
+
+- Cloud account ID (not editable email text, browser state or local settings) is the identity for entitlement, key binding and usage. Email is the customer-facing account label. Subscription benefits follow the verified account that purchased the plan, including after an authorized email change.
+- Implement one typed entitlement/capability model consumed by Desktop settings, navigation, main-process commands, IPC, request planning, local generation, audio, document ingestion and Cloud operations. Do not rely on UI hiding to enforce access. Check at admission and relevant execution boundaries; cancel/fence work when authority expires or is revoked.
+- Hide or replace premium-only controls with a clear upgrade explanation for free users; preserve account management, Plans & Billing and activation-key entry. Subscriptions unlock only the actual purchased plan capabilities, not every feature by default. Activation keys grant all supported customer application features, not administrator rights or unlimited upstream spend.
+- BYOK credentials for Gemini/OpenAI/Groq/custom providers and ordinary scoped Sneak-Peek developer keys do not unlock the app. BYOK model/provider availability remains subject to account entitlement. Existing local/BYOK functionality is preserved for authorized users, not available as an unmetered bypass for free users.
+- Handle entitlement refresh at login, activation, return from billing, app resume, account switch, expiration/revocation and before protected operations. Use bounded validated cache only under an explicitly defined policy; fail closed on unknown/expired authority. No permanent offline premium unlock. Specify and verify any offline grace policy before release.
+- Preserve user-owned files, history and settings after downgrade, expiry or revocation; prevent new restricted use while permitting safe account management, deletion/export and recovery as appropriate. No automatic deletion or transmission.
+
+**Acceptance:** exercise signed-out, free, active, expired, canceled-but-still-paid-period, upgraded/downgraded and key-authorized accounts; direct IPC attempts, hidden routes, cached entitlements, provider changes, app restart, account switch and revocation during a request. Server and native boundaries must agree.
+
+### PF-05 · Free local trial — three 10-minute sessions (P0)
+
+- Initial approved policy: three lifetime trial sessions per verified account, each up to ten minutes, with a fifteen-minute cooldown between sessions. The lifetime interpretation follows the approved recommendation from the product discussion; keep policy server-configurable so any future recurring reset requires an explicit owner decision, not a silent client change.
+- Total initial allowance is thirty minutes across three sessions. Define explicit Start and Stop, countdown, remaining session count, cooldown remaining and exhausted state. Proposed operational default: an admitted session consumes one slot and runs for a fixed ten-minute wall-clock window even if stopped early; early termination begins cooldown and does not refund a session. Exact pause/early-stop semantics are an implementation policy to record and confirm before commercial release.
+- Cloud is authoritative for admission, time, count, cooldown and one active session per account. Use durable atomic claims and expiry, concurrent-device protection, restart/reinstall resistance and server-time reconciliation. Desktop must not be able to reset trial time by editing a local counter or changing its clock. A bounded server-issued grant may allow the admitted local session to finish without continuous network calls; do not allow unverified new offline admissions. Establish a revocation/expiry policy and test it.
+- Use only an approved lightweight local LLM through the existing user-managed Ollama route or a separately approved compatible local runtime. No RAG, project/file retrieval, long-term memory, external research, premium model selection or hosted inference; the free model and response defaults are fixed by supported configuration. Use bounded current conversation context and fast, useful medium-length responses. Basic local speech is permitted only for the authorized trial when needed, with existing permission and lifecycle controls.
+- Select the actual model after license, hardware, quality, latency, size and memory evaluation. Guide the user through local Ollama/model setup with explicit consent and disk-space checks. No automatic paid fallback or restoration of WORK-0139 managed Qwen/MLX provisioning; if no suitable local model is available, report that clearly and offer setup/help or upgrade.
+- At expiry/STOP, stop admitting requests, cancel/fence current generation and any trial-owned capture, release resources and show upgrade/cooldown status. No extra generation beyond authorization. Ensure local inference causes no upstream provider charges; authentication/admission infrastructure still has operating costs.
+
+**Acceptance:** exact 600-second session bounds and 900-second cooldown, three admissions, fourth denied, clock manipulation, reinstall, restart, concurrent devices, disconnect/reconnect, expired grant, STOP and late output. Prove zero upstream inference and zero private retrieval/uploads in free mode. Benchmark a supported local model with real hardware where authorized; do not promise uniform performance.
+
+### PF-06 · Sneak-Peek API key activation and provider settings (P0)
+
+Customer-facing AI Providers should begin with **Sneak-Peek AI**, access status and a **Sneak-Peek API Key** activation field with **Test connection** and activation/confirmation behavior. Provide subscription CTA for locked access.
+
+- Separate an owner-issued full-access activation key from ordinary developer API keys, session credentials and upstream BYOK secrets. Use a distinct credential type, purpose/audience and explicit Cloud authorization. Never accept arbitrary API keys or a hardcoded universal unlock string.
+- Admin portal (Cloud + Web dependency) must support authorized generation, display-once secret, account binding, expiry, revocation, audit, configurable inference budgets, device limits and key metadata. All supported customer features are unlocked by a valid full-access grant, but actual inference remains budgeted and capability-gated. Do not expose admin operations to the Desktop customer.
+- Test connection uses the trusted main-process SDK and a non-billable verification/activation operation where available; validate the signed-in account, grant type, expiry, revocation and authoritative capability response. Do not unlock merely on successful network reachability or arbitrary successful generation. Show pending, verified, invalid, expired, revoked, offline and account-mismatch states. Store activation material securely or exchange it for a bounded account-bound grant; mask and redact the secret.
+- For free accounts, hide the advanced AI model selector, cloud/BYOK provider configuration and advanced audio provider selection; display the fixed trial model status and upgrade/activate path. For subscribers, render only plan-eligible providers/models/audio options. For activation-key users, render all supported options subject to provider readiness, configured credentials, device and usage limits.
+- Preserve provider health diagnostics, explicit selected model, capability validation, STOP, cancellation, safe error handling and no unauthorized fallback. Customer settings must not expose raw provider/system credentials.
+- Remove customer-visible Cloud sandbox address, contract selector, fixture version, manual session token and experimental profile controls. Keep development/verification fixtures available only in explicit internal modes with separate profiles and fail-closed production configuration. No arbitrary upstream destination entry for the hosted Sneak-Peek service; existing authorized custom BYOK routes remain separately validated.
+
+**Acceptance:** valid/invalid/revoked/expired/account-mismatched keys, ordinary developer/BYOK key rejection, activation refresh, subscription gating, actual model and audio selection, direct IPC denial, no secret leakage, production build excludes or disables internal fixture access.
+
+### PF-07 · Profile → Plans & Billing and browser purchase handoff (P0)
+
+**Owner-approved customer workflow:** the Desktop Profile includes a dedicated **Plans & Billing** section and a clearly visible plan/money icon or Manage plan action. Customers can see their plan in the app and purchase/manage it securely through the Sneak-Peek website. The website is the checkout interface; the Desktop app reflects the authoritative account entitlement.
+
+1. Profile shows signed-in email/account, current plan or trial/activation status, plan features, remaining requests/credits/audio or trial allowance, renewal/expiration/cancellation status, billing summary and a clear Manage plan / Upgrade action. Display only supported authoritative information; unknowns remain unavailable. Use Cloud catalog values and currency/billing period, never hardcoded final prices.
+2. Clicking the plan, money icon, Upgrade, Subscribe or Manage billing opens the trusted Sneak-Peek Web Plans & Subscription route in the default browser, carrying only a bounded safe return intent. No embedded payment card fields, arbitrary redirects or raw credentials in URLs.
+3. If the browser has a valid session for the same account, continue to the plans page; if not authenticated, use the same Web sign-in/sign-up template (Apple, Google, email/password) and resume the plans route after verification. If the browser is signed in as a different account, clearly identify it and require explicit account selection/switch/confirmation before checkout. Never silently grant the purchase to the wrong Desktop session.
+4. Web presents the authoritative plan, billing interval, currency, exact price version and applicable features/limits, handles checkout and displays pending/failure/cancel/settled states. Cloud creates immutable account-bound checkout intent and idempotency identity, validates authoritative merchant events/status and commits the correct entitlement transactionally.
+5. After verified settlement, activate only the purchased plan for the verified purchasing account ID. A browser redirect or success screen alone must never unlock Desktop. When the user returns to the app, refresh the signed-in account's authoritative subscription/entitlements through SDK; support app focus/resume, explicit Refresh and bounded polling or a trusted callback as appropriate. If no settlement is confirmed, keep pending state and existing access. If the purchaser account differs, explain that they must sign in to that account; never copy benefits by email or across accounts.
+6. Reflect active plan and newly available features promptly without requiring reinstall or editing settings. Handle renewals, upgrades, downgrades, nonrenewing paid periods, expiry, failed payment, refunds and revocation according to authoritative Cloud policy. Preserve idempotency on interrupted/ambiguous checkout; do not create a second purchase automatically.
+7. Billing history/invoice metadata and links should be read-only and authorized for the signed-in account. Browser-based management handles plan changes and payment methods; show truthful unavailable states for unsupported actions. Developer key budgets and activation keys remain separate from subscription settlement.
+
+**Dependency requirements:** Cloud owns account/plan/settlement/entitlement and durable checkout recovery. SDK exposes exact versioned operations. Web owns login continuation, catalog, checkout and billing management. Desktop owns trusted launch, account match, refresh and capability application. Do not introduce a second billing ledger or payment authority. Reuse the coordinated ecosystem contract and package; version any new behavior. Historical sample prices are not production-approved pricing.
+
+**Acceptance:** signed-in same account; signed-out browser then login/sign-up; different account; interrupted browser or app restart; pending and failed checkout; signed settlement; replayed callback; duplicate dispatch; cross-account invoice denial; correct feature unlock for the purchasing account only; refresh, renewal, cancellation and expiry. Exercise actual Desktop → browser Web → SDK → Cloud → authoritative Desktop entitlement refresh using local controlled merchant fixtures. Real payment, tax and refund policy acceptance remain separately gated.
+
+### PF-08 · Remove browser extension and inherited extension prompts (P1)
+
+Remove Sneak-Peek's browser-extension production functionality and its install/add/enable notifications, settings, onboarding steps, extension-specific IPC/native messaging, companion endpoints, distribution artifacts, build references and customer documentation.
+
+- Trace all extension callers, permission requests, data flows and feature dependencies. Remove only exclusively extension-owned code; preserve native app/browser sign-in, ordinary website links, permitted research and unrelated supported integrations. Replace or explicitly retire any feature that cannot function without the extension rather than leaving dead controls.
+- Remove legacy extension startup reminders and persisted prompt scheduling. Existing user-owned browser extensions or browser profiles must not be modified or uninstalled silently.
+- Update packaging, navigation, help and release notes. Preserve required notices and historical evidence.
+
+**Acceptance:** fresh and existing profile startup, settings and notifications show no extension prompt; no extension listener/native messaging/installation flow in production; unrelated browser authentication, research and approved native functionality still pass. Verify actual package contents.
+
+### PF-09 · Repository maintenance and safe test consolidation (P1)
+
+Perform after combined integration is verified and before final release packaging. The owner wants a clean, maintainable Desktop source repository and a clean customer package, not indiscriminate deletion.
+
+- Inventory tests, scripts, audit reports, generated artifacts, obsolete compatibility modules, duplicate documentation and unused assets. Map callers, CI/build/release dependencies and unique behavioral assertions before removal.
+- Consolidate redundant tests only when the surviving suite demonstrably covers the same behavior and important negatives. Retire tests exclusive to explicitly removed functionality. Preserve security, privacy, entitlement, tenant, accounting, cancellation, migration, native platform, audio, RAG and regression coverage. New tests do not automatically replace old tests. Record removed test IDs, rationale and replacement assertions; compare before/after results and coverage where meaningful.
+- Remove obsolete diagnostic/build scripts and unused files only after tracing dynamic imports, CLI callers, packaging hooks, workflows and documentation references. Preserve required installers/signing/verification scripts. Do not remove files solely by age, WORK number, filename or extension.
+- Consolidate active documentation into a smaller maintainable set (suggested root README, AGENTS, ROADMAP, SECURITY, LICENSE, required third-party notices; docs/ARCHITECTURE, DEVELOPMENT, INTEGRATION, RELEASE, VERIFICATION). Archive superseded WORK/Change reports and logs in an owner-reviewed private historical archive with a manifest and durable references. Preserve task/error/acceptance provenance and required licenses. Do not rewrite Git history or delete evidence to manufacture a clean record.
+- Keep temporary artifacts, model weights, dependencies, local databases and sensitive logs out of Git and customer releases. Retain necessary owner backups and recovery evidence; cleanup of actual owner files requires separate explicit approval.
+
+**Acceptance:** before/after inventories, justified deletions, retained assertion mapping, CI and full relevant suites, build and packaged app, working documentation links, license notices and recoverable archived evidence. A smaller repository is not proof of a smaller app.
+
+### PF-10 · Lightweight application packaging and model storage (P1)
+
+The historical WORK-0139 app directory was approximately 2.2 GB (rounded disk usage); the latest combined package size is not established by this roadmap. Measure first, optimize without sacrificing required functionality.
+
+- Audit actual installed bundle and installer: Electron/Chromium, app.asar and unpacked files, production Node modules, native binaries and architectures, ONNX Runtime/Transformers, Whisper/speech assets, retrieval models, duplicated assets, debug/source maps, generated files and dependencies.
+- Inspect actual electron-builder files/extraResources/asarUnpack rules and transitive runtime requirements. Prefer precise runtime packaging allowlists, production dependencies, target-specific required binaries and elimination of proven duplicates. Exclude test fixtures, development logs, audit Markdown, source trees, unused scripts and training artifacts from customer packages. Retain required runtime metadata, legal notices and integrity verification.
+- Keep only essential runtime and startup assets bundled. Where feasible, move optional speech, embeddings/rerank and other large model assets to explicit on-demand downloads under PF-01 storage. Do not remove a required model without replacing its readiness/provisioning path. Preserve expected offline behavior after assets are installed and truthful unavailable states before download.
+- Model manager should show available/installed model size, version/hash, purpose, download progress, cancel/retry, disk-space check and safe removal. Validate license, source allowlist, expected hash/size and atomic final placement. Prevent corrupt/partial downloads and removal while active; do not remove user files or unrelated external Ollama assets.
+- Measure before/after installed size, compressed installer, separately downloaded assets, cache/storage use, startup/preflight, idle and peak process-tree memory, CPU and shutdown. Use matched architectures and comparable workloads; report tradeoffs and any regressions. No fixed size or RAM-savings promise without measurements.
+
+**Acceptance:** clean macOS ARM64 and supported Windows packaging, artifact inspection, required model integrity, fresh startup, optional model download, offline after setup, cancellation/retry/removal, update preserves data, native audio/retrieval/Cloud/BYOK/authorized local flows pass. Any necessary large assets must be justified rather than removed blindly.
+
+### PF-11 · Private release repository and customer distribution (P1)
+
+The owner intends a separate **private** release repository (proposed name `Sneak-Peek-Releases`) for verified Desktop distribution artifacts. Keep the four development repositories separate. The prior direct development-repository release plan is superseded for customer releases.
+
+- Prepare configurable release target, signed macOS/Windows installers, checksums, release notes and update metadata. Include only release-required artifacts and legally required notices; no dev source, tests, private databases, model-development caches or work logs.
+- Provide a secure authorized download/update mechanism through Sneak-Peek Web or appropriate trusted release infrastructure. A private GitHub repository is not automatically downloadable by ordinary customers. Never embed a GitHub PAT, private signing key, administrator key or shared upstream credential in distributed packages. Verify authenticity/integrity of update metadata and artifacts, avoid downgrade/replay and support rollback.
+- Preserve independent application identity and storage on install/update, secure permissions, code-signing/notarization configuration and version compatibility. Test actual update behavior with authorized artifacts; do not point a production client at an unapproved remote repository.
+- Audit original upstream and dependency/model license obligations and commercial distribution rights. A private repo, rebrand or source cleanup does not remove those obligations.
+- Repository creation, signing credential activation, public/customer distribution, hosting purchase, remote workflow trigger, release tags, uploads and actual deployment remain separately authorized owner actions. Prepare only local verified release candidates until approval.
+
+**Acceptance:** package inspection, signature/checksum/update verification, access control, no embedded secrets, clean install/upgrade/rollback and protected download flow. Physical Windows, public signing/notarization and independent legal/security acceptance remain separate if not executed.
+
+## Product-finalization implementation order and dependencies
+
+| Priority | Work | Desktop responsibility | Coordinated dependency |
+| --- | --- | --- | --- |
+| P0 | PF-01 | Independent identity, paths, credentials and native resources | Release identity and migration compatibility |
+| P0 | PF-02 / PF-03 | Welcome, browser callback, secure session, permissions | Cloud identity/Apple/Google/email, SDK, Web sign-in |
+| P0 | PF-04 / PF-05 | Unified feature gates, trial timer and fixed local route | Cloud authoritative entitlements and atomic trial admission, SDK |
+| P0 | PF-06 | Activation field/test, eligible AI/audio settings, no production sandbox | Cloud activation credential authority, SDK, Web admin |
+| P0 | PF-07 | Profile Plans & Billing, website handoff, entitlement refresh | Cloud catalog/settlement, SDK, Web checkout |
+| P1 | PF-08 | Remove extension and prompts | Any explicitly affected Web/Cloud integrations |
+| P1 | PF-09 / PF-10 | Safe source cleanup, packaging/model size audit | Shared package compatibility and retained CI coverage |
+| P1 | PF-11 | Private release candidate and updater preparation | Web distribution, approved release infrastructure |
+
+Complete the ongoing combined ecosystem work before this finalization unless an immediate production defect requires a targeted repair. Within finalization, use internal checkpoints and continue through all authorized locally achievable scope without requesting routine owner approvals. No automatic commit/push, destructive cleanup, paid inference, real external identity/email/payment activation, hosting purchase or deployment. Preserve private data, consent, canonical execution, frozen contract provenance and existing accepted behavior except where explicitly superseded.
+
+## Product-finalization acceptance gate
+
+- [ ] PF-01 — actual dev and installed Sneak-Peek profiles isolated from Natively; storage/download/credential paths verified.
+- [ ] PF-02 — mandatory sign-in, secure browser return, email and controlled Apple/Google flows.
+- [ ] PF-03 — first-launch permission onboarding and real permission state.
+- [ ] PF-04 — entitlement gates enforced at all native and Cloud boundaries; subscription versus activation rights verified.
+- [ ] PF-05 — three ten-minute local-only trial sessions, fifteen-minute cooldown, persistent account authority and no RAG/upstream inference.
+- [ ] PF-06 — owner activation verification/revocation, plan-gated AI/audio settings, no customer sandbox controls.
+- [ ] PF-07 — Profile Plans & Billing, trusted website login/checkout continuation and correct account-bound settlement/refresh.
+- [ ] PF-08 — extension/runtime dependency and prompt removal with retained browser sign-in.
+- [ ] PF-09 — safe repository/test consolidation with coverage and evidence preserved.
+- [ ] PF-10 — measured package optimization, model storage and clean installer verification.
+- [ ] PF-11 — private release preparation, secure download/update and licensing checks.
+- [ ] Full applicable Desktop and coordinated Cloud/SDK/Web regression, actual browser and packaged Desktop integration, negative security/privacy cases and rollback.
+- [ ] Existing intelligence quality, physical audio, Windows, signing, live provider and external acceptance criteria tracked separately, with actual evidence rather than claims.
+
+Record exact implementation paths, contract/package versions, test commands and results, measured package sizes, unresolved defects, external gates and rollback in the permanent project records. Distinguish implemented, fixture-tested, native-tested, locally integrated and production-accepted. Do not mark a roadmap item complete based on this planning revision.
+
+**Policy notes:** the owner approved the product recommendations including the initial lifetime trial approach. Final numeric commercial prices, plan-specific allowances, owner activation-key budgets, offline grace policy, exact model and identity identifiers, merchant choice, external credentials and legal/retention terms still need authoritative configuration and applicable approval. The proposed early-stop trial semantics in PF-05 are a documented implementation default, not a separately confirmed commercial decision.
+
+---
+
+# Retained Roadmap 2.0 — technical plan and historical evidence
+
+The following material preserves the supplied roadmap, including historic status snapshots, earlier scope proposals, original paths, benchmarks and test results. Where an older item conflicts with PF-01–PF-11 or WORK-0139, the newer product decision controls. Historical model-training and owner-local API proposals are retained only as research/history, not as authorized current implementation.
+
+## Original Roadmap 2.0 — consolidated development plan (retained record)
 
 ## WORK-0139 / TASK-0025 — owner-directed retirement
+
+> Current status annotation (2026-12-05): WORK-0139 is published at `b5d9c8cb38d0a77649b5b9f3609a2fb396c6e569`; hosted Build Smoke passed. The historical text below records its earlier status. PF-04–PF-06 now govern access to retained BYOK/Ollama and Cloud functionality.
 
 Change 18 managed Qwen/MLX generation and Change 19 standalone Desktop Local Intelligence HTTP API are retired by product decision. Historical records and evaluation evidence remain. BYOK, user-managed Ollama, local retrieval, speech and Cloud sandbox remain in scope. Verification is in progress.
 
@@ -112,6 +328,8 @@ Prove two-slot local code runner closes subprocess output and removes each owned
 Keep startup/capture verification separate from fixture compatibility. Confirm portable Windows capture fixtures reach assertions, report actual Windows Electron result even when advisory, and bound real-model test teardown so a failed fixture cannot stall matrix. Record installed macOS and new ARM64 bundle results separately from isolated screen/STT tests. WORK-0087 verified local full macOS suite, fresh ARM64 startup and installed Core Audio meter on Default Speakers. WORK-0093 hosted overall matrix succeeded; inspect actual Windows unit-test result and WORK-0094/latest runs. Physical speech, separate screen grant and Windows GUI remain open. See A4 below for required asset and suite coverage repairs.
 
 ## Release ownership and branding — TASK-0011
+
+> Superseded distribution target: PF-11 requires a separate private release repository and secure authorized downloads/updates. Preserve the original release integrity and licensing checks; do not publish to the development repository merely because the older text names it.
 
 Configure update metadata, release notes, manual download links and release validation for Abitesh/Sneak-Peek. Require explicitly configured and verified destination for Drive upload. Preserve existing settings and signing compatibility. Verify built updater metadata and real release when available. Audit separately existing speech relay and other service dependencies before replacement. Preserve required upstream attribution and licenses; do not infer commercial redistribution rights from a replacement LICENSE or private repository. Verify before public paid offering.
 
@@ -556,6 +774,8 @@ For additional integrations, start with read-only, minimal OAuth scopes and exis
 
 # FINAL PHASE — Sneak-Peek specialized AI model and Intelligence API (deferred until all preceding work is stable)
 
+> Historical proposal, not an active mandate to implement a standalone local API or managed model runtime. WORK-0139 retired those designs. The coordinated Cloud/SDK service is already under implementation (see WORK-0140); the older deferred sequencing below is superseded. PF-02–PF-07 require authentication and entitlement-gated local/BYOK use. Optional model training/self-hosting remains separately evaluated research, not a required product-finalization dependency. Proposed endpoints and stacks below must not override actual versioned Cloud/SDK contracts.
+
 **Owner goal:** build an independent API key usable in Sneak-Peek without Groq/Gemini/OpenAI free-tier request caps for personal local inference; eventually offer other users a hosted paid specialized service. The goal is quality comparable to a selected Groq-served model on meeting/interview/project workloads, not a promise of matching Groq's accelerator throughput on a laptop. API keys are authentication, not intelligence or compute. Unlimited requests without a provider quota are possible for owner-local inference, but compute, memory, thermal limits, electricity and concurrency remain finite. Public hosted inference always has real operating costs and capacity limits. Do not promise unlimited free hosted usage or embed the owner's private key in distributed applications.
 
 ## F1 — Approach 3: Create your own specialized AI model
@@ -609,14 +829,20 @@ Actual implementation should keep a deterministic gateway/permissions layer, loc
 
 ### F2.1 Personal use — owner-local API
 
+> RETIRED as a Desktop-owned HTTP gateway implementation requirement by WORK-0139. Retained only as historical rationale; use the existing authorized Ollama integration directly through the canonical engine, without restoring a standalone local listener or managed Qwen/MLX.
+
 - Start local-only using the current Ollama integration; benchmark compatible models on the actual Mac. Bind inference/gateway to loopback (`127.0.0.1`), authenticate local clients, store random per-install development key in OS secure storage and allow revoke/rotate. No public exposure, no upstream paid calls by default. Example proposed base URL `http://127.0.0.1:8765/v1`; port/config is a design choice, not existing. Expose OpenAI-compatible chat where practical, choose "Sneak-Peek Local" as existing provider integration or adapter. Ensure requests use local route, no unexpected cloud fallback.
 - No provider RPM/TPM/daily caps for fully local inference; owner may choose no commercial quota. Still enforce max context, queue/backpressure/concurrency, deadlines, memory and cancellation so the computer remains responsive. Local model files/storage/electricity cost resources. Research APIs and cloud providers still have their own limits if enabled. Test offline after assets installed, no outbound calls, local key rotation, invalid key, streaming/STOP, selected model and real latency. If laptop cannot match desired quality/speed, report measured hardware limits.
 
 ### F2.2 Downloaded app on another person's computer
 
+> Historical product alternatives. PF-02–PF-07 now define the installed product: authenticated free trial, subscription entitlements or owner-issued activation grant. Local execution is not a separate unrestricted product or an independent key-based bypass.
+
 Two distinct products: **local-per-user** (each installation runs licensed models on its own machine and generates its own local key; no central generation bill; hardware requirements/download consent), or **hosted service** (desktop calls owner-managed HTTPS API with a unique per-user key/account; owner pays for GPUs/hosting/storage/search and can charge subscription or metered usage). Never distribute owner's shared admin or upstream keys; app download does not grant server credentials. Do not expose personal Mac directly to public Internet; use a dedicated secure deployment if hosting. Plan authenticated opt-in model downloads, device capabilities and clear local vs hosted mode; no forced remote upload of private data. Hosted service has bounded quotas, abuse protection, concurrency and queue, autoscaling/budget caps, timeouts, revocation and transparent billing; "unlimited" can mean no fixed request count subject to fair-use/finite capacity, never infinite computation or guaranteed free public service. Compare GPU utilization, per-request input/output tokens, audio minutes, throughput/concurrency, cost per successful request and p95 latency before selecting commercial prices. Public use requires licensing, privacy, terms, security and tenant isolation review.
 
 ### F2.3 API endpoints (proposed, not currently deployed)
+
+> Historical endpoint suggestions, not authoritative API routes. Follow actual coordinated Cloud contracts and SDK coverage; version required additions there.
 
 | API endpoint | Purpose | Acceptance |
 | --- | --- | --- |
@@ -663,3 +889,10 @@ Technical references for future evaluation (check exact versions/license at impl
 ## Final milestone acceptance and evidence
 
 Use current `package.json`/workflows, serial builds (`npm run build` may clean `dist-electron`; rebuild Electron before compiled tests). Include full Electron, intelligence (engine/context/auto-answer), Projects/Practice/personal knowledge, library, scripts, applicable typechecks, desktop/UI IPC lifecycle, real model quality and latency, physical audio, hosted macOS/Windows, packaging, and relevant negative authorization tests. Do not disable tests to claim zero errors. Review changed files and `git diff --check`. Keep raw sanitized results out of source; record actual commands, environment, model/commit, pass/fail/skips/TODOs, attempted changes, blockers and rollback. Update roadmap status only with evidence, TASK_TRACKER, CHANGE_LOG, ERROR_LOG, HANDOFF, PROJECT_OVERVIEW/TREE when changed. No automatic commit/push. Finish approved core work before API commercialization. A dependency blocked by external credentials/hardware should be documented, not silently marked Verified or repeatedly reimplemented.
+
+
+## WORK-0140 · Coordinated private Cloud preview
+
+> Latest checkpoint present in the supplied roadmap. Retain this evidence and reconcile it with the actual local combined implementation before starting PF work.
+
+The optional native Cloud provider consumes SDK alpha.11 against verified fixture.5 over local PostgreSQL. ARM64 private package, retrieval assets, supported account and metered capability paths, STOP and cancellation passed. WORK-0139 retirement still applies to the legacy local API and managed Qwen/MLX designs described in earlier milestones. Physical capture, Windows and public signing/notarization remain separate acceptance items.

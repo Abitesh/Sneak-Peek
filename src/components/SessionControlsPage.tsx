@@ -157,7 +157,7 @@ export default function SessionControlsPage({ onBack, onOpenAudioSettings, activ
     }
     function toggle(label: string, value: boolean, onChange: (value: boolean) => void) {
         return <label className="sp-pref-row"><span>{label}</span>
-            <input role="switch" type="checkbox" checked={value} onChange={event => onChange(event.currentTarget.checked)} /></label>;
+            <input role="switch" type="checkbox" checked={value} aria-checked={value} onChange={event => onChange(event.currentTarget.checked)} /></label>;
     }
 
     return <div className="sp-modes-workspace">

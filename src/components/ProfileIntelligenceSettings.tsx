@@ -569,34 +569,27 @@ const PI_INDEX_BADGES: Record<string, { label: string; color: string; bg: string
 function useDisplayedStatus(rawStatus: string | undefined): string | undefined {
     const indexingStartRef = useRef<number | null>(null);
     const [displayed, setDisplayed] = useState<string | undefined>(rawStatus);
-    const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => {
         const isInProgress = rawStatus === 'uploading' || rawStatus === 'processing';
-        const wasInProgress = displayed === 'uploading' || displayed === 'processing';
         if (isInProgress) {
-            if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
             if (indexingStartRef.current === null) indexingStartRef.current = Date.now();
             setDisplayed(rawStatus);
             return;
         }
-        if (wasInProgress && indexingStartRef.current !== null) {
+        if (indexingStartRef.current !== null) {
             const elapsed = Date.now() - indexingStartRef.current;
             const remaining = MIN_INDEXING_MS - elapsed;
             if (remaining > 0) {
-                if (timerRef.current) clearTimeout(timerRef.current);
-                timerRef.current = setTimeout(() => {
+                const timer = setTimeout(() => {
                     setDisplayed(rawStatus);
                     indexingStartRef.current = null;
-                    timerRef.current = null;
                 }, remaining);
-                return;
+                return () => clearTimeout(timer);
             }
         }
         setDisplayed(rawStatus);
         indexingStartRef.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [rawStatus]);
-    useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
     return displayed;
 }
 

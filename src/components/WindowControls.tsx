@@ -2,18 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Minus, X } from 'lucide-react';
 import { isMac } from '../utils/platformUtils';
 
-/**
- * WindowControls — Custom minimize / maximize / close buttons.
- * Returns null immediately on macOS (native traffic lights are used there).
- * The null-return is at the TOP, before any hooks, satisfying React's rules.
- */
-const WindowControls: React.FC = () => {
-  // Return null early if on macOS — BEFORE any hooks would be called.
-  // NOTE: isMac is a module-level constant evaluated once at module load, so it
-  // is safe to use as an early-return guard (same value every render, no hook).
-  if (isMac) return null;
-
-  // Hooks — only reachable on Windows / Linux
+function CustomWindowControls() {
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
@@ -41,6 +30,7 @@ const WindowControls: React.FC = () => {
   return (
     <div className="flex h-[40px]">
       <button
+        type="button"
         onClick={handleMinimize}
         className="flex items-center justify-center w-[46px] h-full border-0 bg-transparent text-text-secondary hover:text-text-primary hover:bg-white/10 transition-colors duration-100"
         title="Minimize"
@@ -48,6 +38,7 @@ const WindowControls: React.FC = () => {
         <Minus size={16} strokeWidth={1.5} />
       </button>
       <button
+        type="button"
         onClick={handleMaximize}
         className="flex items-center justify-center w-[46px] h-full border-0 bg-transparent text-text-secondary hover:text-text-primary hover:bg-white/10 transition-colors duration-100"
         title={isMaximized ? 'Restore' : 'Maximize'}
@@ -64,6 +55,7 @@ const WindowControls: React.FC = () => {
         )}
       </button>
       <button
+        type="button"
         onClick={handleClose}
         className="flex items-center justify-center w-[46px] h-full border-0 bg-transparent text-text-secondary hover:text-white hover:bg-red-500 transition-colors duration-100"
         title="Close"
@@ -72,6 +64,8 @@ const WindowControls: React.FC = () => {
       </button>
     </div>
   );
-};
+}
 
-export default WindowControls;
+export default function WindowControls() {
+  return isMac ? null : <CustomWindowControls />;
+}

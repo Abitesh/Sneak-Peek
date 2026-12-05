@@ -552,3 +552,17 @@ Current work is tracked in [TASK_TRACKER.md](./TASK_TRACKER.md) as TASK-0001, li
 The supplied repair patch was applied and reviewed. `npm run build:electron` passed; all 22 focused tests passed with Electron 43's matching native ABI. The exact `node --test` command from the bundle remains unable to load three native tests because system Node ABI 127 does not match the installed better-sqlite3 ABI 148. No dependencies were rebuilt.
 
 Implementation remains **Implemented, unverified** pending manual real-app acceptance and Windows checks. No commit or push was made. See [ERROR_LOG.md](./ERROR_LOG.md) for ERR-005/ERR-006 evidence and [CHANGE_LOG.md](./CHANGE_LOG.md) for commands and outcomes.
+
+## WORK-0140 — coordinated local Cloud fixture
+The verified alpha.9 archive is vendor/sneak-peek-sdk-0.1.0-alpha.9.tgz, SHA-256 b345001bfd00fb80f52cedcdbc90754d85e41ab84b7e9226323dc13391ed3e8a. The packaged test uses scripts/audit/verify-desktop-cloud-preview.mjs against the standalone SDK fixture, with --fixture4. Evidence is in .local-artifacts/WORK-0140/alpha9-preview-fixture4.log, alpha9-assets.log and alpha9-bundle.log. The archived app sits under .local-artifacts/WORK-0140/package-alpha9. Do not replace the installed owner app. The combined Cloud ledger owns remaining ecosystem acceptance.
+
+
+### WORK-0140 final coordinated artifact
+
+The selected archive is `vendor/sneak-peek-sdk-0.1.0-alpha.11.tgz` with SHA-256 `9f326fe5b4f39b83fcd24e1d6dd536a6c7684c26ff99cdd59daef20d5756a827`. Private macOS ARM64 app and DMG are under `.local-artifacts/WORK-0140/`. Fixture.5 passed 22 real packaged checks and the private installer passed checksum, signature, mount and asset verification. Preserve the old app and profile backup for a release rollback. This test does not replace the installed owner app. The Cloud combined matrix holds exact commands and remaining external acceptance.
+
+## WORK-0141 — final Cloud continuation
+
+The post-WORK-0140 private package is .local-artifacts/WORK-0140/package-alpha11-consent/mac-arm64/Sneak-Peek.app. Follow-up context uses the same Cloud request lifecycle. The orchestrator verifies the match between user permission, source ownership and actual loopback provider messages. Read the Cloud combined matrix for exact outcomes and the final private installer.
+
+Final coordinated package is .local-artifacts/WORK-0140/package-alpha11-private/mac-arm64/Sneak-Peek.app. Its private ARM64 DMG passed checksum and mount verification. SHA-256 4e1ec14371c215ebdf145b9e8adfbfd6aea9ce4b49a27e379204bb15fa9c4636. The actual native fixture.5 verification passed 24 checks. The final profile switch verified both directions with a disposable profile.

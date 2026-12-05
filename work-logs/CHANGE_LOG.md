@@ -1192,3 +1192,17 @@ Continued TASK-0004 / CHG-21 from main `3205976e` and the owner's 29 staged path
 - **Checks:** Renderer and Electron builds, five distinct typechecks plus Electron alias, source-mode asset validation, and 114 focused checks passed. Main suites passed 9032 Electron (67 skipped), 2196 intelligence (9 TODO), 383 library (one skip), and 99 scripts. Zero fails or cancellations in those suites. Two post-change renderer runs each passed 19 initial checks and one relaunch. Stabilization passed 15 scenarios and two lifecycle checks. Local model and injected transcript results remain distinct from previous real cloud and physical STT evidence.
 - **Unsuccessful trial and scope:** Full unreachable manual-body deletion produced 142 fail / 1535 pass in the optional reference sweep versus 7 fail / 1670 pass on the baseline. Restored the full deletion trial and kept the independently verified capture-branch prune. Final sweep reproduced exactly the seven baseline failures. The 135 trial-only failures span 55 files and are recorded in ERR-114. Six-second unloaded and two-second prepared-visible misses remain recorded. The resident Listen repeat met the final budget but missed first useful and factual precision. The 15 matched global answers passed factual review.
 - **Status:** C21-AC1 local PASS. C21-AC2 open. Scoped C22-AC1 locally satisfied for the recorded deletions. Full C22-AC1/C22-AC2 open. No CHG-23. Commands, matrix, provenance, Copilot Ask prompt and exact caller evidence are in the [quality evaluation](../scripts/audit/chg21-quality-evaluation.md#work-0082--production-acceptance-matrix-and-matched-renderer-checks) and [surface audit](../scripts/audit/chg20-surface-map.md#work-0082--verified-dead-screenshot-path-and-manual-chat-trial). Logs and per-test inventory: `/Users/abitesh/Downloads/Sneak-Peek-WORK0082.dlEgYk`.
+
+## WORK-0140 · 2026-12-04
+Added coordinated Cloud customer and test-key profiles, account usage and billing, exact discovered model selection, selected Cloud source control, explicit capability consent, cancellable supported file imports and approved research. The actual main process uses the pinned alpha.9 archive. Added the reproducible packaged fixture runner.
+
+
+### WORK-0140 · fixture.5 final verification
+
+Pinned the coordinated alpha.11 archive, integrated the typed live allowance view in Electron main and verified it through the private app. Cloud authorization, BYOK, local retrieval, speech, and retired-feature boundaries remain intact. The final Electron, intelligence, projects/practice, renderer and scripts regressions passed. macOS ARM64 private DMG checksum and packaged retrieval assets verified.
+
+## WORK-0141 — Cloud follow-up privacy
+
+Added opt-in continuation to the existing Cloud sandbox and canonical request builder. One source-free turn of at most 4,096 combined bytes remains only in the current trusted connection. Each request clears the UI consent control. The contract and alpha.11 package bytes remain unchanged.
+
+For the private package, disabled automatic update requests when the release feed is absent and replaced the manual failure path with an explicit status. Packages with a configured feed keep the existing updater lifecycle.

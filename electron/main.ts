@@ -139,9 +139,13 @@ function isSignedBuild(): boolean {
  * macOS build must fall back to the manual "open the download" flow.
  */
 function canAutoInstall(): boolean {
- if (!app.isPackaged) return false
+ if (!hasBundledUpdateFeed()) return false
  if (process.platform === 'darwin') return isSignedBuild()
  return true
+}
+
+function hasBundledUpdateFeed(): boolean {
+ return app.isPackaged && fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))
 }
 
 // Handle stdout/stderr errors at the process level to prevent EIO crashes
@@ -2908,6 +2912,10 @@ export class AppState {
  this.broadcast("update-downloaded", this.downloadedUpdateInfo)
  })
 
+ if (app.isPackaged && !hasBundledUpdateFeed()) {
+ console.log('[AutoUpdater] No bundled update feed; automatic checks disabled.')
+ return
+ }
  // Start checking for updates with a 10-second delay
  setTimeout(() => {
  if (process.env.NODE_ENV === "development") {
@@ -3150,6 +3158,8 @@ export class AppState {
  // In development mode, use manual GitHub API check (electron-updater skips in dev)
  if (process.env.NODE_ENV === "development") {
  await this.checkForUpdatesManual()
+ } else if (!hasBundledUpdateFeed()) {
+ this.broadcast('update-error', 'This build has no update feed. Install an updated package supplied by the owner.')
  } else {
  await autoUpdater.checkForUpdatesAndNotify()
  }

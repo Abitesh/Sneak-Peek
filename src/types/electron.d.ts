@@ -95,7 +95,7 @@ report: string;
 followUpDraft: string;
 }
 export interface ElectronAPI {
-cloudSandboxControl: (action: 'connect'|'disconnect'|'allowances'|'answer'|'stop', value?: unknown) => Promise<any>;
+cloudSandboxControl: (action: 'connect'|'login'|'google-start'|'google-complete'|'disconnect'|'logout'|'allowances'|'details'|'sources'|'answer'|'stop'|'embeddings'|'transcription'|'research-catalog'|'evidence-upload'|'evidence-research', value?: unknown) => Promise<any>;
 onCloudSandboxToken: (callback: (id: string, text: string) => void) => () => void;
 practiceList: () => Promise<{success:boolean;value?:any[];error?:string}>;
 practiceCreate: (category:string,projectIds:string[],focus?:string) => Promise<{success:boolean;value?:any;error?:string}>;

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, type IpcMainInvokeEvent, type WebContents } from 'electron';
-import { CloudSandboxSession } from './CloudSandboxSession';
+import { CLOUD_REQUEST_ID, CloudSandboxSession } from './CloudSandboxSession';
 import { isTrustedAppUrl } from '../utils/windowTrust';
 
 export function registerCloudSandbox(
@@ -18,7 +18,7 @@ export function registerCloudSandbox(
         !BrowserWindow.fromWebContents(event.sender)?.isVisible()) throw new Error('Cloud controls require the visible application.');
     const data = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
     let session = sessions.get(event.sender);
-    if (action === 'connect') {
+    if (action === 'connect' || action === 'login' || action === 'google-start') {
       if (!session) {
         session = new CloudSandboxSession();
         sessions.set(event.sender, session);
@@ -30,19 +30,31 @@ export function registerCloudSandbox(
           if (isMainFrame && !isInPlace) sessions.get(event.sender)?.disconnect();
         });
       }
-      return session.connect(data.endpoint, data.secret);
+      if (action === 'google-start') return session.startGoogle(data.endpoint, data.profile);
+      return action === 'login'
+        ? session.login(data.endpoint, data.email, data.password, data.profile)
+        : session.connect(data.endpoint, data.secret, data.profile);
     }
     if (action === 'disconnect') { session?.disconnect(); return; }
     if (action === 'stop') return session?.stop();
     if (!session) throw new Error('Connect to the Cloud sandbox first.');
+    if (action === 'google-complete') return session.completeGoogle(data.state, data.code);
     if (action === 'allowances') return session.allowances();
-    if (action === 'answer' && typeof data.id === 'string' && /^[a-f0-9-]{36}$/.test(data.id) && typeof data.stream === 'boolean') {
+    if (action === 'details') return session.details(data.billing === true);
+    if (action === 'sources') return session.sources();
+    if (action === 'research-catalog') return session.researchCatalog();
+    if (action === 'evidence-upload' || action === 'evidence-research') return session.evidence(action, data);
+    if (action === 'logout') return session.logout();
+    if (action === 'embeddings' || action === 'transcription') {
+      return session.capability(action, data.model, data.input, data.consent);
+    }
+    if (action === 'answer' && typeof data.id === 'string' && CLOUD_REQUEST_ID.test(data.id) && typeof data.stream === 'boolean') {
       const id = data.id;
-      return session.answer(data.model, data.question, data.stream ? text => {
+      return session.answer(data.model, data.question, data.sourceIds, data.replace === true, data.stream ? text => {
         if (!event.sender.isDestroyed() && event.senderFrame === event.sender.mainFrame) {
           event.sender.send('cloud-sandbox:token', id, text);
         }
-      } : undefined);
+      } : undefined, data.includePrevious === true);
     }
     throw new Error('Unsupported Cloud sandbox operation.');
   });

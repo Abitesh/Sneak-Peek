@@ -43,7 +43,7 @@ updatedAt: string;
 }
 // Types for the exposed Electron API
 interface ElectronAPI {
-cloudSandboxControl: (action: 'connect'|'disconnect'|'allowances'|'answer'|'stop', value?: unknown) => Promise<any>;
+cloudSandboxControl: (action: 'connect'|'login'|'google-start'|'google-complete'|'disconnect'|'logout'|'allowances'|'details'|'sources'|'answer'|'stop'|'embeddings'|'transcription'|'research-catalog'|'evidence-upload'|'evidence-research', value?: unknown) => Promise<any>;
 onCloudSandboxToken: (callback: (id: string, text: string) => void) => () => void;
 updateContentDimensions: (dimensions: { width: number; height: number }) => Promise<void>;
 updateContentDimensionsCentered: (dimensions: { width: number; height: number }) => Promise<void>;
